@@ -51,6 +51,10 @@ receive() {
         echo "Distribution mirror unavailable: $key" >&2
         return 1
     fi
+    if [ "$(od -An -N2 -tx1 "$work/$key.gz" | tr -d ' \n')" != 1f8b ]; then
+        echo "Distribution mirror returned a non-image response: $key" >&2
+        return 1
+    fi
     if ! check_download "$work/$key.gz"; then
         echo "Published checksum mismatch ($key)" >&2
         return 2

@@ -55,6 +55,13 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 
 **Private state.** Settings live under `/etc/blankvpn/`. Login records and configuration files can contain live credentials. The dashboard exposes a public status projection, and administrative changes go through a write-restricted rpcd method. LuCI private backups are encrypted and bound to this installation. Use the iStoreOS system backup for full router recovery.
 
+### Differences from the OPNsense package
+
+- VPN profiles and proxy feeds can be imported again on iStoreOS. OPNsense configuration XML and OPNsense private-backup files cannot be restored into this port.
+- Multi-Path accepts domain suffixes, wildcard suffixes and IP/CIDR lists. The OPNsense GeoSite keyword/regex evaluator and idle-time WireGuard shutdown are outside this release.
+- Use the router’s LuCI address for local administration and the router’s Tailscale IP or MagicDNS name for remote administration. Live tailnet permissions, provider account limits and public Tor reachability depend on the configured account and network.
+- Package dependencies come from the router’s own feeds and must match its running kernel. On older point releases a feed can reference a kernel module that is no longer built for that release. The installer reports the dependency error before the app can be enabled.
+
 ## Disable or remove
 
 Use **System Settings** to disable routing. Turn off public relay hosting separately if enabled. To remove the packages from an SSH session, use the command for your package manager.
