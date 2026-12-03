@@ -41,4 +41,6 @@ for ipk in /input/*.ipk; do
     apk mkpkg --compression deflate:6 --info "name:$name" --info "version:$version" \
         --info "description:$(field Description)" --info "arch:$arch" \
         --info "url:https://github.com/BlankNetworks/BlankiStoreOS" --info "maintainer:BlankNetworks" \
-        --info "depends:$deps" --files "$work/root" "$@" --output "/output/$name-$version.$arch.ap
+        --info "depends:$deps" --files "$work/root" "$@" --output "/output/$name-$version.$arch.apk"
+    rm -rf "$work"
+done

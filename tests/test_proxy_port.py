@@ -39,6 +39,10 @@ class ProxyPort(unittest.TestCase):
         self.assertEqual(rows["shared"]["name"], "Custom name")
         self.assertFalse(rows["shared"]["enabled"])
 
+    def test_quota_metadata_ignores_duplicate_and_unbounded_values(self):
+        quota = "upload=10;download=500;total=1024;download=99;expire=9999999999999999999"
+        self.assertEqual(proxies._usage(quota), {"upload": 10, "total": 1024})
+
     def test_subscription_failure_keeps_previous_state(self):
         settings = {"subscriptions": [dict(id="abc", url="https://example.com/private",
                                            count=2, updated=1, name="Private")]}

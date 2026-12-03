@@ -386,7 +386,7 @@ def _export(config, private, args):
 
 
 def _restore(config, private, args, preview):
-    if config.get('enabled') or config.get('tailscale_network', {}).get('enabled'):
+    if config.get('enabled') or any(config.get(scope, {}).get('enabled') for scope in ('network', 'tailscale_network')):
         raise ValueError('Disable routing before previewing or restoring a backup.')
     key = _key()
     envelope = args.get('backup')
@@ -427,8 +427,9 @@ def _restore(config, private, args, preview):
         config.pop(field, None)
     config.update(copy.deepcopy(patch))
     config['enabled'] = False
-    if 'tailscale_network' in config:
-        config['tailscale_network']['enabled'] = False
+    for scope in ('network', 'tailscale_network'):
+        if scope in config:
+            config[scope]['enabled'] = False
     if private:
         config['_private_restore_id'] = secrets.token_hex(16)
         journal = {'id': config['_private_restore_id'], 'sessions': data['sessions']}

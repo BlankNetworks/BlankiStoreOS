@@ -191,4 +191,27 @@ function dispatch(string $verb, array $a): array
         if (isset($a['expected_binding'])) $mullvad->verifyBindingWithToken($token, $a['expected_binding']);
         $identity = $mullvad->registerRouterWithToken($token, $id);
         if ($bulk) {
-            $profiles = [
+            $profiles = [];
+            foreach ($ids as $selected) {
+                $relay = $catalog[$selected];
+                $relay['port'] = $port;
+                $profiles[$selected] = tunnelProfile($identity, $relay);
+            }
+            return ['profiles' => $profiles];
+        }
+    } else {
+        [$identity, $r] = $other->configuration($provider, $auth, $id, $r);
+    }
+    return tunnelProfile($identity, $r);
+}
+
+if (PHP_SAPI !== 'cli') exit(1);
+umask(0077);
+try {
+    [$verb, $args] = json_decode(stream_get_contents(STDIN, 524288), true, 64, JSON_THROW_ON_ERROR);
+    echo json_encode(['result' => dispatch($verb, $args)], JSON_THROW_ON_ERROR);
+} catch (Throwable $error) {
+    echo json_encode(['error' => $error instanceof DomainException || $error instanceof RuntimeException ||
+        $error instanceof \InvalidArgumentException ? $error->getMessage() : 'Invalid provider request.'], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit(1);
+}

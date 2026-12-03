@@ -30,7 +30,7 @@ CHAINS = {
     "dns": "type nat hook prerouting priority -105; policy accept;",
     "ingress_guard": "type filter hook input priority -5; policy accept;",
     "egress_guard": "type filter hook forward priority -5; policy accept;",
-    "snat": "type nat hook postrouting priority 95; policy accept;",
+    "egress_nat": "type nat hook postrouting priority 95; policy accept;",
 }
 
 
@@ -135,15 +135,32 @@ def environment(cfg):
         dev = state.get("l3_device") or state.get("device")
         if not dev:
             raise ValueError(f"Cannot resolve OpenWrt interface {name}")
-        if iface(dev) in WAN_NAMES or dev in uplinks:
+        zone_result = command(["fw4", "network", name], check=False)
+        zone = zone_result.stdout.strip() if not zone_result.returncode else ""
+        # Single-arm iStoreOS deployments legitimately reach their upstream
+        # gateway through br-lan. Require an explicit LAN firewall zone there.
+        if iface(dev) in WAN_NAMES or zone == "wan" or (dev in uplinks and zone != "lan"):
             raise ValueError(f"{name} is an uplink; select a client LAN or VLAN")
         devs[name] = dev
+    local_devs = set(devs.values())
+    # A client may reach a connected VLAN outside its selected coverage.
+    # Keep router-local networks in the normal fw4 inter-zone policy.
+    inventory = command(["ubus", "call", "network.interface", "dump"])
+    for row in json.loads(inventory.stdout).get("interface", []):
+        n = row.get("interface", "")
+        d = row.get("l3_device") or row.get("device")
+        if (not n or n in WAN_NAMES or not d or d in local_devs or d in uplinks or
+                row.get("proto") not in ("static", "dhcp", "dhcpv6", "none")):
+            continue
+        zone = command(["fw4", "network", n], check=False)
+        if zone.returncode == 0 and zone.stdout.strip() not in ("", "wan"):
+            local_devs.add(d)
     local = []
-    for family in ("-4", "-6"):
-        for r in ip_json(family, "route", "show", "table", "main"):
-            if (r.get("dev") in devs.values() and r.get("dst") not in (None, "default")
-                    and not r.get("gateway") and r.get("protocol") in ("kernel", "static", "boot")):
-                local.append(r["dst"])
+    for link in ip_json("addr", "show"):
+        if link["ifname"] in local_devs:
+            for address in link.get("addr_info", []):
+                if address.get("family") in ("inet", "inet6") and address.get("prefixlen"):
+                    local.append(f"{address['local']}/{address['prefixlen']}")
     return devs, networks(local)
 
 
@@ -275,11 +292,25 @@ def dns_config(rule, choices, exits):
     for group in choices:
         target = dns_upstream(group["server"], exits)
         key = group["key"]
+        # Batch suffixes to limit the router's RAM and flash I/O with the
+        # China snapshot. dnsmasq accepts a slash-separated domain selector.
+        batch, length = [], 0
+        def flush():
+            if not batch:
+                return
+            scope = "/" + "/".join(batch) + "/"
+            lines.append("server=" + scope + (target or ""))
+            lines.append(f"nftset={scope}4#inet#{TABLE}#d4_{key},6#inet#{TABLE}#d6_{key}")
         for domain in group["domains"]:
-            if domain not in seen:
-                seen.add(domain)
-                lines.append(f"server=/{domain}/" + (target or ""))
-                lines.append(f"nftset=/{domain}/4#inet#{TABLE}#d4_{key},6#inet#{TABLE}#d6_{key}")
+            if domain in seen:
+                continue
+            seen.add(domain)
+            if length + len(domain) + 1 > 440:
+                flush()
+                batch, length = [], 0
+            batch.append(domain)
+            length += len(domain) + 1
+        flush()
     return "\n".join(lines) + "\n"
 
 
@@ -395,7 +426,7 @@ def render(cfg, exits, slots, devs, local, old_objects):
         dev = iface(end["device"])
         check = f"meta mark & 0x{MASK:08x} == 0x{TAG | slot:08x}"
         add("egress_guard", f'{check} oifname != "{dev}" counter drop')
-        add("snat", f'meta nfproto ipv4 {check} oifname "{dev}" masquerade')
+        add("egress_nat", f'meta nfproto ipv4 {check} oifname "{dev}" masquerade')
         if ingress:
             forwards.append(f'iifname {{ {ingress} }} oifname "{dev}" {check} accept comment "blankvpn egress"')
     return "\n".join(lines) + "\n", "\n".join(forwards) + "\n", resolvers

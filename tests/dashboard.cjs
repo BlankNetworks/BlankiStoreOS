@@ -27,8 +27,8 @@ async function runChecks(source) {
 		action: async (name, args) => {
 			calls.push({ name, args });
 			if (name === 'network_save') { state.enabled = args.enabled; state.network.enabled = args.enabled; state.runtime.enabled = args.enabled; }
-			if(name==='provider_servers') return {ok:true,servers:[{id:'m1',name:'Montréal',country:'Canada',city:'Montréal'}]};
-			if(name==='server_delete_many') return {ok:true};
+			if (name === 'provider_servers') return { ok: true, servers: [{ id: 'm1', name: 'Montréal', country: 'Canada', city: 'Montréal' }] };
+			if (name === 'server_delete_many') return { ok: true };
 			return { ok: true, latency_ms: 42 };
 		}
 	};
@@ -44,10 +44,10 @@ async function runChecks(source) {
 	};
 	const click = name => button(name).click();
 	click('Load servers');
-	await new Promise(r=>setTimeout(r,0));
+	await new Promise(r => setTimeout(r, 0));
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
 	click('Proxy Login');
-	assert(!buttons().some(b=>b.textContent==='Load servers'), 'Inactive VPN page is still in the DOM');
+	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
 	assert(!root.querySelector('img'), 'Imported name became HTML');
 	assert(root.textContent.includes('<img src=x onerror=alert(1)>'), 'Imported name lost its original text');
 	assert(root.textContent.includes('1–30 of 1031'), 'Missing proxy pagination');
@@ -66,8 +66,11 @@ async function runChecks(source) {
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
 	click('Assign');
 	assert(root.textContent.includes('Add device rule'), 'Device editor failed to open');
-	const modeField = Array.from(root.querySelectorAll('label')).find(n=>n.textContent.startsWith('Routing mode'));
+	const modeField = Array.from(root.querySelectorAll('label')).find(n => n.textContent.startsWith('Routing mode'));
 	assert(modeField && modeField.parentNode.parentNode.hidden, 'Whole-network controls visible in device-only mode');
+	if (typeof window.getComputedStyle === 'function') {
+		assert(window.getComputedStyle(modeField.parentNode.parentNode).display === 'none', 'Theme revealed hidden policy fields');
+	}
 	click('Save and Enable VPN');
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.name === 'network_save' && calls.at(-1)?.args.enabled === true, 'Enable did not persist');
@@ -87,9 +90,19 @@ async function runChecks(source) {
 if (require.main === module) {
 	const binary = process.argv[2] || 'google-chrome';
 	const source = fs.readFileSync(path.join(__dirname, '../files/www/luci-static/resources/view/blankvpn/dashboard.js'), 'utf8');
+	const css = fs.readFileSync(path.join(__dirname, '../files/www/luci-static/resources/blankvpn/dashboard.css'), 'utf8');
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blankvpn-luci-'));
 	try {
 		const html = path.join(dir, 'dashboard.html');
 		const script = '(' + runChecks.toString() + ')(' + JSON.stringify(source) + ').then(()=>document.body.setAttribute("data-result","pass"),error=>{document.body.textContent=error.stack;document.body.setAttribute("data-result","fail");});';
-		fs.writeFileSync(html, '<!doctype html><html><body><script>' + script.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');
-		const 
+		fs.writeFileSync(html, '<!doctype html><html><head><style>' + css + '</style></head><body><script>' + script.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');
+		const result = spawnSync(binary, ['--headless', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
+			'--user-data-dir=' + path.join(dir, 'profile'), '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
+		if (result.status !== 0 || !result.stdout.includes('<body data-result="pass">')) {
+			const text = result.stdout?.match(/<body data-result="fail">([^<]*)/);
+			throw Error(text?.[1] || result.error || result.stderr?.slice(-800) || 'Dashboard smoke test failed');
+		}
+		console.log('Passed dashboard navigation, pagination, safe text, device assignment, enable and read-only ACL tests.');
+	} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+module.exports = { runChecks };

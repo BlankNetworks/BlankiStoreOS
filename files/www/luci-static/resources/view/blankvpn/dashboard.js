@@ -17,6 +17,9 @@ const pageNames = {
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
 };
 
+// LuCI supplies its active locale's common labels. Server names and data are kept verbatim.
+function localLabel(text) { return typeof _ === 'function' ? _(text) : text; }
+
 // Create text nodes explicitly, including for router- and provider-supplied labels.
 function el(tag, attrs, ...children) {
 	const node = document.createElement(tag);
@@ -32,7 +35,7 @@ function el(tag, attrs, ...children) {
 	return node;
 }
 function field(label, control, wide) {
-	return el('label', { class: 'bv-field' + (wide ? ' bv-field-wide' : '') }, label, control);
+	return el('label', { class: 'bv-field' + (wide ? ' bv-field-wide' : '') }, localLabel(label), control);
 }
 function input(value, opts) {
 	const node = el('input', Object.assign({ type: 'text', autocomplete: 'off', spellcheck: false }, opts || {}));
@@ -62,15 +65,28 @@ function button(text, fn, primary) {
 	return el('button', {
 		type: 'button', class: primary ? 'btn cbi-button cbi-button-apply' : 'btn cbi-button',
 		onclick: fn
-	}, text);
+	}, localLabel(text));
 }
-function section(title, ...children) { return el('section', {}, el('h3', {}, title), children); }
-function detail(title, ...children) { return el('details', {}, el('summary', {}, title), children); }
+function section(title, ...children) { return el('section', {}, el('h3', {}, localLabel(title)), children); }
+function detail(title, ...children) { return el('details', {}, el('summary', {}, localLabel(title)), children); }
 function table(heads, rows, empty) {
 	return el('div', { class: 'bv-scroll' }, el('table', {},
-		el('thead', {}, el('tr', {}, heads.map(h => el('th', { scope: 'col' }, h)))),
+		el('thead', {}, el('tr', {}, heads.map(h => el('th', { scope: 'col' }, typeof h === 'string' ? localLabel(h) : h)))),
 		el('tbody', {}, rows.length ? rows.map(row => el('tr', {}, row.map(cell => el('td', {}, cell)))) :
 			el('tr', {}, el('td', { colspan: heads.length }, empty || 'No entries.')))));
+}
+function usageLabel(usage) {
+	if (!usage) return '—';
+	const used = Number(usage.upload || 0) + Number(usage.download || 0);
+	const bytes = n => {
+		const units = ['B','KiB','MiB','GiB','TiB'];
+		let i=0;
+		while(n>=1024 && i<units.length-1){n/=1024;i++;}
+		return n.toLocaleString(undefined,{maximumFractionDigits:1})+' '+units[i];
+	};
+	const limit=Number(usage.total || 0);
+	const expiry=usage.expire ? ' · expires '+new Date(usage.expire*1000).toLocaleDateString() : '';
+	return bytes(used) + (limit>0?' of '+bytes(limit):' used') + expiry;
 }
 function download(name, contents, type) {
 	const link = el('a', { download: name });
@@ -80,7 +96,7 @@ function download(name, contents, type) {
 	setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 function form(onSubmit, caption, ...children) {
-	const node = el('form', {}, children, actions(el('button', { type: 'submit', class: 'btn cbi-button cbi-button-apply' }, caption)));
+	const node = el('form', {}, children, actions(el('button', { type: 'submit', class: 'btn cbi-button cbi-button-apply' }, localLabel(caption))));
 	node.addEventListener('submit', event => { event.preventDefault(); onSubmit(event); });
 	return node;
 }
@@ -139,9 +155,9 @@ return view.extend({
 	},
 	redraw: function() {
 		const d = this.data;
-		this.labels = new Map([['','Unassigned'],['direct','Direct'],['blocked','Blocked']]);
-		for(const server of d.servers || []) this.labels.set(server.id,server.name || server.id);
-		for(const group of d.groups || []) this.labels.set(group.id,'Group · ' + (group.name || group.id));
+		this.labels = new Map([['', 'Unassigned'], ['direct', 'Direct'], ['blocked', 'Blocked']]);
+		for (const server of d.servers || []) this.labels.set(server.id, server.name || server.id);
+		for (const group of d.groups || []) this.labels.set(group.id, 'Group · ' + (group.name || group.id));
 		const runtime = d.runtime || {};
 		const errors = runtime.errors || [];
 		if (errors.length) this.routeState.textContent = 'Routing needs attention · ' + errors[0];
@@ -155,7 +171,7 @@ return view.extend({
 			tabs.push(el('button', {
 				type: 'button', 'aria-current': key === this.page ? 'page' : null,
 				disabled: this.working, onclick: () => { if (this.bulk) this.bulk.cancel = true; this.page = key; this.notice(''); this.redraw(); }
-			}, name));
+			}, localLabel(name)));
 		}
 		this.nav.replaceChildren(...tabs);
 		const pages = {
@@ -285,7 +301,7 @@ return view.extend({
 		ipType.value = catalog.ipType || 'hosting';
 		parts.push(grid(field('Country filter', country), key === 'mysterium' && field('IP type', ipType)),
 			actions(button('Load servers', () => this.work(async () => {
-				const args = { provider: key, country: country.value.trim().toUpperCase(), ipType: ipType.value };
+				const args = { provider: key, country: country.value.trim().toUpperCase(), ipType: ipType.value, refresh: true };
 				const reply = await this.api('provider_servers', args);
 				this.catalogs[key] = Object.assign(args, { servers: reply.servers || [] });
 			}, true, () => String(this.catalogs[key].servers.length) + ' servers found.'))));
@@ -295,30 +311,30 @@ return view.extend({
 			const name = input('', { maxlength: 64 });
 			const port = select([['51820', '51820'], ['53', '53']], '51820');
 			const countries = [...new Set(catalog.servers.map(s => s.country).filter(Boolean))].sort();
-			const countryPicker = select([['','All countries'],...countries.map(c => [c,c])], '');
-			const cityPicker = el('select',{});
+			const countryPicker = select([['', 'All countries'], ...countries.map(c => [c, c])], '');
+			const cityPicker = el('select', {});
 			let matching = [];
 			const addMatches = button('Add matching servers', () => {
 				if (!matching.length || matching.length > 1024) return;
-				if (!window.confirm('Add '+matching.length+' matching Mullvad servers to this router? Existing locations will be skipped.')) return;
-				this.mutate('provider_add_many', {provider:key,server_ids:matching.map(s=>s.id),port:Number(port.value),country:catalog.country || ''},
-					r => r.count+' added, '+r.skipped+' already saved.');
+				if (!window.confirm('Add ' + matching.length + ' matching Mullvad servers to this router? Existing locations will be skipped.')) return;
+				this.mutate('provider_add_many', { provider: key, server_ids: matching.map(s => s.id), port: Number(port.value), country: catalog.country || '' },
+					r => r.count + ' added, ' + r.skipped + ' already saved.');
 			});
 			const filter = () => {
 				const q = search.value.trim().toLowerCase();
-				matching = catalog.servers.filter(s => (!countryPicker.value || s.country===countryPicker.value) &&
-					(!cityPicker.value || s.city===cityPicker.value) && [s.name,s.id,s.country,s.city].join(' ').toLowerCase().includes(q));
-				relays.replaceChildren(...matching.map(s => el('option', {value:s.id}, s.name || s.id)));
-				addMatches.textContent = 'Add matching servers ('+matching.length+')';
+				matching = catalog.servers.filter(s => (!countryPicker.value || s.country === countryPicker.value) &&
+					(!cityPicker.value || s.city === cityPicker.value) && [s.name, s.id, s.country, s.city].join(' ').toLowerCase().includes(q));
+				relays.replaceChildren(...matching.map(s => el('option', { value: s.id }, s.name || s.id)));
+				addMatches.textContent = 'Add matching servers (' + matching.length + ')';
 				addMatches.disabled = !matching.length || matching.length > 1024;
 			};
 			const updateCities = () => {
-				const cities = new Set(catalog.servers.filter(s => !countryPicker.value || s.country===countryPicker.value).map(s => s.city).filter(Boolean));
-				cityPicker.replaceChildren(el('option',{value:''},'All cities'),...[...cities].sort().map(c => el('option',{value:c},c)));
+				const cities = new Set(catalog.servers.filter(s => !countryPicker.value || s.country === countryPicker.value).map(s => s.city).filter(Boolean));
+				cityPicker.replaceChildren(el('option', { value: '' }, 'All cities'), ...[...cities].sort().map(c => el('option', { value: c }, c)));
 				filter();
 			};
-			countryPicker.onchange=updateCities;
-			search.oninput=cityPicker.onchange=filter;
+			countryPicker.onchange = updateCities;
+			search.oninput = cityPicker.onchange = filter;
 			updateCities();
 			parts.push(form(() => this.mutate('provider_add', () => {
 				const id = nonempty(relays, 'Select a server.');
@@ -329,9 +345,9 @@ return view.extend({
 				}
 				if (key === 'mullvad') args.port = Number(port.value);
 				return args;
-			}, 'Server saved.'), key === 'mullvad' ? 'Save server and port' : 'Add server', grid(field('Country', countryPicker),field('City',cityPicker),field('Search servers', search), field('Server', relays),
+			}, 'Server saved.'), key === 'mullvad' ? 'Save server and port' : 'Add server', grid(field('Country', countryPicker), field('City', cityPicker), field('Search servers', search), field('Server', relays),
 				field('Tunnel name (optional)', name), key === 'mullvad' && field('WireGuard port', port))));
-			if(key==='mullvad') parts.push(actions(addMatches));
+			if (key === 'mullvad') parts.push(actions(addMatches));
 		}
 		return section(apiProviders[key], parts);
 	},
@@ -409,11 +425,11 @@ return view.extend({
 			panels.push(section('Subscriptions', form(() => this.mutate('proxy_subscribe', () =>
 				({ name: subname.value.trim(), url: url.value.trim(), auto_refresh: automatic.checked }), r => r.count == null ? 'Subscription added.' : r.count + ' servers imported.'),
 				'Add subscription', grid(field('Subscription name', subname), field('Subscription URL', url)), checkLabel('Refresh automatically every six hours', automatic)),
-				table(['Name', 'Servers', 'Last refreshed', 'Automatic refresh', 'Actions'], (this.data.subscriptions || []).map(s => [s.name, s.count,
+				table(['Name', 'Servers', 'Usage', 'Last refreshed', 'Automatic refresh', 'Actions'], (this.data.subscriptions || []).map(s => [s.name, s.count, usageLabel(s.usage),
 				s.updated ? new Date(s.updated * 1000).toLocaleString() : '—', s.auto_refresh ? 'Every six hours' : 'Off',
 				actions(button('Refresh', () => this.mutate('proxy_refresh', { id: s.id }, 'Subscription refreshed.')),
 					button(s.auto_refresh ? 'Turn auto-refresh off' : 'Turn auto-refresh on', () => this.mutate('proxy_subscription_auto',
-						{ id:s.id, auto_refresh:!s.auto_refresh }, 'Subscription updated.')),
+						{ id: s.id, auto_refresh: !s.auto_refresh }, 'Subscription updated.')),
 					button('Remove', () => this.remove('subscription', s, 'proxy_remove_subscription')))]), 'No subscriptions.')));
 			const proto = select(['socks5', 'http', 'https', 'ss', 'vless', 'vmess', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'anytls', 'snell']
 				.map(s => [s, s.toUpperCase()]), 'socks5');
@@ -493,7 +509,7 @@ return view.extend({
 		const canSelect = this.write && kind !== 'tor';
 		const selected = new Set();
 		const selectPage = check(false);
-		selectPage.setAttribute('aria-label','Select servers on this page');
+		selectPage.setAttribute('aria-label', 'Select servers on this page');
 		if (canSelect) heads.unshift(selectPage);
 		if (this.write) heads.push('Actions');
 		const cache = this.serverFilters, pager = this.serverPages;
@@ -514,7 +530,7 @@ return view.extend({
 		};
 		const removeSelected = () => {
 			if (!selected.size || !window.confirm('Remove all ' + selected.size + ' selected servers?')) return;
-			this.mutate('server_delete_many', {ids:[...selected]}, 'Selected servers removed.');
+			this.mutate('server_delete_many', { ids: [...selected] }, 'Selected servers removed.');
 		};
 		const start = async () => {
 			if (this.bulk || !matching.length || this.working) return;
@@ -564,8 +580,8 @@ return view.extend({
 				s.enabled === false ? 'Disabled' : 'Enabled', tests[s.id] || '—'];
 				if (canSelect) {
 					const choice = check(selected.has(s.id));
-					choice.setAttribute('aria-label','Select '+(s.name || s.id));
-					choice.onchange=()=>{if(choice.checked) selected.add(s.id); else selected.delete(s.id); redraw();};
+					choice.setAttribute('aria-label', 'Select ' + (s.name || s.id));
+					choice.onchange = () => { if (choice.checked) selected.add(s.id); else selected.delete(s.id); redraw(); };
 					row.unshift(choice);
 				}
 				if (this.write) row.push(actions(button('Test', () => this.work(() => runTest(s), false, () => tests[s.id])), button(s.enabled === false ? 'Enable' : 'Disable', () =>
@@ -655,8 +671,8 @@ return view.extend({
 			'No saved destination lists.'));
 		return el('div', {}, el('p', {}, 'Domain lists use DNS answers observed by the router. Domain routing requires dnsmasq-full with nftset support. Clients using an independent encrypted DNS resolver may need IP ranges as well.'),
 			this.write && editor({}), stored, edit, this.write && section('China destinations',
-			el('p', {}, (this.data.china || {}).available ? 'The China snapshot is available.' : 'Download the China snapshot before assigning it to a list.'),
-			button('Refresh China snapshot', () => this.mutate('china_update', {}, 'China snapshot updated.'))));
+				el('p', {}, (this.data.china || {}).available ? 'The China snapshot is available.' : 'Download the China snapshot before assigning it to a list.'),
+				button('Refresh China snapshot', () => this.mutate('china_update', {}, 'China snapshot updated.'))));
 	},
 	ruleFields: function(rule) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
@@ -801,4 +817,70 @@ return view.extend({
 				if (!f) throw Error('Select a backup file.');
 				if (f.size > 30 * 1024 * 1024) throw Error('Backup exceeds the upload limit.');
 				const backup = JSON.parse(await f.text());
-				const r = await this.api(kind + '_preview', Object.assign(pass(), { 
+				const r = await this.api(kind + '_preview', Object.assign(pass(), { backup }));
+				if (!r.confirmation) throw Error('The router did not return a restore confirmation.');
+				token = r.confirmation; pending = backup; restore.hidden = false;
+				preview.replaceChildren(el('pre', {}, typeof r.summary === 'string' ? r.summary : JSON.stringify(r.summary, null, 2)));
+			}, false, 'Review the restore summary.')), restore), preview);
+	},
+	updatePanel: function() {
+		let state=this.data.update || {};
+		const body=el('div',{}), panel=section('Package updates',body);
+		let polling=false;
+		const active=()=>['queued','downloading','installing'].includes(state.stage);
+		const status=async()=>{
+			state=await this.api('update_status',{});
+			this.data.update=state;
+			draw();
+		};
+		const watch=()=>{
+			if(polling || !active() || !this.write)return;
+			polling=true;
+			const check=async()=>{
+				if(!panel.isConnected || this.page!=='system'){polling=false;return;}
+				try { await status(); }
+				catch(_) { body.appendChild(el('p',{},'Waiting for LuCI to reconnect…')); }
+				if(active())window.setTimeout(check,5000);
+				else polling=false;
+			};
+			window.setTimeout(check,5000);
+		};
+		const draw=()=>{
+			const available=this.availableUpdate || {};
+			const nodes=[el('p',{},state.message || available.message || 'Installed version '+this.data.version)];
+			if(this.write && !active()){
+				nodes.push(button('Check for update',()=>this.work(async()=>{
+					this.availableUpdate=await this.api('update_check',{});
+					state={stage:'checked',message:this.availableUpdate.message};
+					draw();
+				},false,'Update check completed.')));
+				if(available.available && available.version && state.stage!=='complete') nodes.push(button('Install '+available.version,()=>{
+					if(!window.confirm('Install Blank VPN & Proxy '+available.version+' and restart its services?'))return;
+					this.work(async()=>{
+						state=await this.api('update_install',{version:available.version});
+						this.data.update=state;
+						draw();
+					},false,'Upgrade requested.');
+				},true));
+			}
+			if(this.write && state.stage && state.stage!=='idle')nodes.push(button('Refresh update status',()=>this.work(status,false,'Update status refreshed.')));
+			body.replaceChildren(...nodes);
+			watch();
+		};
+		draw();
+		return panel;
+	},
+	systemPage: function() {
+		const runtime = this.data.runtime || {}, errors = runtime.errors || [];
+		const entries = Array.isArray(runtime.exits) ? runtime.exits.map(e => [e.id, e]) : Object.entries(runtime.exits || {});
+		return el('div', {}, section('Routing status',
+			el('p', {}, 'Package version ' + (this.data.version || 'unknown')), actions(button('Refresh', () => this.refresh()),
+				this.write && button(this.data.enabled ? 'Reapply configuration' : 'Enable VPN routing', () => this.mutate('apply', {}, 'Routing configuration applied.')),
+				this.write && this.data.enabled && button('Disable VPN', () => this.mutate('disable', {}, 'Routing disabled.'))),
+			errors.length > 0 && el('ul', {}, errors.map(e => el('li', {}, typeof e === 'string' ? e : e.message || JSON.stringify(e)))),
+			table(['Exit', 'Interface', 'State'], entries.map(([id, e]) => [this.labelFor(id), e.device || e.ifname || e.interface || '—',
+			e.error || e.state || (e.ready === true ? 'Ready' : e.ready === false ? 'Unavailable' : '—')]), 'No active exits.')),
+			this.updatePanel(), this.write && section('Back up and restore', el('p', {}, 'Restore on the router that created the backup. Disable routing before restoring.'),
+				this.backupPanel(false), this.backupPanel(true)));
+	}
+});

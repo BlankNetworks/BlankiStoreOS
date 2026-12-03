@@ -30,4 +30,9 @@ docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     /usr/libexec/blankvpn/sing-box version
     /usr/libexec/blankvpn/tun2socks --version
 ' test-opkg "$arch"
-if [ "$arch" != aarch64_cortex-a53 ]; t
+if [ "$arch" != aarch64_cortex-a53 ]; then
+    script_dir=$(cd "$(dirname "$0")" && pwd)
+    docker run --rm --cap-add NET_ADMIN -v "$dist:/input:ro" -v "$script_dir/test-router-install.sh:/test-router.sh:ro" \
+        "$image_id" /bin/sh /test-router.sh 24.10
+fi
+docker image rm "$image_id" >/dev/null

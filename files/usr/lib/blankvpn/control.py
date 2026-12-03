@@ -19,6 +19,17 @@ DEVICE = {"bypass","name","enabled","interface","ip","ipv6","mac","mode","server
 LIST = {"name","domains","cidrs","server","enabled","builtin"}
 GROUP = {"name","servers","enabled"}
 
+def public_server(server):
+    item = {k:server[k] for k in SAFE_SERVER if k in server}
+    if server.get("kind") == "vpn":
+        profile = server.get("private",{})
+        for key in ("host","port"):
+            if key in profile:
+                item[key] = profile[key]
+        if server.get("type") == "attached":
+            item["device"] = server.get("device","")
+    return item
+
 def public(fast=False):
     cfg = state.load()
     snapshot = state.read(state.RUN / "inventory.json", {})
@@ -28,7 +39,7 @@ def public(fast=False):
         state.save(state.RUN / "inventory.json", snapshot)
     return {**snapshot, "ok": True, "version": state.VERSION,
             **{k:cfg[k] for k in ("enabled","network","tailscale_network","devices","groups")},
-            "servers":[{k:s[k] for k in SAFE_SERVER if k in s} for s in cfg["servers"]],
+            "servers":[public_server(s) for s in cfg["servers"]],
             "lists":[{**{k:v for k,v in r.items() if k in ("id","name","server","enabled","builtin")},
                       "domain_count":len(r.get("domains",[])), "cidr_count":len(r.get("cidrs",[]))}
                      for r in cfg["lists"]],

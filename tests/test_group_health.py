@@ -25,7 +25,7 @@ class GroupHealth(unittest.TestCase):
         node = {"id": "one", "kind": "proxy", "core": "mihomo", "config": {}}
         with patch.object(health.proxy_runtime, "status", return_value={"ready": True}), \
              patch.object(health.proxy_runtime, "_load", return_value={"socks_port": 30200}), \
-             patch.object(health, "_curl", side_effect=[None, b"<html>error</html>"]):
+             patch.object(health, "_curl", side_effect=[None, b"<html>error</html>", b"{}"]):
             self.assertFalse(health.check(node))
 
 

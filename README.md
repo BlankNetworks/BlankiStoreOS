@@ -1,0 +1,84 @@
+# Blank VPN & Proxy for iStoreOS
+
+Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuCI dashboard under **Services → Blank VPN & Proxy**. Use it to send one device, an entire LAN/VLAN, or selected domains and IP ranges through different VPN, proxy or Tor exits.
+
+[Download release installers](https://github.com/BlankNetworks/BlankiStoreOS/releases) · [Package build results](https://github.com/BlankNetworks/BlankiStoreOS/actions/workflows/packages.yml)
+
+## Install
+
+1. On the router, check the firmware series and **package architecture** with the commands below. The package architecture can differ between ARM boards running the same instruction set.
+2. Download the matching `.run` from Releases. In **iStore → Manual Install**, upload the file. The installer includes the dashboard and four Linux cores. The router needs enough free space in both its temporary filesystem and writable overlay, plus working package feeds for native dependencies such as Python, PHP, WireGuard, OpenVPN and Tor.
+3. Open **Services → Blank VPN & Proxy** in LuCI using your existing administrator login. Use HTTPS when entering provider credentials. Installing the package leaves routing, the Tor client and the public Tor exit relay off.
+
+| Installed iStoreOS | Architecture command | Installer suffix |
+| --- | --- | --- |
+| 24.10.x | `opkg print-architecture` | `istoreos-24.10-ARCH.run` |
+| 25.12.x | `apk --print-arch` | `istoreos-25.12-ARCH.run` |
+
+For `ARCH`, use the reported `x86_64`, `aarch64_generic`, or `aarch64_cortex-a53`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
+
+```sh
+cat /etc/openwrt_release
+if command -v apk >/dev/null; then apk --print-arch; else opkg print-architecture; fi
+df -h /tmp /overlay
+```
+
+### SSH install or upgrade
+
+Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
+
+```sh
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.1.0-1/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+```
+
+## Set up one device
+
+1. In **VPN Login**, sign in to a supported provider or import a WireGuard or OpenVPN profile. Alternatively, add a server in **Proxy Login** or configure the **Tor** client.
+2. Select **Test** for the saved server. Provider authentication, a tunnel handshake, and an HTTPS request through the exit are separate checks.
+3. In **Local Network**, select your LAN or VLAN and **Only devices I choose**. Refresh the device list, select the device and assign a saved exit. Turn on its **Kill Switch** if internet traffic should stop when the exit is unavailable.
+4. Save and enable routing. On that client, check its public IP. Check a second, unassigned client to confirm its normal connection still works. Switch to **Whole-Network coverage** when the entire chosen interface should use the policy.
+
+## Routing and exits
+
+| Page | Operations |
+| --- | --- |
+| VPN Login | Provider account flows for Mullvad, IVPN, NordVPN, Private Internet Access, AzireVPN and Mysterium. Import provider-issued WireGuard or OpenVPN clients, configure OpenVPN manually or attach a compatible existing tunnel. Proton uses exported profiles as in upstream 0.8.127. |
+| Proxy Login | Add a single URI or manual server, import supported Clash YAML or base64 lists, subscribe to an HTTPS feed, and test saved exits. Package bundles contain Mihomo, sing-box, Xray and tun2socks. |
+| Tor | Configure Tor client routing and exit-country preference, inspect bootstrap, verify the connection and optionally expose a LAN-restricted SOCKS listener. Public exit hosting is a separate opt-in with a contact, bandwidth limit and relay port. Tor client routes carry TCP. |
+| Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. |
+| Multi-Path Settings | Import wildcard domains and CIDRs, choose different exits for different services, and optionally download the upstream China Rules snapshot. A base tunnel can carry traffic outside the selected lists. |
+| Local Network | Whole-interface and per-device policies, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch rules. |
+| Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
+| System Settings | Inspect core versions and service errors, export routing backups or encrypted private backups, preview and confirm same-router restores. |
+
+**Firewall and DNS.** Turn off both software and hardware flow offloading before enabling routing. DNS-learned domain rules require a dnsmasq build with nftset support, commonly `dnsmasq-full`. Check with `dnsmasq --version`. Domain classification uses DNS queries visible to the router. Client-side encrypted DNS and cached answers can prevent a name from being learned. IPv4-only exits need a Kill Switch to prevent an unintended fallback. Review IPv6 behavior and actual egress on the client. Keep a second local management session available for your first whole-network test.
+
+**Private state.** Settings live under `/etc/blankvpn/`. Login records and configuration files can contain live credentials. The dashboard exposes a public status projection, and administrative changes go through a write-restricted rpcd method. LuCI private backups are encrypted and bound to this installation. Use the iStoreOS system backup for full router recovery.
+
+## Disable or remove
+
+Use **System Settings** to disable routing. Turn off public relay hosting separately if enabled. To remove the packages from an SSH session, use the command for your package manager.
+
+```sh
+# iStoreOS 24.10
+opkg remove luci-app-blankvpn blankvpn-cores
+
+# iStoreOS 25.12
+apk del luci-app-blankvpn blankvpn-cores
+```
+
+## Source and build
+
+The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.127](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/9970ba23fac88c317363abce797305787ff50aea). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
+
+```sh
+make test
+make app
+make package ARCH=x86_64
+make package ARCH=aarch64_generic
+make package ARCH=aarch64_cortex-a53
+```
+
+`make app` builds the architecture-independent IPK. `make package` adds locked Linux core binaries and the iStoreOS 24.10 installer for the selected architecture. The release workflow builds the native APKs and iStoreOS 25.12 installers as well. Core versions, download names and SHA-256 digests are pinned in `packaging/cores.json`. To reproduce the full release, see the [package workflow](.github/workflows/packages.yml). The workflow includes core execution, package manager checks and isolated Linux networking tests. Hardware validation, internet-provider credentials and public Tor relay reachability require a configured router.
+
+[iStoreOS source](https://github.com/istoreos/istoreos) · [iStoreOS wiki](https://github.com/istoreos/istoreos/wiki) · [iStore manual-install reference packages](https://github.com/AUK9527/Are-u-ok) · [iStore software directory](https://site.istoreos.com/en/software?tag=net)

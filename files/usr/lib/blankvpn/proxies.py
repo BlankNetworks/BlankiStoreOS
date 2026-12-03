@@ -55,6 +55,23 @@ def _addresses(host, port):
     return list(dict.fromkeys(addresses))
 
 
+def _usage(header):
+    result = {}
+    seen = set()
+    for entry in header.split(";") if len(header) <= 1024 else ():
+        match = re.fullmatch(r"\s*(upload|download|total|expire)\s*=\s*([0-9]{1,19})\s*", entry, re.I)
+        if not match:
+            continue
+        key, value = match[1].lower(), int(match[2])
+        if key in seen:
+            result.pop(key, None)
+            continue
+        seen.add(key)
+        if value <= (253402300799 if key == "expire" else 2**63 - 1):
+            result[key] = value
+    return result
+
+
 def _download_feed(url):
     # Resolve and pin every hop, retaining the original host for TLS/SNI checks.
     for _ in range(4):
@@ -87,7 +104,7 @@ def _download_feed(url):
                 raw = response.read(MAX_BYTES + 1)
                 if len(raw) > MAX_BYTES:
                     raise ValueError("Subscription exceeds 4 MiB.")
-                return raw.decode("utf-8-sig")
+                return raw.decode("utf-8-sig"), _usage(response.getheader("Subscription-Userinfo", ""))
             except (OSError, http.client.HTTPException):
                 continue
             finally:
@@ -109,7 +126,8 @@ def _feed(url):
         raise ValueError("The subscription download exceeded 35 seconds.") from None
     if result.returncode:
         raise ValueError(result.stderr.strip() or "The HTTPS subscription download failed.")
-    return result.stdout
+    meta, body = result.stdout.split("\n", 1)
+    return body, json.loads(meta)
 
 
 REFRESH_PERIOD = 6 * 3600
@@ -188,7 +206,7 @@ def _merge(settings, parsed, source, single_name=None):
 
 def public_subscriptions(settings):
     return [{**{key: row[key] for key in ("id", "name", "count", "updated")},
-             "auto_refresh": bool(row.get("auto_refresh"))} for row in settings.get("subscriptions", [])]
+             "auto_refresh": bool(row.get("auto_refresh")), "usage": row.get("usage", {})} for row in settings.get("subscriptions", [])]
 
 
 def action(settings, verb, args):
@@ -246,9 +264,10 @@ def action(settings, verb, args):
         _merge(settings, {"nodes": {}, "skipped": 0}, sid)
         settings["subscriptions"] = [f for f in feeds if f["id"] != sid]
         return {"removed": True}
-    parsed = _parse(_feed(row["url"]))
+    body, usage = _feed(row["url"])
+    parsed = _parse(body)
     result = _merge(settings, parsed, sid)
-    row.update(count=result["count"], updated=int(time.time()))
+    row.update(count=result["count"], updated=int(time.time()), usage=usage)
     settings["subscriptions"] = [f for f in feeds if f["id"] != sid] + [row]
     return dict(result, id=sid)
 
@@ -257,7 +276,8 @@ if __name__ == "__main__":
     if sys.argv[1:] != ["--fetch-feed"]:
         sys.exit(2)
     try:
-        sys.stdout.write(_download_feed(sys.stdin.read(8193)))
+        body, usage = _download_feed(sys.stdin.read(8193))
+        sys.stdout.write(json.dumps(usage) + "\n" + body)
     except (OSError, UnicodeError, http.client.HTTPException):
         sys.exit("The HTTPS subscription could not be resolved, reached or decoded.")
     except ValueError as exc:

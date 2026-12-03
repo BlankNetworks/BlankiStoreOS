@@ -108,4 +108,24 @@ class ExtrasTests(unittest.TestCase):
                     'artifactSha256': hashlib.sha256(raw).hexdigest(), 'sha256': hashlib.sha256(plain).hexdigest()}
         with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), raw]):
             extras.update_china()
-        with patch.object(extras, '_fetch_china', side_effect=[json.d
+        with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), b'bad']):
+            with self.assertRaisesRegex(ValueError, 'manifest'):
+                extras.update_china()
+        self.config['lists'] = [{'id': 'cn', 'builtin': 'china', 'domains': [], 'cidrs': []}]
+        expanded = extras.expand_lists(self.config)
+        self.assertEqual(len(expanded['lists'][0]['domains']), 10000)
+        self.assertEqual(self.config['lists'][0]['domains'], [])
+
+    def test_tailscale_distinguishes_advertisement_from_approval(self):
+        status = {'BackendState': 'Running', 'Self': {'DNSName': 'router.ts.net.', 'TailscaleIPs': ['100.64.0.1']},
+                  'Peer': {'id': {'DNSName': 'client.ts.net.', 'TailscaleIPs': ['100.64.0.2'], 'Online': True}}}
+        prefs = {'AdvertiseRoutes': ['0.0.0.0/0', '::/0']}
+        with patch('shutil.which', return_value='/usr/sbin/tailscale'), patch.object(extras, '_json_command', side_effect=[status, prefs]):
+            info = extras.tailscale_status()
+        self.assertEqual(info['peers'][0]['ip'], '100.64.0.2')
+        self.assertTrue(info['advertised'])
+        self.assertIsNone(info['approved'])
+
+
+if __name__ == '__main__':
+    unittest.main()

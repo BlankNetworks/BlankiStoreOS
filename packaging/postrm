@@ -1,0 +1,9 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-0}" != 1 ] || exit 0
+[ "${PKG_UPGRADE:-0}" != 1 ] || exit 0
+rm -f /etc/blankvpn/guard-forward.nft /etc/blankvpn/guard-input.nft
+if nft list table inet fw4 >/dev/null 2>&1; then
+    fw4 reload || exit 1
+fi
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null || :
+/etc/init.d/rpcd reload

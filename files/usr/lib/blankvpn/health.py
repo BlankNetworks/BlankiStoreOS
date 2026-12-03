@@ -71,7 +71,11 @@ def check(server):
         if code == b"204":
             return True
         data = _curl(opts, "https://1.1.1.1/cdn-cgi/trace")
-        return bool(re.search(rb"^ip=[0-9a-fA-F:.]+$", data or b"", re.M))
+        if re.search(rb"^ip=[0-9a-fA-F:.]+$", data or b"", re.M):
+            return True
+        data = _curl(opts, "https://223.5.5.5/resolve?name=example.com&type=A")
+        reply = json.loads(data or b"{}")
+        return isinstance(reply, dict) and reply.get("Status") == 0 and bool(reply.get("Answer"))
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError):
         return False
 

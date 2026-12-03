@@ -82,4 +82,23 @@ class Routing(unittest.TestCase):
             self.render()
 
     def test_persistent_guard_follows_selectors(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(r, "ETC", Path(direc
+        with tempfile.TemporaryDirectory() as directory, patch.object(r, "ETC", Path(directory)):
+            self.cfg["network"]["coverage"] = "devices"
+            self.cfg["devices"] = [
+                {"interface": "lan", "ip": "192.168.1.10", "mode": "full", "kill_switch": False},
+                {"interface": "lan", "ip": "192.168.1.11", "mode": "multipath", "kill_switch": False}]
+            selectors = r.policies(self.cfg, self.devs)
+            self.assertTrue(r.persist_guard(selectors))
+            text = (r.ETC / "guard-forward.nft").read_text()
+            self.assertIn("192.168.1.10 return", text)
+            self.assertIn("192.168.1.11 counter drop", text)
+            self.assertFalse(r.persist_guard(selectors))
+            self.assertTrue(r.persist_guard([]))
+            self.assertFalse((r.ETC / "guard-input.nft").exists())
+
+    def test_slot_stability(self):
+        self.assertEqual(r.allocate({"a", "c"}, {"a": 8, "b": 1}), {"a": 8, "c": 2})
+
+
+if __name__ == "__main__":
+    unittest.main()

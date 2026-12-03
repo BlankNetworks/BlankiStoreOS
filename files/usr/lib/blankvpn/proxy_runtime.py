@@ -301,7 +301,7 @@ def test(server):
         else:
             BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
             temporary = Path(tempfile.mkdtemp(prefix="probe-", dir=BASE))
-            state = _launch(server, temporary, None)
+            state = _launch(dict(server, lan_socks=False), temporary, None)
         started = time.monotonic()
         if server["core"] == "tor":
             proc = subprocess.run(["curl", "-q", "--noproxy", "", "--proxy",
@@ -318,7 +318,9 @@ def test(server):
             return {"ok": True, "is_tor": True, "exit_ip": exit_ip,
                     "latency_ms": round((time.monotonic() - started) * 1000)}
         for url, code in [("https://www.gstatic.com/generate_204", "204"),
-                          ("https://1.1.1.1/cdn-cgi/trace", "200")]:
+                          ("https://1.1.1.1/cdn-cgi/trace", "200"),
+                          ("https://223.5.5.5/resolve?name=example.com&type=A", "200")]:
+            started = time.monotonic()
             proc = subprocess.run(["curl", "-q", "--noproxy", "", "--proxy",
                                    "socks5h://127.0.0.1:%s" % state["socks_port"], "--silent",
                                    "--proto", "=https", "--max-time", "20", "--output", "/dev/null",

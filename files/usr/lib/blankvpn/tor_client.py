@@ -9,7 +9,7 @@ import socket
 import subprocess
 
 DATA = Path("/etc/blankvpn-tor/client")
-CACHE = Path("/tmp/blankvpn-tor-cache")
+CACHE = Path("/var/run/blankvpn-tor-client/cache")
 SOCKS = 45950
 
 
@@ -39,9 +39,11 @@ def command(binary, directory, state, server):
         user = pwd.getpwnam("tor")
     except KeyError:
         raise ValueError("Install the native tor package and its tor service account.") from None
-    DATA.parent.mkdir(mode=0o711, parents=True, exist_ok=True)
-    DATA.parent.chmod(0o711)
     for path in (DATA, CACHE):
+        path.parent.mkdir(mode=0o711, parents=True, exist_ok=True)
+        if path.parent.is_symlink() or path.parent.stat().st_uid != 0:
+            raise ValueError("Invalid Tor state parent directory.")
+        path.parent.chmod(0o711)
         path.mkdir(mode=0o700, exist_ok=True)
         if path.is_symlink() or not path.is_dir():
             raise ValueError("Invalid Tor state directory.")

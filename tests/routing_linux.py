@@ -95,6 +95,8 @@ def inside(tmp):
     def platform(args, **kwargs):
         if args[0] == "ubus":
             return subprocess.CompletedProcess(args, 0, json.dumps({"l3_device": "client"}), "")
+        if args[:2] == ["fw4", "network"]:
+            return subprocess.CompletedProcess(args, 0, "lan\n", "")
         if args[:2] == ["fw4", "reload"]:
             upstream = Path(__file__).resolve().parents[1] / "files/usr/share/nftables.d"
             def snippet(name):
@@ -168,4 +170,22 @@ type filter hook input priority filter; policy accept;
             r.apply(cfg, exits)
             expect(service_ip[1], None)
             cfg["network"]["mode"] = "blocked"
-            r.apply(cfg, e
+            r.apply(cfg, exits)
+            expect(service_ip[0], None)
+            r.stop(keep_guard=True)
+            platform(["fw4", "reload"])
+            expect(service_ip[0], None)
+        finally:
+            r.stop()
+        expect(service_ip[0], "wan")
+        assert not r.table_objects()
+        assert not any(4100 < row.get("priority", 0) < 4355 for row in r.ip_json("-4", "rule"))
+        print("Verified direct, base, CIDR and DNS-learned overrides, both kill-switch outcomes, and cleanup")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--router":
+        inside(sys.argv[2])
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture(tmp)

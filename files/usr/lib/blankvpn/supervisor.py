@@ -177,10 +177,14 @@ def supervise():
     # An explicit service stop removes all owned data-plane state. procd restarts crashes.
     with state.lock("runtime"):
         cfg = state.load()
-        cfg["enabled"] = False
-        cfg["servers"] = []
         import relay
         try:
-            relay.stop()
+            routing.stop(keep_guard=cfg.get("enabled",False))
         finally:
-            state.save(state.RUN/"runtime.json", reconcile(cfg,True))
+            try:
+                relay.stop()
+            finally:
+                for row in state.read(state.RUN/"managed.json",{}).values():
+                    backend(row).stop(row)
+                state.save(state.RUN/"managed.json",{})
+                state.save(state.RUN/"runtime.json",{"enabled":False,"exits":{},"errors":[]})

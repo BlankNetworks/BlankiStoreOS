@@ -484,4 +484,23 @@ def test(server):
     dev = device(server)
     directory = RUN / dev
     previously_running = (server["type"] == "attached" or
-                          server["type"] == "openvpn" an
+                          server["type"] == "openvpn" and _pid(directory) or
+                          server["type"] == "wireguard" and (SYS / dev).exists() and _link(dev).get("ifalias") == _owner(server))
+    try:
+        start(server)
+        until = time.monotonic() + 15
+        while not (SYS / dev).exists() and time.monotonic() < until:
+            time.sleep(.25)
+        if not (SYS / dev).exists():
+            raise ValueError("The VPN did not bring up a tunnel interface.")
+        with _probe_route(dev):
+            resp = _run(["curl", "-4", "--fail", "--silent", "--show-error", "--max-time", "12",
+                         "--noproxy", "*", "--interface", "if!" + dev, "--resolve", "one.one.one.one:443:1.1.1.1",
+                         "https://one.one.one.one/cdn-cgi/trace"], timeout=15)
+        matches = re.findall(r"^ip=([^\s]+)$", resp.stdout, re.M)
+        if len(matches) != 1 or not ipaddress.IPv4Address(matches[0]).is_global:
+            raise ValueError("The VPN probe did not return a public IPv4 address.")
+        return {"ok": True, "device": dev, "ip": matches[0], "message": "Verified VPN egress: " + matches[0]}
+    finally:
+        if not previously_running:
+            stop(server)
