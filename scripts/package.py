@@ -59,9 +59,10 @@ def tar_bytes(entries):
 
 def write_ipk(out, name, arch, entries, deps, title, hooks=()):
     total_size = sum(len(data) for _, data, _ in entries)
+    dependencies = "Depends: " + ", ".join(deps) + "\n" if deps else ""
     control = (
         f"Package: {name}\nVersion: {VERSION}\nArchitecture: {arch}\n"
-        f"Depends: {', '.join(deps)}\nSection: net\nPriority: optional\n"
+        f"{dependencies}Section: net\nPriority: optional\n"
         f"Installed-Size: {total_size}\nMaintainer: BlankNetworks\n"
         f"Source: https://github.com/BlankNetworks/BlankiStoreOS\nDescription: {title}\n"
     )
@@ -177,7 +178,7 @@ def core_package(out, cache, arch):
         entries.append((str(NOTICE_DIR / (name + ".txt")), (PACKAGING / "licenses" / (name + ".txt")).read_bytes(), 0o644))
         sources.append(f"{name} {record['tag']} https://github.com/{record['repository']}/tree/{record['tag']}")
     entries.append((str(NOTICE_DIR / "SOURCES"), ("\n".join(sources) + "\n").encode(), 0o644))
-    return write_ipk(out, CORES, arch, entries, ["libc"], "Blank VPN Linux proxy and TUN cores")
+    return write_ipk(out, CORES, arch, entries, [], "Blank VPN Linux proxy and TUN cores")
 
 
 def write_installer(out, arch, packages, series="24.10"):

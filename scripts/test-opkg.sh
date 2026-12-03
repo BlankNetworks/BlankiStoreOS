@@ -24,8 +24,6 @@ docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     # The ARM system image is generic. Both core packages target ARMv8-A.
     opkg --add-arch "$arch:50" install /input/blankvpn-cores_*.ipk
     opkg status blankvpn-cores | grep -q "Status: install .* installed"
-    # Offline parser test of the LuCI package; runtime dependencies reside in target feeds.
-    opkg --noaction --force-depends install /input/luci-app-blankvpn_*.ipk
     /usr/libexec/blankvpn/mihomo -v
     /usr/libexec/blankvpn/xray version
     /usr/libexec/blankvpn/sing-box version

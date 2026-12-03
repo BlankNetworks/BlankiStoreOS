@@ -38,9 +38,10 @@ for ipk in /input/*.ipk; do
             set -- "$@" --script "$hook:$work/$hook"
         done
     fi
+    [ -z "$deps" ] || set -- "$@" --info "depends:$deps"
     apk mkpkg --compression deflate:6 --info "name:$name" --info "version:$version" \
         --info "description:$(field Description)" --info "arch:$arch" \
         --info "url:https://github.com/BlankNetworks/BlankiStoreOS" --info "maintainer:BlankNetworks" \
-        --info "depends:$deps" --files "$work/root" "$@" --output "/output/$name-$version.$arch.apk"
+        --files "$work/root" "$@" --output "/output/$name-$version.$arch.apk"
     rm -rf "$work"
 done
