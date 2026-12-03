@@ -130,6 +130,21 @@ sudo unsquashfs -no-progress -o "$offset" -d "$work/rootfs" "$work/disk.img"
 sudo tar -C "$work/rootfs" --numeric-owner -cpf "$work/rootfs.tar" .
 image_id=$(docker import "$work/rootfs.tar")
 echo "Validating installation, LuCI RPC, dependency loading, and removal on $board userspace"
-docker run --rm --cap-add NET_ADMIN -v "$dist:/input:ro" \
-    -v "$script_dir/test-router-install.sh:/test-router-install.sh:ro" \
-    "$image_id" /bin/sh /test-router-install.sh 25.12
+test_userspace() {
+    docker run --rm --cap-add NET_ADMIN -v "$dist:/input:ro" \
+        -v "$script_dir/test-router-install.sh:/test-router-install.sh:ro" \
+        "$image_id" /bin/sh /test-router-install.sh 25.12
+}
+if test_userspace >"$work/install.log" 2>&1; then
+    cat "$work/install.log"
+else
+    cat "$work/install.log" >&2
+    # APK rejects a truncated dependency from a remote feed with both diagnostics.
+    # A clean container refreshes indexes and starts over with all integrity checks on.
+    if grep -q 'wget: exited with error' "$work/install.log" && grep -q 'ADB integrity error' "$work/install.log"; then
+        echo 'Retrying a failed native package feed transfer in a clean device userspace.' >&2
+        test_userspace
+    else
+        exit 1
+    fi
+fi
