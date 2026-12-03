@@ -17,5 +17,5 @@ kmod-tun
 wireguard-tools
 kmod-wireguard
 openvpn-openssl
-tor
+tor-basic
 tor-geoip

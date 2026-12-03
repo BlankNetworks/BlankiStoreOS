@@ -13,13 +13,13 @@ Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuC
 | Installed iStoreOS | Architecture command | Installer suffix |
 | --- | --- | --- |
 | 24.10.x | `opkg print-architecture` | `istoreos-24.10-ARCH.run` |
-| 25.12.x | `apk --print-arch` | `istoreos-25.12-ARCH.run` |
+| 25.12.x | `grep DISTRIB_ARCH /etc/openwrt_release` | `istoreos-25.12-ARCH.run` |
 
 For `ARCH`, use the reported `x86_64`, `aarch64_generic`, or `aarch64_cortex-a53`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
 
 ```sh
 cat /etc/openwrt_release
-if command -v apk >/dev/null; then apk --print-arch; else opkg print-architecture; fi
+if command -v apk >/dev/null; then grep DISTRIB_ARCH /etc/openwrt_release; else opkg print-architecture; fi
 df -h /tmp /overlay
 ```
 
@@ -44,7 +44,7 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 | --- | --- |
 | VPN Login | Provider account flows for Mullvad, IVPN, NordVPN, Private Internet Access, AzireVPN and Mysterium. Import provider-issued WireGuard or OpenVPN clients, configure OpenVPN manually or attach a compatible existing tunnel. Proton uses exported profiles as in upstream 0.8.127. |
 | Proxy Login | Add a single URI or manual server, import supported Clash YAML or base64 lists, subscribe to an HTTPS feed, and test saved exits. Package bundles contain Mihomo, sing-box, Xray and tun2socks. |
-| Tor | Configure Tor client routing and exit-country preference, inspect bootstrap, verify the connection and optionally expose a LAN-restricted SOCKS listener. Public exit hosting is a separate opt-in with a contact, bandwidth limit and relay port. Tor client routes carry TCP. |
+| Tor | Configure Tor client routing and exit-country preference, inspect bootstrap, verify the connection and optionally expose a LAN-restricted SOCKS listener. Public exit hosting is a separate opt-in with a contact, bandwidth limit and relay port. Tor client routes carry TCP. Public exit hosting requires the full `tor` package. Existing `tor-basic` installations support client use. |
 | Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. |
 | Multi-Path Settings | Import wildcard domains and CIDRs, choose different exits for different services, and optionally download the upstream China Rules snapshot. A base tunnel can carry traffic outside the selected lists. |
 | Local Network | Whole-interface and per-device policies, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch rules. |

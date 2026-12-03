@@ -8,7 +8,7 @@ base="https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v$version
 . /etc/openwrt_release
 case "${DISTRIB_RELEASE:-}" in
     24.10|24.10.*) series=24.10; archs=$(opkg print-architecture | awk '{ print $2 }') ;;
-    25.12|25.12.*) series=25.12; archs=$(apk --print-arch) ;;
+    25.12|25.12.*) series=25.12; archs=${DISTRIB_ARCH:-}; [ -n "$archs" ] || archs=$(cat /etc/apk/arch 2>/dev/null || apk --print-arch) ;;
     *) echo "Unsupported firmware series: ${DISTRIB_RELEASE:-unknown}" >&2; exit 1 ;;
 esac
 arch=

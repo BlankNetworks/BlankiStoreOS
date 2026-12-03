@@ -53,7 +53,10 @@ def _platform():
         manager = "opkg"
     elif series == "25.12":
         p = _run(["apk", "--print-arch"])
-        archs, manager = p.stdout.split(), "apk"
+        distro_arch = fields.get("DISTRIB_ARCH","").strip().strip("\"'")
+        archs = [distro_arch] if distro_arch else (
+            Path("/etc/apk/arch").read_text().split() if Path("/etc/apk/arch").is_file() else p.stdout.split())
+        manager = "apk"
     else:
         raise ValueError("No Blank VPN upgrade is available for this firmware series.")
     arch = next((a for a in ARCHES if a in archs), "")

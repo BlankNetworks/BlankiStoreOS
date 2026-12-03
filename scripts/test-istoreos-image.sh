@@ -36,29 +36,50 @@ trap 'exit 1' INT TERM HUP
 primary="https://fw.koolcenter.com/iStoreOS/$directory/$file"
 mirror="https://downloads.sourceforge.net/project/istoreos/iStoreOS/$directory/$file"
 fetch() {
-    curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 300 \
+    curl --fail --silent --show-error --location --retry 1 --connect-timeout 15 --max-time 150 \
         --proto '=https' --proto-redir '=https' "$1" -o "$2"
 }
 check_download() {
     printf '%s  %s\n' "$md5" "$1" | md5sum --check --status
 }
-# The board catalog publishes MD5 for this build. Check publication identity and independently
-# compare SHA-256 of the exact bytes from both distribution mirrors before running the image.
-for pair in "publisher:$primary" "mirror:$mirror"; do
-    key=${pair%%:*}
-    url=${pair#*:}
+# Only MD5 is published in the upstream device catalog. Fetch the identical pinned build
+# over separate TLS distribution paths; report the stronger digest for each verified copy.
+receive() {
+    key=$1
     echo "Retrieving $file from $key"
-    fetch "$url" "$work/$key.gz"
-    if ! check_download "$work/$key.gz"; then echo "Published checksum mismatch ($key)" >&2; exit 1; fi
-done
-one=$(sha256sum "$work/publisher.gz" | cut -d' ' -f1)
-two=$(sha256sum "$work/mirror.gz" | cut -d' ' -f1)
-if [ "$one" != "$two" ]; then echo "Distribution mirrors disagree on SHA-256" >&2; exit 1; fi
-printf '%s  %s\n' "$one" "$file"
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    printf '%s firmware SHA-256: `%s`\n\n' "$file" "$one" >> "$GITHUB_STEP_SUMMARY"
+    if ! fetch "$2" "$work/$key.gz"; then
+        echo "Distribution mirror unavailable: $key" >&2
+        return 1
+    fi
+    if ! check_download "$work/$key.gz"; then
+        echo "Published checksum mismatch ($key)" >&2
+        return 2
+    fi
+    sha256sum "$work/$key.gz" | cut -d' ' -f1 > "$work/$key.sha"
+    printf '%s: %s  %s\n' "$key" "$(cat "$work/$key.sha")" "$file"
+}
+receive publisher "$primary" & a=$!
+receive sourceforge "$mirror" & b=$!
+pa=0; pb=0
+wait "$a" || pa=$?
+wait "$b" || pb=$?
+if [ "$pa" -eq 2 ] || [ "$pb" -eq 2 ]; then exit 1; fi
+if [ "$pa" -eq 0 ] && [ "$pb" -eq 0 ]; then
+    cmp "$work/publisher.sha" "$work/sourceforge.sha"
+    selected=publisher
+    verification='Publisher checksum and separate distribution copies matched.'
+elif [ "$pa" -eq 0 ] || [ "$pb" -eq 0 ]; then
+    if [ "$pa" -eq 0 ]; then selected=publisher; else selected=sourceforge; fi
+    verification='Publisher checksum matched. The second distribution mirror was unavailable.'
+else
+    echo 'Neither distribution mirror supplied the pinned image.' >&2
+    exit 1
 fi
-gzip -dc "$work/publisher.gz" > "$work/disk.img"
+echo "$verification"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s firmware SHA-256: `%s`\n\n%s\n' "$file" "$(cat "$work/$selected.sha")" "$verification" >> "$GITHUB_STEP_SUMMARY"
+fi
+gzip -dc "$work/$selected.gz" > "$work/disk.img"
 # Both devices use combined images, but the RK3568 and x86 partition layouts differ. Inspect
 # sector-aligned squashfs v4 superblocks, then select only the actual iStoreOS root filesystem.
 python3 - "$work/disk.img" >"$work/offsets" <<'PY'

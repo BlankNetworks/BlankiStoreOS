@@ -5,24 +5,26 @@ dist=$(cd "$2" && pwd)
 case "$arch" in
     x86_64)
         target=x86/64
-        sha=11c2f26b9d48c02cbdb3b63d499e1f6413ed62bcdbbea78937b12279b95acb1e ;;
+        sha=55e52bb34de582a1ebe56bd50f94ff54ac7c77f5bca9cae807656d1930456da4 ;;
     aarch64_generic|aarch64_cortex-a53)
         target=armsr/armv8
-        sha=d5e42b396d7f64697c65a884912107b49e05d2b2f2c00a251f94c44f8deef507 ;;
+        sha=8fcb00eb886d9add37e111a4ec43d47d57aa74742281c6a8f348a7a7ec37edb7 ;;
     *) exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 sh "$dist"/*-25.12-*.run --extract "$work/packages"
 for apk in "$dist"/*.apk; do cmp "$apk" "$work/packages/${apk##*/}"; done
-image="openwrt-25.12.0-${target%/*}-${target#*/}-rootfs.tar.gz"
-curl -fsSL --retry 3 "https://downloads.openwrt.org/releases/25.12.0/targets/$target/$image" -o "$work/rootfs"
+image="openwrt-25.12.6-${target%/*}-${target#*/}-rootfs.tar.gz"
+curl -fsSL --retry 3 "https://downloads.openwrt.org/releases/25.12.6/targets/$target/$image" -o "$work/rootfs"
 echo "$sha  $work/rootfs" | sha256sum -c -
 image_id=$(docker import "$work/rootfs")
 docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     arch=$1
     mkdir -p /var/run /var/lock /var/log
-    apk --allow-untrusted --arch "$arch" add --no-network /input/blankvpn-cores-*.apk
+    # The ARM test rootfs is generic. apk ignores --arch for live-root add.
+    if [ "$(apk --print-arch)" != "$arch" ]; then printf "\n%s\n" "$arch" >> /etc/apk/arch; fi
+    apk --allow-untrusted add --no-network /input/blankvpn-cores-*.apk
     apk info --installed blankvpn-cores
     apk verify --allow-untrusted /input/luci-app-blankvpn-*.apk
     /usr/libexec/blankvpn/mihomo -v

@@ -27,7 +27,7 @@ case "${DISTRIB_RELEASE:-}" in
     *) echo "Expected iStoreOS @SERIES@, found ${DISTRIB_RELEASE:-unknown}." >&2; exit 1 ;;
 esac
 if [ "@MANAGER@" = apk ]; then
-    archs=$(apk --print-arch)
+    archs=$(printf '%s\n' "${DISTRIB_ARCH:-}" "$(cat /etc/apk/arch 2>/dev/null || :)" "$(apk --print-arch)")
 else
     archs=$(opkg print-architecture | awk '{print $2}')
 fi
@@ -40,6 +40,16 @@ bundle=$(mktemp -d "${TMPDIR:-/tmp}/blankvpn-install.XXXXXX")
 trap 'rm -rf "$bundle"' EXIT
 trap 'exit 1' INT TERM HUP
 tail -n +@LINE@ "$0" | tar -xf - -C "$bundle"
+# Full Tor provides tor-basic. Installing the provider first avoids opkg
+# selecting both variants for tor-geoip. Preserve a pre-existing Tor daemon.
+if ! command -v tor >/dev/null; then
+    if [ "@MANAGER@" = apk ]; then
+        apk add tor
+    else
+        if ! opkg --noaction install tor >/dev/null 2>&1; then opkg update; fi
+        opkg install tor
+    fi
+fi
 if [ "@MANAGER@" = apk ]; then
     apk add --allow-untrusted "$bundle"/*.apk
     exit $?

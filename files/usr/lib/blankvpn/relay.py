@@ -252,10 +252,16 @@ def reconcile(cfg):
         path = RUN / 'torrc'
         new = not path.is_file() or path.read_text() != torrc
         if new or not _pid():
+            modules = _run([tor, '--list-modules'], required=False)
+            if re.search(r'^relay:\s*no\s*$', modules.stdout, re.M | re.I):
+                raise ValueError('Public relay hosting requires the full tor package. This tor-basic build supports the Tor client only.')
             _firewall()
             _run([SERVICE, 'stop'], required=False)
             _write(path, torrc)
-            _run([tor, '--defaults-torrc', '/dev/null', '-f', str(path), '--verify-config'])
+            check = _run([tor, '--defaults-torrc', '/dev/null', '-f', str(path), '--verify-config'], required=False)
+            if check.returncode:
+                detail = (check.stderr or check.stdout or '').strip()[-200:]
+                raise ValueError('Tor rejected the relay configuration. Hosting requires the full tor package. ' + detail)
             _run([SERVICE, 'start'])
             for _ in range(25):
                 if _owns_listener(_pid(), wan, record['port']):
