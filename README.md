@@ -45,7 +45,7 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 | VPN Login | Provider account flows for Mullvad, IVPN, NordVPN, Private Internet Access, AzireVPN and Mysterium. Import provider-issued WireGuard or OpenVPN clients, configure OpenVPN manually or attach a compatible existing tunnel. Proton uses exported profiles as in upstream 0.8.127. |
 | Proxy Login | Add a single URI or manual server, import supported Clash YAML or base64 lists, subscribe to an HTTPS feed, and test saved exits. Package bundles contain Mihomo, sing-box, Xray and tun2socks. |
 | Tor | Configure Tor client routing and exit-country preference, inspect bootstrap, verify the connection and optionally expose a LAN-restricted SOCKS listener. Public exit hosting is a separate opt-in with a contact, bandwidth limit and relay port. Tor client routes carry TCP. Public exit hosting requires the full `tor` package. Existing `tor-basic` installations support client use. |
-| Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. |
+| Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. Each enabled member of an assigned group starts a tunnel and consumes router memory. |
 | Multi-Path Settings | Import wildcard domains and CIDRs, choose different exits for different services, and optionally download the upstream China Rules snapshot. A base tunnel can carry traffic outside the selected lists. |
 | Local Network | Whole-interface and per-device policies, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch rules. |
 | Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
@@ -73,6 +73,12 @@ opkg remove luci-app-blankvpn blankvpn-cores
 # iStoreOS 25.12
 apk del luci-app-blankvpn blankvpn-cores
 ```
+
+## Verified installations
+
+Version 0.1.0-1 passed fresh installation, authenticated-dashboard backend registration, device-rule save/delete, and removal in the official **iStoreOS 25.12.6 (2026102312)** userspaces for [NanoPi R5S, aarch64_generic](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47141051229/job/144376341531) and [x86-64 EFI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163572/job/144373149031). These tests extracted the vendor filesystems and ran them on native CPU runners. Physical board, NIC, tailnet and paid-provider tests remain separate.
+
+[Release CI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163680) tested 24.10 IPKs and 25.12 APKs, all four Linux cores, real WireGuard and OpenVPN tunnels, per-device DNS/routing and kill-switch behavior, and the LuCI dashboard in Chrome.
 
 ## Source and build
 

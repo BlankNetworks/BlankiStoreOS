@@ -11,7 +11,7 @@ case "$board" in
         file="istoreos-$build-x86-64-squashfs-combined-efi.img.gz"
         # https://site.istoreos.com/firmware/x86_64/ (UEFI, published at 15:19 Beijing time)
         md5=fffa6ddab075ad9374d35be8603f6f1b
-        sha256=
+        sha256=31257b5ee7b7129151e26a8f6521b68fe67f454c4ab8033847850827d615947e
         expected_target=x86/64
         expected_arch=x86_64
         ;;
@@ -41,7 +41,7 @@ cache="${ISTOREOS_IMAGE_CACHE:-$PWD/.cache/firmware/$board}"
 mkdir -p "$cache"
 check_image() {
     printf '%s  %s\n' "$md5" "$1" | md5sum --check --status || return 1
-    [ -z "$sha256" ] || printf '%s  %s\n' "$sha256" "$1" | sha256sum --check --status
+    printf '%s  %s\n' "$sha256" "$1" | sha256sum --check --status
 }
 receive() {
     key=$1
@@ -65,29 +65,13 @@ receive() {
 if [ -f "$cache/$file" ] && check_image "$cache/$file"; then
     echo "Verified the cached device image."
 else
-    # Pin measured SHA-256s as they become available. Until then the official catalog digest
-    # remains mandatory and independently downloaded copies must agree when both are available.
-    if [ -n "$sha256" ]; then
-        pa=0
-        receive publisher "$primary" 600 || pa=$?
-        if [ "$pa" -eq 0 ]; then selected=publisher
-        elif [ "$pa" -eq 1 ]; then receive sourceforge "$mirror" 600; selected=sourceforge
-        else exit 1; fi
-    else
-        receive publisher "$primary" 600 & a=$!
-        receive sourceforge "$mirror" 90 & b=$!
-        pa=0; pb=0
-        wait "$a" || pa=$?
-        wait "$b" || pb=$?
-        if [ "$pa" -eq 2 ] || [ "$pb" -eq 2 ]; then exit 1; fi
-        if [ "$pa" -eq 0 ] && [ "$pb" -eq 0 ]; then
-            cmp "$work/publisher.sha" "$work/sourceforge.sha"
-            echo 'Independent distribution SHA-256s matched.'
-        fi
-        if [ "$pa" -eq 0 ]; then selected=publisher
-        elif [ "$pb" -eq 0 ]; then selected=sourceforge
-        else echo 'Neither mirror supplied the pinned image.' >&2; exit 1; fi
-    fi
+    # The digests for both exact images were measured on publisher-checksummed copies.
+    # An unavailable publisher host can fall back to its SourceForge distribution.
+    pa=0
+    receive publisher "$primary" 600 || pa=$?
+    if [ "$pa" -eq 0 ]; then selected=publisher
+    elif [ "$pa" -eq 1 ]; then receive sourceforge "$mirror" 600; selected=sourceforge
+    else exit 1; fi
     mv "$work/$selected.gz" "$cache/$file"
 fi
 digest=$(sha256sum "$cache/$file" | cut -d' ' -f1)
