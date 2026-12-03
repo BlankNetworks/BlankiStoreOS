@@ -1,0 +1,689 @@
+"""Linux policy routing for iStoreOS router clients."""
+import hashlib
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import tempfile
+import time
+
+RUN = Path("/var/run/blankvpn/routing")
+FORWARD = RUN.parent / "forward-blankvpn.nft"
+ETC = Path("/etc/blankvpn")
+TABLE = "blankvpn"
+MASK = 0xff0000ff
+TAG = 0xb6000000
+PREF = 4100
+TABLE_BASE = 36000
+PROTO = "243"
+DNS_BASE = 39300
+MAX_RESOLVERS = 128
+IFNAME = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}\Z")
+LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
+MODES = {"full", "multipath", "combined", "off", "blocked"}
+WAN_NAMES = {"wan", "wan6", "loopback", "lo"}
+CHAINS = {
+    "classify": "type filter hook prerouting priority -85; policy accept;",
+    "dns": "type nat hook prerouting priority -105; policy accept;",
+    "ingress_guard": "type filter hook input priority -5; policy accept;",
+    "egress_guard": "type filter hook forward priority -5; policy accept;",
+    "snat": "type nat hook postrouting priority 95; policy accept;",
+}
+
+
+def command(args, *, check=True, data=None):
+    result = subprocess.run(args, input=data, text=True, capture_output=True, timeout=120)
+    if check and result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip() or "command failed"
+        raise RuntimeError(f"{args[0]}: {detail[:1200]}")
+    return result
+
+
+def atom(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
+        temp.write(content)
+        name = temp.name
+    os.replace(name, path)
+
+
+def iface(value):
+    if not isinstance(value, str) or not IFNAME.fullmatch(value):
+        raise ValueError("Invalid network interface name")
+    return value
+
+
+def suffix(value):
+    name = value.strip().lower().removeprefix("*.").rstrip(".").encode("idna").decode("ascii")
+    if not name or len(name) > 253 or not all(LABEL.fullmatch(p) for p in name.split(".")):
+        raise ValueError(f"Invalid Multi-Path DNS suffix: {value[:80]}")
+    return name
+
+
+def networks(values):
+    families = {4: [], 6: []}
+    for value in values:
+        block = ipaddress.ip_network(value, strict=False)
+        families[block.version].append(block)
+    return {f: list(ipaddress.collapse_addresses(v)) for f, v in families.items()}
+
+
+def validate(cfg):
+    seen = set()
+    for g in cfg.get("lists", []):
+        ident = g.get("id")
+        if not isinstance(ident, str) or not ident or ident in seen:
+            raise ValueError("Each Multi-Path list needs a unique ID")
+        seen.add(ident)
+        for d in g.get("domains", []):
+            suffix(d)
+        networks(g.get("cidrs", []))
+    active_rules = []
+    for ts, n in ((False, cfg.get("network", {})), (True, cfg.get("tailscale_network", {}))):
+        if n.get("coverage", "devices") not in {"devices", "whole"}:
+            raise ValueError("Unknown network coverage")
+        for item in n.get("interfaces", []):
+            if iface(item) in WAN_NAMES:
+                raise ValueError("Choose a LAN or VLAN for Blank VPN coverage")
+        active_rules.append((n, n.get("enabled", not ts) and n.get("coverage") == "whole"))
+    for r in cfg.get("devices", []):
+        scope = "tailscale_network" if r.get("interface") == "tailscale0" else "network"
+        active_rules.append((r, r.get("enabled", True) and cfg.get(scope, {}).get("enabled", scope == "network")))
+        if iface(r.get("interface", "lan")) in WAN_NAMES:
+            raise ValueError("Select a LAN, VLAN or Tailscale interface")
+        if not any(r.get(k) for k in ("ip", "mac", "ipv6")):
+            raise ValueError("Choose a source IP or MAC for each device")
+        for k in ("ip", "ipv6"):
+            if r.get(k):
+                ipaddress.ip_address(r[k])
+        if r.get("mac") and not re.fullmatch(r"(?:[\da-fA-F]{2}:){5}[\da-fA-F]{2}", r["mac"]):
+            raise ValueError("Invalid device MAC address")
+    for r, active in active_rules:
+        if r.get("mode", "off") not in MODES:
+            raise ValueError("Unknown Blank VPN routing mode")
+        if cfg.get("enabled") and active and r.get("mode") in {"full", "combined"} and not r.get("server"):
+            raise ValueError("Choose a base server for this routing mode")
+        if set(r.get("list_ids", [])) - seen:
+            raise ValueError("Routing policy references a missing Multi-Path list")
+
+
+def ip_json(*args):
+    return json.loads(command(["ip", "-j", *args]).stdout)
+
+
+def environment(cfg):
+    net = cfg.get("network", {})
+    names = set(net.get("interfaces", ["lan"])) if net.get("enabled", True) else set()
+    if cfg.get("tailscale_network", {}).get("enabled", False):
+        names.add("tailscale0")
+    uplinks = set()
+    for family in ("-4", "-6"):
+        for r in ip_json(family, "route", "show", "default"):
+            uplinks.add(r.get("dev"))
+            uplinks.update(hop.get("dev") for hop in r.get("nexthops", []))
+    devs = {}
+    for name in sorted(names):
+        iface(name)
+        if name == "tailscale0":
+            devs[name] = name
+            continue
+        status = command(["ubus", "call", "network.interface." + name, "status"], check=False)
+        state = json.loads(status.stdout) if status.returncode == 0 else {}
+        dev = state.get("l3_device") or state.get("device")
+        if not dev:
+            raise ValueError(f"Cannot resolve OpenWrt interface {name}")
+        if iface(dev) in WAN_NAMES or dev in uplinks:
+            raise ValueError(f"{name} is an uplink; select a client LAN or VLAN")
+        devs[name] = dev
+    local = []
+    for family in ("-4", "-6"):
+        for r in ip_json(family, "route", "show", "table", "main"):
+            if (r.get("dev") in devs.values() and r.get("dst") not in (None, "default")
+                    and not r.get("gateway") and r.get("protocol") in ("kernel", "static", "boot")):
+                local.append(r["dst"])
+    return devs, networks(local)
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()[:16]
+
+
+def policies(cfg, devs):
+    result = []
+    devices = [r for r in cfg.get("devices", []) if r.get("enabled", True)]
+    for ts, net in ((False, cfg.get("network", {})), (True, cfg.get("tailscale_network", {}))):
+        if not net.get("enabled", not ts):
+            continue
+        names = ["tailscale0"] if ts else net.get("interfaces", ["lan"])
+        names = [n for n in names if n in devs and (n == "tailscale0") == ts]
+        whole = net.get("coverage", "devices") == "whole"
+        for r in devices:
+            name = r.get("interface", "lan")
+            if name not in names:
+                continue
+            if whole and not (r.get("bypass") and not net.get("kill_switch") and net.get("mode") != "blocked"):
+                continue
+            rule = dict(r, mode="off") if whole else r
+            selector = f'iifname "{devs[name]}"'
+            if r.get("mac") and not ts:
+                result.append((selector + " ether saddr " + r["mac"].lower(), rule))
+            else:
+                for k in ("ip", "ipv6"):
+                    if r.get(k):
+                        addr = ipaddress.ip_address(r[k])
+                        fam = "ip" if addr.version == 4 else "ip6"
+                        result.append((f"{selector} {fam} saddr {addr}", rule))
+        if whole:
+            result.extend((f'iifname "{devs[n]}"', net) for n in names)
+        else:
+            for name in names:
+                unknown6 = any(r.get("interface", "lan") == name and
+                               (r.get("kill_switch") or r.get("mode") == "blocked") and
+                               r.get("mode") != "off" and not (r.get("mac") and not ts) and
+                               not r.get("ipv6") and ":" not in (r.get("ip") or "") for r in devices)
+                if unknown6:
+                    result.append((f'iifname "{devs[name]}" meta nfproto ipv6', {"mode": "blocked"}))
+    return result
+
+
+def relevant_lists(cfg, selectors):
+    active = [r for _, r in selectors if r.get("mode") in ("multipath", "combined")]
+    return [g for g in cfg.get("lists", []) if g.get("server") and g.get("enabled", True) and
+            any((g["server"] != "direct" or not r.get("kill_switch")) and
+                ("list_ids" not in r or g["id"] in r["list_ids"]) for r in active)]
+
+
+def list_data(items):
+    groups = []
+    for g in items:
+        if g.get("enabled", True) and g.get("server"):
+            domains = sorted(set(suffix(x) for x in g.get("domains", [])))
+            key = digest(g["id"] + "\0" + "\0".join(domains))
+            groups.append(dict(g, key=key, domains=domains, nets=networks(g.get("cidrs", []))))
+    return groups
+
+
+def selected(rule, groups):
+    if rule.get("mode") not in ("multipath", "combined"):
+        return []
+    ids = rule.get("list_ids")
+    choices = [g for g in groups if (ids is None or g["id"] in ids)
+               and (g["server"] != "direct" or not rule.get("kill_switch"))]
+    choices.sort(key=lambda g: g["server"] != "direct")
+    for i, a in enumerate(choices):
+        for b in choices[i+1:]:
+            if a["server"] == b["server"] or "direct" in (a["server"], b["server"]):
+                continue
+            for family in (4, 6):
+                aa, bb = a["nets"][family], b["nets"][family]
+                j = k = 0
+                while j < len(aa) and k < len(bb):
+                    if aa[j].overlaps(bb[k]):
+                        raise ValueError("Overlapping Multi-Path IP lists select different exits")
+                    if aa[j].broadcast_address < bb[k].network_address:
+                        j += 1
+                    else:
+                        k += 1
+    return choices
+
+
+def exit_action(server, exits, slots, strict=True):
+    if server == "direct":
+        return "return"
+    if server == "blocked":
+        return "drop"
+    if not exits.get(server, {}).get("ready"):
+        return "drop" if strict else "return"
+    mark = TAG | slots[server]
+    return f"meta mark set (meta mark & 0x{~MASK & 0xffffffff:08x}) | 0x{mark:08x} return"
+
+
+def dns_upstream(server, exits, fallback=False):
+    if server == "direct":
+        return "127.0.0.1#53"
+    end = exits.get(server, {})
+    if server == "blocked" or not end.get("ready"):
+        return "127.0.0.1#53" if fallback else None
+    if end.get("dns_port"):
+        port = int(end["dns_port"])
+        if not 1024 <= port <= 65535:
+            raise ValueError("Invalid local exit DNS port")
+        return f"127.0.0.1#{port}"
+    address = ipaddress.IPv4Address(end.get("dns") or "1.1.1.1")
+    return f"{address}@{iface(end['device'])}"
+
+
+def dns_config(rule, choices, exits):
+    mode = rule.get("mode", "off")
+    kill = rule.get("kill_switch", False)
+    if mode in ("off", "blocked"):
+        return None
+    base = None
+    if mode in ("full", "combined"):
+        base = dns_upstream(rule.get("server"), exits, fallback=not kill)
+    elif not kill:
+        base = dns_upstream("direct", exits)
+    lines = ["no-resolv", "no-poll", "no-hosts", "cache-size=256", "domain-needed",
+             "filter-rr=64,65", "local=/localhost/", "local=/invalid/",
+             "server=/lan/home.arpa/127.0.0.1#53"]
+    if base:
+        lines.append("server=" + base)
+    seen = set()
+    for group in choices:
+        target = dns_upstream(group["server"], exits)
+        key = group["key"]
+        for domain in group["domains"]:
+            if domain not in seen:
+                seen.add(domain)
+                lines.append(f"server=/{domain}/" + (target or ""))
+                lines.append(f"nftset=/{domain}/4#inet#{TABLE}#d4_{key},6#inet#{TABLE}#d6_{key}")
+    return "\n".join(lines) + "\n"
+
+
+def set_lines(name, family, items, learned=False):
+    kind = "ipv4_addr" if family == 4 else "ipv6_addr"
+    options = "flags timeout; timeout 1d; size 262144;" if learned else "flags interval; auto-merge;"
+    lines = [f"add set inet {TABLE} {name} {{ type {kind}; {options} }}"]
+    if not learned:
+        lines.append(f"flush set inet {TABLE} {name}")
+        for i in range(0, len(items), 256):
+            chunk = ", ".join(str(n) for n in items[i:i+256])
+            lines.append(f"add element inet {TABLE} {name} {{ {chunk} }}")
+    return lines
+
+
+def render(cfg, exits, slots, devs, local, old_objects):
+    selectors = policies(cfg, devs)
+    groups = list_data(relevant_lists(cfg, selectors))
+    lines = [f"add table inet {TABLE}"]
+    for chain, kind in CHAINS.items():
+        lines.extend([f"add chain inet {TABLE} {chain} {{ {kind} }}", f"flush chain inet {TABLE} {chain}"])
+
+    def add(chain, expression):
+        lines.append(f"add rule inet {TABLE} {chain} {expression}")
+
+    for chain in old_objects.get("chain", set()) - CHAINS.keys():
+        lines.append(f"flush chain inet {TABLE} {chain}")
+        lines.append(f"delete chain inet {TABLE} {chain}")
+    used = set()
+    for family in (4, 6):
+        if local[family]:
+            name = "local" + str(family)
+            used.add(name)
+            lines.extend(set_lines(name, family, local[family]))
+    for group in groups:
+        for family in (4, 6):
+            for prefix, entries in (("n", group["nets"][family]), ("d", group["domains"])):
+                if entries:
+                    name = f"{prefix}{family}_{group['key']}"
+                    used.add(name)
+                    lines.extend(set_lines(name, family, entries, prefix == "d"))
+    for name in old_objects.get("set", set()) - used:
+        lines.append(f"delete set inet {TABLE} {name}")
+    add("classify", "fib daddr type { local, broadcast, multicast } return")
+    add("classify", "ip6 daddr fe80::/10 return")
+    for family, ip in ((4, "ip"), (6, "ip6")):
+        if local[family]:
+            add("classify", f"{ip} daddr @local{family} return")
+    resolvers = {}
+    rules = {}
+    for selector, r in selectors:
+        raw = json.dumps([r.get("mode", "off"), r.get("server"), r.get("kill_switch", False), r.get("list_ids")])
+        name = "p_" + digest(raw)
+        if name not in rules:
+            choices = selected(r, groups)
+            mode = r.get("mode", "off")
+            kill = r.get("kill_switch", False)
+            conf = dns_config(r, choices, exits)
+            port = None
+            if conf is not None:
+                if conf not in resolvers:
+                    if len(resolvers) >= MAX_RESOLVERS:
+                        raise ValueError("Too many distinct DNS policies")
+                    resolvers[conf] = DNS_BASE + len(resolvers)
+                port = resolvers[conf]
+            rules[name] = port
+            lines.append(f"add chain inet {TABLE} {name}")
+            # Explicit direct exceptions precede tunnels. Among tunnels, IP
+            # entries precede DNS-learned addresses, then saved-list order.
+            partitions = ([g for g in choices if g["server"] == "direct"],
+                          [g for g in choices if g["server"] != "direct"])
+            for group_set in partitions:
+                for prefix in ("n", "d"):
+                    for group in group_set:
+                        for family, ip in ((4, "ip"), (6, "ip6")):
+                            setname = f"{prefix}{family}_{group['key']}"
+                            if setname in used:
+                                target = group["server"]
+                                action = (exit_action(target, exits, slots) if family == 4 or
+                                          target in ("direct", "blocked") else "drop")
+                                add(name, f"{ip} daddr @{setname} {action}")
+            if mode in ("full", "combined"):
+                target = r.get("server")
+                add(name, "meta nfproto ipv4 " + exit_action(target, exits, slots, kill))
+                action6 = "drop" if kill or exits.get(target, {}).get("ready") else "return"
+                add(name, "meta nfproto ipv6 " + action6)
+            else:
+                add(name, "drop" if mode == "blocked" or (mode == "multipath" and kill) else "return")
+        add("classify", f"{selector} goto {name}")
+        port = rules[name]
+        add("ingress_guard", f"{selector} tcp dport 45950 " + ("drop" if r.get("mode") == "blocked" else "return"))
+        for proto in ("udp", "tcp"):
+            action = f"redirect to :{port}" if port else ("drop" if r.get("mode") == "blocked" else "return")
+            add("dns", f"{selector} {proto} dport 53 {action}")
+            original = f"{selector} meta l4proto {proto} ct original proto-dst 53"
+            if port:
+                add("ingress_guard", f"{original} {proto} dport {port} ct status dnat return")
+            # Cached translations from before a policy switch must expire. An
+            # original, unredirected DNS request may reach the normal router
+            # resolver only when this selector explicitly bypasses the policy.
+            if r.get("mode", "off") == "off":
+                add("ingress_guard", f"{original} {proto} dport 53 return")
+            add("ingress_guard", original + " drop")
+    for proto in ("udp", "tcp"):
+        p = f"{DNS_BASE}-{DNS_BASE + MAX_RESOLVERS - 1}"
+        add("ingress_guard", f'{proto} dport {p} iifname != "lo" drop')
+    forwards = []
+    ingress = ", ".join(json.dumps(p) for p in sorted(set(devs.values())))
+    for server, slot in sorted(slots.items()):
+        end = exits.get(server, {})
+        if not end.get("ready"):
+            continue
+        dev = iface(end["device"])
+        check = f"meta mark & 0x{MASK:08x} == 0x{TAG | slot:08x}"
+        add("egress_guard", f'{check} oifname != "{dev}" counter drop')
+        add("snat", f'meta nfproto ipv4 {check} oifname "{dev}" masquerade')
+        if ingress:
+            forwards.append(f'iifname {{ {ingress} }} oifname "{dev}" {check} accept comment "blankvpn egress"')
+    return "\n".join(lines) + "\n", "\n".join(forwards) + "\n", resolvers
+
+
+def table_objects():
+    exists = command(["nft", "-j", "list", "tables"])
+    tables = json.loads(exists.stdout)["nftables"]
+    if not any(t.get("table", {}).get("family") == "inet" and t["table"]["name"] == TABLE for t in tables):
+        return {}
+    # The terse listing excludes potentially large learned address sets.
+    state = json.loads(command(["nft", "-j", "-t", "list", "table", "inet", TABLE]).stdout)
+    result = {"chain": set(), "set": set()}
+    for item in state["nftables"]:
+        for key in result:
+            if key in item:
+                result[key].add(item[key]["name"])
+    return result
+
+
+def routes_from(slot):
+    return ["ip", "-4", "route"], str(TABLE_BASE + slot)
+
+
+def remove_route(slot):
+    ip, table = routes_from(slot)
+    command(ip + ["flush", "table", table, "proto", PROTO], check=False)
+    args = ["ip", "-4", "rule", "del", "pref", str(PREF + slot), "table", table]
+    # Only the exact priority/table pair allocated by this package.
+    for _ in range(3):
+        if command(args, check=False).returncode:
+            break
+
+
+def read_state():
+    path = RUN / "slots.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    return {}
+
+
+def allocate(active, previous):
+    occupied = set(previous.values())
+    available = iter(i for i in range(1, 255) if i not in occupied)
+    slots = {}
+    for key in sorted(active):
+        slot = previous.get(key)
+        if slot is None:
+            slot = next(available, None)
+        if slot is None:
+            raise ValueError("Too many active Blank VPN exits")
+        slots[key] = slot
+    return slots
+
+
+def number(value):
+    return int(str(value), 0)
+
+
+def check_slots(slots, previous):
+    rules = ip_json("-4", "rule", "show")
+    for slot in slots.values():
+        ip, table = routes_from(slot)
+        pref = PREF + slot
+        for r in rules:
+            if r.get("priority") != pref:
+                continue
+            if (str(r.get("table")) != table or slot not in previous.values() or
+                    not (r.get("oif") or r.get("oifname") or
+                         (number(r.get("fwmark", 0)) == TAG | slot and number(r.get("fwmask", 0)) == MASK))):
+                raise ValueError(f"Routing rule priority {pref} is in use")
+        if slot not in previous.values():
+            occupied = command(ip + ["show", "table", table], check=False)
+            if occupied.stdout.strip():
+                raise ValueError("Routing table " + table + " is already in use")
+    return rules
+
+
+def install_routes(slots, exits, rules):
+    for key, slot in slots.items():
+        ip, table = routes_from(slot)
+        pref = PREF + slot
+        mark = f"0x{TAG | slot:x}/0x{MASK:x}"
+        end = exits.get(key, {})
+        old = [r for r in rules if r.get("priority") == pref]
+        command(ip + ["replace", "unreachable", "default", "metric", "42760", "table", table, "proto", PROTO])
+        if not any("fwmark" in r for r in old):
+            command(["ip", "-4", "rule", "add", "pref", str(pref), "fwmark", mark, "table", table])
+        dev = iface(end["device"]) if end.get("ready") else None
+        for rule in old:
+            old_dev = rule.get("oif") or rule.get("oifname")
+            if old_dev and old_dev != dev:
+                command(["ip", "-4", "rule", "del", "pref", str(pref), "oif", old_dev, "table", table])
+        if dev:
+            via = ["via", str(ipaddress.IPv4Address(end["gateway"]))] if end.get("gateway") else []
+            command(ip + ["replace", "default", *via, "dev", dev, "metric", "5", "table", table, "proto", PROTO])
+            if not any((r.get("oif") or r.get("oifname")) == dev for r in old):
+                command(["ip", "-4", "rule", "add", "pref", str(pref), "oif", dev, "table", table])
+        else:
+            command(ip + ["del", "default", "metric", "5", "table", table, "proto", PROTO], check=False)
+
+
+def process_id(port):
+    pidfile = RUN / f"dns-{port}.pid"
+    try:
+        pid = int(pidfile.read_text())
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        if (pid > 1 and Path(os.fsdecode(cmd[0])).name == "dnsmasq" and
+                os.fsencode(f"--conf-file={RUN}/dns-{port}.conf") in cmd):
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def stop_dns(port):
+    pid = process_id(port)
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(40):
+            if process_id(port) is None:
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError("Blank VPN DNS resolver did not stop")
+    for ext in ("pid", "conf"):
+        (RUN / f"dns-{port}.{ext}").unlink(missing_ok=True)
+
+
+def prepare_dns(resolvers):
+    desired = {}
+    for conf, port in resolvers.items():
+        value = f"port={port}\npid-file={RUN}/dns-{port}.pid\n" + conf
+        desired[port] = value
+        tmp = RUN / f"dns-{port}.test"
+        atom(tmp, value)
+        try:
+            command(["dnsmasq", "--test", "--conf-file=" + str(tmp)])
+        finally:
+            tmp.unlink(missing_ok=True)
+    return desired
+
+
+def reconcile_dns(desired, start=True):
+    current = {int(p.stem[4:]) for p in RUN.glob("dns-*.conf")}
+    for port in sorted(current | desired.keys()):
+        path = RUN / f"dns-{port}.conf"
+        if port in current and port in desired and path.read_text() == desired[port] and process_id(port):
+            continue
+        stop_dns(port)
+        if start and port in desired:
+            atom(path, desired[port])
+            command(["dnsmasq", "--conf-file=" + str(path)])
+            if not process_id(port):
+                raise RuntimeError("Blank VPN DNS resolver did not remain running")
+
+
+def boot_rules(selectors):
+    forward, local = [], []
+    for selector, rule in selectors:
+        mode = rule.get("mode", "off")
+        # Unknown destination lists cannot be classified until DNS and the
+        # live routes are ready. Fail closed for those policies during boot.
+        strict = mode in ("multipath", "combined", "blocked") or (mode == "full" and rule.get("kill_switch"))
+        verdict = "counter drop" if strict else "return"
+        forward.append(f"{selector} {verdict}")
+        for proto in ("udp", "tcp"):
+            local.append(f"{selector} {proto} dport {{ 53, {DNS_BASE}-{DNS_BASE+MAX_RESOLVERS-1} }} {verdict}")
+        local.append(f"{selector} tcp dport 45950 {verdict}")
+    return {"forward": forward, "input": local}
+
+
+def persist_guard(selectors):
+    changed = False
+    for role, rules in boot_rules(selectors).items():
+        path = ETC / f"guard-{role}.nft"
+        if not any("counter drop" in rule for rule in rules):
+            if path.exists():
+                path.unlink()
+                changed = True
+        else:
+            value = "\n".join(rules) + "\n"
+            if not path.exists() or path.read_text() != value:
+                atom(path, value)
+                changed = True
+    return changed
+
+
+def fw4_ready():
+    return command(["nft", "get", "element", "inet", "fw4", "blankvpn_ready", "{", "ipv4", "}"],
+                   check=False).returncode == 0
+
+
+def set_forward(content, reload_if_missing=False):
+    exists = FORWARD.exists()
+    changed = (exists and FORWARD.read_text() != content) or (not exists and bool(content.strip()))
+    missing = reload_if_missing and bool(content.strip()) and "blankvpn egress" not in command(
+        ["nft", "list", "chain", "inet", "fw4", "forward"]).stdout
+    if not changed and not missing:
+        return
+    if content.strip():
+        atom(FORWARD, content)
+    else:
+        FORWARD.unlink(missing_ok=True)
+    command(["fw4", "reload"])
+    if content.strip() and "blankvpn egress" not in command(["nft", "list", "chain", "inet", "fw4", "forward"]).stdout:
+        raise ValueError("Enable firewall4 auto_includes to forward traffic to Blank VPN exits")
+
+
+def apply(cfg, exits):
+    """Serialize with the parent daemon lock. A missing exit is considered offline."""
+    if not cfg.get("enabled"):
+        stop()
+        return
+    validate(cfg)
+    if command(["nft","list","chain","inet","fw4","forward"], check=False).returncode:
+        command(["fw4","reload"])
+    fw = command(["nft", "list", "chain", "inet", "fw4", "forward"]).stdout
+    if "flow add" in fw or "flow offload" in fw:
+        raise ValueError("Turn off software and hardware flow offloading in Network → Firewall before enabling Blank VPN")
+    RUN.mkdir(parents=True, exist_ok=True, mode=0o700)
+    devs, local = environment(cfg)
+    rules = policies(cfg, devs)
+    active = {r.get("server") for _, r in rules if r.get("mode") in ("full", "combined")}
+    active.update(g["server"] for g in relevant_lists(cfg, rules))
+    active -= {None, "", "blocked", "direct"}
+    prev = read_state()
+    slots = allocate(active, prev)
+    conf, forward, resolvers = render(cfg, exits, slots, devs, local, table_objects())
+    if any("nftset=" in s for s in resolvers):
+        options = command(["dnsmasq", "--version"]).stdout.split()
+        if "nftset" not in options:
+            raise ValueError("Domain-based Multi-Path requires an installed dnsmasq with nftset support (dnsmasq-full)")
+    desired = prepare_dns(resolvers)
+    command(["nft", "-c", "-f", "-"], data=conf)
+    guard_changed = persist_guard(rules)
+    if guard_changed or "blankvpn_boot_forward" not in fw:
+        command(["fw4","reload"])
+        check = command(["nft","list","chain","inet","fw4","forward"]).stdout
+        if "blankvpn_boot_forward" not in check:
+            raise ValueError("Enable firewall4 auto_includes for Blank VPN's startup guard")
+    rpdb = check_slots(slots, prev)
+    # Journal allocations before the first mutation. A failed or interrupted
+    # transaction can resume or remove every rule it installed.
+    atom(RUN / "slots.json", json.dumps({**prev, **slots}))
+    install_routes(slots, exits, rpdb)
+    leftovers = set(prev.values()) - set(slots.values())
+    # Evict changed DNS listeners before the atomic firewall swap so a strict
+    # policy never uses the previous resolver's upstream.
+    reconcile_dns(desired, start=False)
+    command(["nft", "-f", "-"], data=conf)
+    set_forward(forward, reload_if_missing=True)
+    reconcile_dns(desired)
+    command(["nft", "add", "element", "inet", "fw4", "blankvpn_ready", "{", "ipv4,", "ipv6", "}"])
+    for slot in leftovers:
+        remove_route(slot)
+    atom(RUN / "slots.json", json.dumps(slots))
+
+
+def stop(keep_guard=False):
+    # On shutdown/restart retain the saved guard and close its fw4 gate before
+    # removing tunnels. Explicit disable/uninstall restores native forwarding.
+    has_guard = any((ETC / f"guard-{role}.nft").exists() for role in ("forward","input"))
+    if not RUN.exists() and not FORWARD.exists() and not has_guard:
+        return
+    if keep_guard and has_guard:
+        command(["nft", "flush", "set", "inet", "fw4", "blankvpn_ready"], check=False)
+    if not keep_guard and persist_guard([]):
+        command(["fw4","reload"])
+    reconcile_dns({})
+    set_forward("")
+    if table_objects():
+        command(["nft", "delete", "table", "inet", TABLE])
+    for slot in read_state().values():
+        remove_route(slot)
+    (RUN / "slots.json").unlink(missing_ok=True)
+    try:
+        RUN.rmdir()
+    except OSError:
+        pass
+
+
+def intact():
+    """Cheap supervisor check for firewall resets and unexpectedly stopped DNS workers."""
+    if not fw4_ready() or command(["nft", "list", "chain", "inet", TABLE, "egress_guard"], check=False).returncode:
+        return False
+    if FORWARD.exists():
+        fwd = command(["nft", "list", "chain", "inet", "fw4", "forward"], check=False)
+        if "blankvpn egress" not in fwd.stdout:
+            return False
+    return all(process_id(int(p.stem[4:])) for p in RUN.glob("dns-*.conf"))

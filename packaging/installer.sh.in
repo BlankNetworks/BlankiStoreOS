@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+# iStore uploads this executable intact. The bytes after exit are a POSIX tar.
+verify_payload() {
+    tail -n +@LINE@ "$0" | sha256sum | grep -q '^@HASH@ '
+}
+if ! verify_payload; then
+    echo "The installer is truncated or corrupt." >&2
+    exit 1
+fi
+if [ "${1:-}" = --extract ] && [ "$#" = 2 ]; then
+    mkdir -p "$2"
+    tail -n +@LINE@ "$0" | tar -xf - -C "$2"
+    exit 0
+fi
+if [ "$#" != 0 ]; then
+    echo "Usage: sh $0 [--extract DIRECTORY]" >&2
+    exit 2
+fi
+if [ "$(id -u)" != 0 ] || ! command -v @MANAGER@ >/dev/null || [ ! -r /etc/openwrt_release ]; then
+    echo "Run this installer as root on iStoreOS @SERIES@ with @MANAGER@." >&2
+    exit 1
+fi
+. /etc/openwrt_release
+case "${DISTRIB_RELEASE:-}" in
+    @SERIES@|@SERIES@.*) ;;
+    *) echo "Expected iStoreOS @SERIES@, found ${DISTRIB_RELEASE:-unknown}." >&2; exit 1 ;;
+esac
+if [ "@MANAGER@" = apk ]; then
+    archs=$(apk --print-arch)
+else
+    archs=$(opkg print-architecture | awk '{print $2}')
+fi
+if ! echo "$archs" | grep -qxF "@ARCH@"; then
+    echo "This installer requires @ARCH@. Your package manager reports $archs." >&2
+    exit 1
+fi
+umask 077
+bundle=$(mktemp -d "${TMPDIR:-/tmp}/blankvpn-install.XXXXXX")
+trap 'rm -rf "$bundle"' EXIT
+trap 'exit 1' INT TERM HUP
+tail -n +@LINE@ "$0" | tar -xf - -C "$bundle"
+if [ "@MANAGER@" = apk ]; then
+    apk add --allow-untrusted "$bundle"/*.apk
+    exit $?
+fi
+if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
+    opkg update
+fi
+opkg install "$bundle"/*.ipk
+exit 0

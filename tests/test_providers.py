@@ -1,0 +1,123 @@
+"""Provider profiles must stay private and must never be able to add shell hooks or router-wide routes."""
+import base64
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
+import providers
+
+
+PRIV = base64.b64encode(bytes(range(32))).decode()
+PUB = base64.b64encode(bytes(reversed(range(32)))).decode()
+PROFILE = f"""[Interface]
+PrivateKey = {PRIV}
+Address = 10.42.0.2/32
+DNS = 10.42.0.1
+[Peer]
+PublicKey = {PUB}
+Endpoint = relay.example.com:51820
+AllowedIPs = 0.0.0.0/0
+"""
+
+
+class Providers(unittest.TestCase):
+    def test_private_material_is_excluded_from_action_result(self):
+        data = {"privateKey": PRIV, "publicKey": PUB, "address": "10.42.0.2/32", "address6": "",
+                "dns": ["10.42.0.1"], "port": 51820, "host": "relay.example.com", "keepalive": 0}
+        with patch.object(providers, "_bridge", return_value=data):
+            config = {}
+            result = providers.action(config, "vpn_import", {"type": "wireguard", "name": "Private exit"})
+            self.assertEqual(set(result), {"id", "name"})
+            self.assertNotIn(PRIV, json.dumps(result))
+            stored = config["servers"][0]
+            self.assertEqual(stored["private"]["privateKey"], PRIV)
+            rendered, addresses, keepalive = providers._wg_config(stored["private"])
+            self.assertEqual(str(addresses[0]), "10.42.0.2/32")
+            self.assertEqual(keepalive, 0)
+            self.assertIn("AllowedIPs = 0.0.0.0/0", rendered)
+            self.assertLessEqual(len(providers.device(stored)), 15)
+            self.assertEqual(stored["dns"], "10.42.0.1")
+
+    def test_replacement_preserves_policy_id_and_rejects_different_provider(self):
+        data = {"dns":["10.2.0.1"],"privateKey":PRIV}
+        cfg = {}
+        with patch.object(providers, "_bridge", return_value=data):
+            first = providers.action(cfg, "vpn_import", {"type":"wireguard","provider":"proton","name":"Free"})
+            cfg["servers"][0]["enabled"] = False
+            cfg["rule"] = {"server":first["id"]}
+            providers.action(cfg, "vpn_import", {"id":first["id"],"type":"wireguard","provider":"proton"})
+            with self.assertRaises(ValueError):
+                providers.action(cfg, "vpn_import", {"id":first["id"],"type":"wireguard","provider":"other"})
+        self.assertEqual(len(cfg["servers"]), 1)
+        self.assertEqual(cfg["rule"]["server"], cfg["servers"][0]["id"])
+        self.assertEqual(cfg["servers"][0]["name"], "Free")
+        self.assertFalse(cfg["servers"][0]["enabled"])
+
+    def test_provider_location_cannot_be_registered_twice(self):
+        cfg = {"servers": [{"provider":"mullvad","location":"se-1"}]}
+        with patch.object(providers, "_bridge") as upstream:
+            with self.assertRaises(ValueError):
+                providers.action(cfg,"provider_add",{"provider":"mullvad","server_id":"se-1"})
+            upstream.assert_not_called()
+
+    def test_attach_requires_a_vpn_interface(self):
+        with patch.object(providers, "_link", return_value={"linkinfo":{"info_kind":"bridge"}}):
+            with self.assertRaises(ValueError):
+                providers.action({},"vpn_attach",{"name":"router","device":"br-lan","dns":"1.1.1.1"})
+
+    def test_wg_parser_rejects_options_in_untrusted_keys_or_endpoint(self):
+        conf = {"privateKey": PRIV, "publicKey": PUB, "host":"vpn.example.org\nListenPort = 53","port":51820}
+        with self.assertRaises(ValueError):
+            providers._wg_config(conf)
+        with self.assertRaises(ValueError):
+            providers._key(PRIV + "\n")
+
+    def test_failed_probe_leaves_no_test_rule(self):
+        calls = []
+        with patch.object(providers, "_run", side_effect=lambda a, **kw: calls.append(a)):
+            with self.assertRaises(ValueError):
+                with providers._owned_probe_route("wg-test"):
+                    raise ValueError()
+        self.assertEqual([c[3] for c in calls], ["del", "del", "add", "add", "del", "del"])
+        self.assertEqual(calls[2][4:], calls[-1][4:])
+        self.assertEqual(calls[3][4:], calls[-2][4:])
+
+
+@unittest.skipUnless(any(shutil.which(p) for p in ("php8-cli", "php-cli", "php")), "PHP CLI unavailable")
+class RealProviderImporter(unittest.TestCase):
+    def test_proton_ipv4_and_rejected_hook(self):
+        cfg = {}
+        req = {"provider":"proton","type":"wireguard","name":"Proton Free",
+               "config":PROFILE.replace("AllowedIPs = 0.0.0.0/0", "AllowedIPs = 0.0.0.0/0, ::/0")}
+        providers.action(cfg,"vpn_import",req)
+        self.assertEqual(cfg["servers"][0]["private"]["privateKey"], PRIV)
+        with self.assertRaises(ValueError):
+            providers.action(cfg, "vpn_import", {**req,"config":PROFILE.replace("DNS =", "PreUp = false\nDNS =")})
+        self.assertEqual(len(cfg["servers"]), 1)
+
+    def test_ovpn_normalization_and_safe_render(self):
+        ca = (providers.LIB / "provider/pia-ca.rsa.4096.crt").read_text()
+        txt = ("client\nremote test.example.org 1194\nproto udp\ndev tun\n"
+               "remote-cert-tls server\nauth-user-pass\ndhcp-option DNS 10.42.0.1\n"
+               "redirect-gateway def1\n<ca>\n" + ca + "\n</ca>\n")
+        cfg = {}
+        req = {"type":"openvpn","config":txt,"username":"u","password":"private password","name":"OVPN"}
+        providers.action(cfg,"vpn_import",req)
+        with tempfile.TemporaryDirectory() as directory:
+            path = providers._openvpn_files(cfg["servers"][0], Path(directory))
+            rendered = path.read_text()
+            self.assertIn("route-nopull", rendered)
+            self.assertNotIn("redirect-gateway", rendered)
+            self.assertNotIn("private password", rendered)
+            self.assertEqual((path.parent / "auth").stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(ValueError):
+            providers.action(cfg,"vpn_import",{**req, "config":txt + "up /bin/false\n"})
+
+
+if __name__ == "__main__":
+    unittest.main()

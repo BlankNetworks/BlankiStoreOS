@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+"""Install only the negotiated IPv4 host address. OpenVPN profile scripts are rejected."""
+import os
+import re
+import subprocess
+import sys
+from vpn_address import set_address
+
+dev = os.environ.get("dev", "")
+if not re.fullmatch(r"bv[0-9a-f]{12}", dev):
+    sys.exit("Invalid managed OpenVPN device.")
+mtu = int(os.environ.get("tun_mtu", "1500"))
+if not 60 <= mtu <= 65535:
+    sys.exit("Invalid OpenVPN tunnel MTU.")
+set_address(dev, os.environ["ifconfig_local"])
+subprocess.run(["ip", "link", "set", "dev", dev, "mtu", str(mtu), "up"], check=True, timeout=5)

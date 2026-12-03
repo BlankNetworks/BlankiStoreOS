@@ -1,0 +1,111 @@
+name: iStoreOS packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish these tested packages as a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-curl python3-yaml python3-cryptography nftables iproute2 wireguard-tools dnsmasq-base curl tor openvpn
+      - name: Check package and runtime sources
+        run: |
+          /usr/bin/python3 -m compileall -q scripts files tests
+          find files -name '*.php' -print0 | xargs -0 -r -n1 php -l
+          find files -name '*.js' -print0 | xargs -0 -r -n1 node --check
+          make test PYTHON=/usr/bin/python3
+          node tests/dashboard.cjs google-chrome
+      - name: Exercise WireGuard and OpenVPN in isolated Linux network namespaces
+        run: sudo sh tests/test-wireguard-linux.sh
+      - name: Exercise routing, kill switch, and DNS in isolated Linux network namespaces
+        run: sudo sh tests/test-routing-linux.sh
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64_generic
+            runner: ubuntu-24.04-arm
+          - arch: aarch64_cortex-a53
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .cache/cores
+          key: blankvpn-linux-${{ runner.arch }}-${{ hashFiles('packaging/cores.json') }}
+      - name: Build the IPKs and the iStore upload
+        run: make package ARCH=${{ matrix.arch }}
+      - name: Extract installer, verify metadata, and execute all four Linux cores
+        run: |
+          sudo modprobe tun
+          sudo ip netns add blankvpn-test
+          trap 'sudo ip netns del blankvpn-test' EXIT
+          sudo ip -n blankvpn-test link set lo up
+          sudo ip netns exec blankvpn-test env BLANKVPN_TEST_TUN=1 python3 scripts/check-package.py dist ${{ matrix.arch }} --execute
+      - name: Install native core IPK in an OpenWrt 24.10 opkg rootfs
+        run: sh scripts/test-opkg.sh ${{ matrix.arch }} dist
+      - name: Build current iStoreOS APKs and test them with OpenWrt 25.12 apk
+        run: |
+          python3 scripts/package-apk.py ${{ matrix.arch }} dist
+          sh scripts/test-apk.sh ${{ matrix.arch }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blankvpn-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [test, package]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]')) || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: blankvpn-publication
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blankvpn-*
+          path: collected/
+      - name: Publish tested packages and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="v$(cat packaging/version)"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "Tag must match packaging/version ($tag)." >&2
+            exit 1
+          fi
+          mkdir release
+          for dir in collected/*; do
+            for file in "$dir"/*; do
+              dest="release/${file##*/}"
+              if [[ -f "$dest" ]]; then cmp "$file" "$dest"; else cp "$file" "$dest"; fi
+            done
+          done
+          cd release
+          sha256sum *.run *.ipk *.apk > SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Blank VPN & Proxy $tag for iStoreOS" \
+            --notes "Upload the .run for your firmware series (25.12 APK or 24.10 IPK) and router architecture in iStore → Manual Install. The bundle contains the app and four Linux proxy cores. Additional system dependencies are installed from your configured iStoreOS feeds." \
+            ./*

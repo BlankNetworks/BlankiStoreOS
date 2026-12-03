@@ -1,0 +1,9 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-0}" != 1 ] || exit 0
+/etc/init.d/blankvpn stop
+if [ -f /usr/lib/blankvpn/relay.py ]; then
+    /usr/bin/python3 -B /usr/lib/blankvpn/relay.py stop || exit 1
+fi
+if [ "${PKG_UPGRADE:-0}" != 1 ]; then
+    /etc/init.d/blankvpn disable
+fi

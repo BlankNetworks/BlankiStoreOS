@@ -1,0 +1,8 @@
+{
+  "admin/services/blankvpn": {
+    "title": "Blank VPN & Proxy",
+    "order": 65,
+    "action": { "type": "view", "path": "blankvpn/dashboard" },
+    "depends": { "acl": ["luci-app-blankvpn"] }
+  }
+}

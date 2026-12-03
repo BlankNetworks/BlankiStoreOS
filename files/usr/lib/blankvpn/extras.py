@@ -1,0 +1,455 @@
+"""Router-scoped backups, managed China destinations, and optional Tailscale integration."""
+import base64
+import copy
+import gzip
+import hashlib
+import hmac
+import io
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import relay
+import shutil
+import subprocess
+import tempfile
+from urllib.request import urlopen
+
+STATE = Path('/etc/blankvpn')
+POLICY = ('network', 'tailscale_network', 'devices', 'lists', 'groups')
+PRIVATE = ('servers', 'subscriptions', 'providers')
+SESSION_NAME = re.compile(r'(?:mullvad-account-binding|(?:mullvad-login|mullvad-registration|mysterium|ivpn|azire-registration|vpn-login-(?:azire|nord|pia))-[a-f0-9]{64})\.json\Z')
+MAX_BACKUP = 32 * 1024 * 1024
+KDF_ROUNDS = 600000
+CHINA_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/china-rules/'
+DOMAIN = re.compile(r'(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
+
+
+def _encode(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+
+
+def _install(path, data):
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.blankvpn-', delete=False) as stream:
+        tmp = stream.name
+        try:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+            os.replace(tmp, path)
+            directory = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+
+def _key(create=False):
+    # Called under the service operation lock. A restore may never create a new identity.
+    path = STATE / 'backup.key'
+    if not path.exists():
+        if not create:
+            raise ValueError('This router has no backup identity. Restore its saved configuration and backup key first.')
+        _install(path, secrets.token_bytes(32))
+    if path.is_symlink() or path.stat().st_mode & 0o077:
+        raise ValueError('The backup identity must be a private router file.')
+    key = path.read_bytes()
+    if len(key) != 32:
+        raise ValueError('The router backup identity is damaged.')
+    return key
+
+
+def _sign(key, context, value):
+    return hmac.new(key, context.encode() + b'\x00' + _encode(value), hashlib.sha256).hexdigest()
+
+
+def _bounded_gzip(raw, size):
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+            decoded = stream.read(size + 1)
+    except (OSError, EOFError) as exc:
+        raise ValueError('Damaged compressed data.') from exc
+    if len(decoded) > size:
+        raise ValueError('Expanded data exceeds the size limit.')
+    return decoded
+
+
+def _json_command(*argv, timeout=4):
+    try:
+        result = subprocess.run(argv, capture_output=True, timeout=timeout, check=True)
+        value = json.loads(result.stdout)
+        return value if isinstance(value, dict) else {}
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return {}
+
+
+def _addresses(node):
+    result = []
+    for value in node.get('TailscaleIPs') or []:
+        try:
+            address = str(ipaddress.ip_address(value))
+        except ValueError:
+            continue
+        result.append(address)
+    return result
+
+
+def tailscale_status():
+    binary = shutil.which('tailscale')
+    info = {'installed': bool(binary), 'running': False, 'state': 'Unavailable', 'interface': None,
+            'ips': [], 'hostname': '', 'advertised': None, 'approved': None, 'peers': []}
+    if not binary:
+        return info
+    state = _json_command(binary, 'status', '--json')
+    own = state.get('Self') or {}
+    info.update(state=state.get('BackendState', 'Daemon unavailable'), ips=_addresses(own),
+                running=state.get('BackendState') == 'Running', hostname=(own.get('DNSName') or '').rstrip('.'))
+    if Path('/sys/class/net/tailscale0').is_dir():
+        info['interface'] = 'tailscale0'
+    if not info['running']:
+        return info
+    prefs = _json_command(binary, 'debug', 'prefs')
+    if prefs:
+        routes = prefs.get('AdvertiseRoutes') or []
+        info['advertised'] = '0.0.0.0/0' in routes and '::/0' in routes
+    # Control-plane approval cannot be inferred solely from locally advertised routes.
+    if isinstance(own.get('AllowedIPs'), list):
+        info['approved'] = all(prefix in own['AllowedIPs'] for prefix in ('0.0.0.0/0', '::/0'))
+    for peer in (state.get('Peer') or {}).values():
+        if not isinstance(peer, dict):
+            continue
+        ips = _addresses(peer)
+        ip = next((addr for addr in ips if ':' not in addr), '')
+        if ip:
+            name = (peer.get('DNSName') or peer.get('HostName') or ip).rstrip('.')
+            info['peers'].append({'name': name, 'ip': ip, 'ips': ips, 'online': bool(peer.get('Online'))})
+    info['peers'].sort(key=lambda p: (p['name'].lower(), p['ip']))
+    return info
+
+
+def _advertise(enabled):
+    if type(enabled) is not bool:
+        raise ValueError('Choose whether to advertise the router as an exit node.')
+    info = tailscale_status()
+    if not info['running'] or not info['interface']:
+        raise ValueError('Sign in to Tailscale and enable the tailscale0 kernel interface first.')
+    if enabled and Path('/proc/sys/net/ipv4/ip_forward').read_text().strip() != '1':
+        raise ValueError('Enable IPv4 forwarding on the router first.')
+    try:
+        subprocess.run(['tailscale', 'set', '--advertise-exit-node=' + str(enabled).lower()],
+                       capture_output=True, check=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError('Tailscale could not save the exit-node preference. Check the installed client and daemon.') from exc
+    return {'tailscale': tailscale_status()}
+
+
+def _fetch_china(name, limit):
+    # Both files always come from the same project and fixed paths.
+    with urlopen(CHINA_SOURCE + name, timeout=25) as stream:
+        if stream.geturl() != CHINA_SOURCE + name:
+            raise ValueError('Unexpected China snapshot download location.')
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError('China routing data exceeds the download limit.')
+    return raw
+
+
+def _check_china(manifest, raw):
+    if (not isinstance(manifest, dict) or manifest.get('format') != 1 or manifest.get('available') is not True
+            or len(raw) != manifest.get('bytes') or hashlib.sha256(raw).hexdigest() != manifest.get('artifactSha256')):
+        raise ValueError('The China snapshot does not match the published manifest.')
+    plain = _bounded_gzip(raw, 24 * 1024 * 1024)
+    if hashlib.sha256(plain).hexdigest() != manifest.get('sha256'):
+        raise ValueError('The unpacked China snapshot failed verification.')
+    snapshot = json.loads(plain)
+    domains, networks = snapshot['domains'], snapshot['networks']
+    if (not isinstance(domains, list) or not 10000 <= len(domains) <= 300000
+            or len(domains) != manifest.get('domains') or not isinstance(networks, list)
+            or not 1500 <= len(networks) <= 100000):
+        raise ValueError('The China snapshot has unexpected destination counts.')
+    if not all(isinstance(item, str) and DOMAIN.fullmatch(item) for item in domains):
+        raise ValueError('Invalid domain in the China snapshot.')
+    counts = {4: 0, 6: 0}
+    for cidr in networks:
+        parsed = ipaddress.ip_network(cidr)
+        if not isinstance(cidr, str) or parsed.prefixlen == 0 or str(parsed) != cidr:
+            raise ValueError('Invalid network in the China snapshot.')
+        counts[parsed.version] += 1
+    if counts[4] != manifest.get('ipv4') or counts[6] != manifest.get('ipv6'):
+        raise ValueError('Unexpected address family counts in the China snapshot.')
+    return {'domains': len(domains), 'ipv4': counts[4], 'ipv6': counts[6]}
+
+
+def update_china():
+    manifest = json.loads(_fetch_china('manifest.json', 65536))
+    raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
+    counts = _check_china(manifest, raw)
+    # Replace only after validation. Failed downloads cannot truncate an active list.
+    _install(STATE / 'china-rules.json.gz', raw)
+    return {'available': True, **counts}
+
+
+def expand_lists(config):
+    rows = config.get('lists', [])
+    if not any(row.get('builtin') == 'china' for row in rows):
+        return config
+    path = STATE / 'china-rules.json.gz'
+    if not path.is_file():
+        raise ValueError('Download China Rules before assigning this managed list.')
+    snapshot = json.loads(_bounded_gzip(path.read_bytes(), 24 * 1024 * 1024))
+    return {**config, 'lists': [
+        {**row, 'domains': snapshot['domains'], 'cidrs': snapshot['networks']}
+        if row.get('builtin') == 'china' else row for row in rows
+    ]}
+
+
+def status(config):
+    return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': {'available': (STATE / 'china-rules.json.gz').is_file()}}
+
+
+def _selected(config, keys):
+    return {name: config[name] for name in keys if name in config}
+
+
+def _route_ids(policy):
+    rows = [policy.get('network', {}), policy.get('tailscale_network', {}),
+            *policy.get('devices', []), *policy.get('lists', [])]
+    ids = {row[key] for row in rows for key in ('server', 'backup', 'backup_server')
+            if isinstance(row.get(key), str) and row[key] not in ('', 'direct', 'blocked', 'bypass', 'wan')}
+    for group in policy.get('groups', []):
+        ids.discard(group.get('id'))
+        ids.update(member for member in group.get('servers', []) if isinstance(member, str))
+    return ids
+
+
+def _route_fingerprints(policy, config, key):
+    servers = {row['id']: row for row in config.get('servers', [])}
+    manifest = {}
+    for server_id in sorted(_route_ids(policy)):
+        if server_id not in servers:
+            raise ValueError('A routing policy refers to a missing saved server.')
+        # Include private identity fields only as an authenticated digest in the export.
+        server = {k: v for k, v in servers[server_id].items() if k not in ('name', 'enabled')}
+        manifest[server_id] = _sign(key, 'server', server)
+    return manifest
+
+
+def _interfaces(policy):
+    names = set(policy.get('network', {}).get('interfaces', []))
+    names.update(row['interface'] for row in policy.get('devices', []) if row.get('interface'))
+    tail = policy.get('tailscale_network', {})
+    if tail.get('enabled') or tail.get('server'):
+        names.add('tailscale0')
+    devices = {}
+    for name in sorted(names):
+        if name == 'tailscale0':
+            device = 'tailscale0' if Path('/sys/class/net/tailscale0').is_dir() else ''
+        else:
+            current = _json_command('ubus', 'call', 'network.interface.' + name, 'status')
+            device = current.get('device') or current.get('l3_device')
+        if not device:
+            raise ValueError('Routing interface ' + name + ' is unavailable.')
+        devices[name] = device
+    return devices
+
+
+def _signed(key, kind, payload):
+    result = {'format': 'blankvpn-istoreos-' + kind, 'version': 1, 'payload': copy.deepcopy(payload)}
+    result['signature'] = _sign(key, 'backup', result)
+    return result
+
+
+def _verified(key, envelope, kind):
+    if (not isinstance(envelope, dict) or set(envelope) != {'format', 'version', 'payload', 'signature'}
+            or envelope['format'] != 'blankvpn-istoreos-' + kind or envelope['version'] != 1):
+        raise ValueError('Unsupported iStoreOS backup format.')
+    plain = {k: v for k, v in envelope.items() if k != 'signature'}
+    if not isinstance(envelope['signature'], str) or not hmac.compare_digest(_sign(key, 'backup', plain), envelope['signature']):
+        raise ValueError('The backup was changed or belongs to another router.')
+    return envelope['payload']
+
+
+def _crypto():
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError as exc:
+        raise ValueError('Install python3-cryptography to use encrypted private backups.') from exc
+    return AESGCM
+
+
+def _derive(password, salt):
+    if not isinstance(password, str) or not 12 <= len(password) <= 1024:
+        raise ValueError('Use a backup passphrase between 12 and 1024 characters.')
+    return hashlib.pbkdf2_hmac('sha256', password.encode(), salt, KDF_ROUNDS, dklen=32)
+
+
+def _seal(signed, password):
+    aes = _crypto()
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    raw = _encode(signed)
+    if len(raw) > MAX_BACKUP:
+        raise ValueError('Private data exceeds the backup size limit.')
+    packed = aes(_derive(password, salt)).encrypt(nonce, gzip.compress(raw), b'blankvpn-istoreos-private:v1')
+    return dict(format='blankvpn-istoreos-encrypted', version=1,
+                salt=base64.b64encode(salt).decode(), nonce=base64.b64encode(nonce).decode(),
+                data=base64.b64encode(packed).decode())
+
+
+def _open(envelope, password):
+    aes = _crypto()
+    from cryptography.exceptions import InvalidTag
+    if (not isinstance(envelope, dict) or set(envelope) != {'format', 'version', 'salt', 'nonce', 'data'}
+            or envelope['format'] != 'blankvpn-istoreos-encrypted' or envelope['version'] != 1):
+        raise ValueError('Unsupported encrypted backup format.')
+    try:
+        salt, nonce, data = [base64.b64decode(envelope[k], validate=True) for k in ('salt', 'nonce', 'data')]
+    except (ValueError, TypeError) as exc:
+        raise ValueError('Invalid encrypted backup encoding.') from exc
+    if len(salt) != 16 or len(nonce) != 12 or len(data) < 16:
+        raise ValueError('Invalid encrypted backup.')
+    try:
+        packed = aes(_derive(password, salt)).decrypt(nonce, data, b'blankvpn-istoreos-private:v1')
+    except InvalidTag as exc:
+        raise ValueError('Incorrect passphrase or damaged encrypted backup.') from exc
+    return json.loads(_bounded_gzip(packed, MAX_BACKUP))
+
+
+def _provider_sessions():
+    directory = STATE / 'providers'
+    if not directory.exists():
+        return {}
+    if directory.is_symlink() or directory.stat().st_mode & 0o077:
+        raise ValueError('The provider session directory must be private.')
+    sessions = {}
+    total = 0
+    for path in sorted(directory.iterdir()):
+        if not SESSION_NAME.fullmatch(path.name):
+            continue
+        if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077:
+            raise ValueError('A provider session file has unsafe permissions.')
+        total += path.stat().st_size
+        if total > MAX_BACKUP or len(sessions) >= 256:
+            raise ValueError('Saved sessions exceed the backup limit.')
+        value = json.loads(path.read_bytes())
+        if not isinstance(value, dict):
+            raise ValueError('A provider session file contains invalid data.')
+        sessions[path.name] = value
+    return sessions
+
+
+def recover_private(config):
+    # The atomic config file is the commit record. Replay an interrupted restore
+    # idempotently before the service accepts another configuration operation.
+    journal = STATE / 'private-restore-pending.json'
+    if not journal.exists():
+        return
+    if journal.is_symlink() or journal.stat().st_mode & 0o077:
+        raise ValueError('The private restore journal has unsafe permissions.')
+    pending = _verified(_key(), json.loads(journal.read_bytes()), 'journal')
+    if config.get('_private_restore_id') == pending['id']:
+        directory = STATE / 'providers'
+        existing = _provider_sessions()
+        for name, value in pending['sessions'].items():
+            if not SESSION_NAME.fullmatch(name) or not isinstance(value, dict):
+                raise ValueError('Unsupported provider session in the restore journal.')
+            _install(directory / name, _encode(value))
+        for name in existing.keys() - pending['sessions'].keys():
+            (directory / name).unlink()
+        if directory.exists():
+            fd = os.open(str(directory), os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    journal.unlink()
+
+
+def _export(config, private, args):
+    key = _key(create=True)
+    if private:
+        private_data = {'settings': _selected(config, PRIVATE), 'sessions': _provider_sessions()}
+        backup = _seal(_signed(key, 'private', private_data), args.get('password'))
+    else:
+        policy = _selected(config, POLICY)
+        backup = _signed(key, 'routing', {'settings': policy, 'routes': _route_fingerprints(policy, config, key),
+                                          'interfaces': _interfaces(policy)})
+    if len(_encode(backup)) > MAX_BACKUP:
+        raise ValueError('Backup exceeds the size limit.')
+    return {'backup': backup}
+
+
+def _restore(config, private, args, preview):
+    if config.get('enabled') or config.get('tailscale_network', {}).get('enabled'):
+        raise ValueError('Disable routing before previewing or restoring a backup.')
+    key = _key()
+    envelope = args.get('backup')
+    if len(_encode(envelope)) > MAX_BACKUP:
+        raise ValueError('Backup exceeds the size limit.')
+    if private:
+        data = _verified(key, _open(envelope, args.get('password')), 'private')
+        patch = data['settings']
+        current_sessions = _provider_sessions()
+        if not isinstance(data['sessions'], dict) or any(not SESSION_NAME.fullmatch(name) or not isinstance(value, dict)
+                                                        for name, value in data['sessions'].items()):
+            raise ValueError('Backup contains an unsupported provider session.')
+        fields = PRIVATE
+        # An old catalog must still contain every exit currently used by routing policies.
+        _route_fingerprints(_selected(config, POLICY), patch, key)
+        summary = {'servers': len(patch.get('servers', [])), 'subscriptions': len(patch.get('subscriptions', [])),
+                   'provider_records': len(data['sessions'])}
+    else:
+        payload = _verified(key, envelope, 'routing')
+        patch = payload['settings']
+        fields = POLICY
+        if payload['routes'] != _route_fingerprints(patch, config, key):
+            raise ValueError('A saved server used by this backup has changed.')
+        if payload['interfaces'] != _interfaces(patch):
+            raise ValueError('A routing interface used by this backup has changed.')
+        summary = {'devices': len(patch.get('devices', [])), 'lists': len(patch.get('lists', [])),
+                   'interfaces': list(payload['interfaces']), 'servers': len(payload['routes'])}
+    if not isinstance(patch, dict) or set(patch).difference(fields):
+        raise ValueError('Backup contains unsupported configuration fields.')
+    confirmation = _sign(key, 'confirm', [_sign(key, 'file', envelope), _sign(key, 'current', config),
+                                          _sign(key, 'sessions', current_sessions) if private else ''])
+    if preview:
+        return {'summary': summary, 'confirmation': confirmation}
+    provided = args.get('confirmation')
+    if not isinstance(provided, str) or not hmac.compare_digest(confirmation, provided):
+        raise ValueError('Preview the backup again. The backup or router configuration has changed.')
+    for field in fields:
+        config.pop(field, None)
+    config.update(copy.deepcopy(patch))
+    config['enabled'] = False
+    if 'tailscale_network' in config:
+        config['tailscale_network']['enabled'] = False
+    if private:
+        config['_private_restore_id'] = secrets.token_hex(16)
+        journal = {'id': config['_private_restore_id'], 'sessions': data['sessions']}
+        _install(STATE / 'private-restore-pending.json', _encode(_signed(key, 'journal', journal)))
+    return {'summary': summary}
+
+
+ACTIONS = {'relay_save', 'tailscale_advertise', 'china_update', 'backup_export', 'backup_preview', 'backup_restore',
+           'private_export', 'private_preview', 'private_restore'}
+
+
+def action(config, name, args):
+    if name == 'relay_save':
+        return relay.configure(config, args)
+    if name == 'tailscale_advertise':
+        return _advertise(args.get('enabled'))
+    if name == 'china_update':
+        return update_china()
+    if name not in ACTIONS:
+        raise ValueError('Unknown extra action.')
+    private = name.startswith('private_')
+    if name.endswith('_export'):
+        return _export(config, private, args)
+    return _restore(config, private, args, name.endswith('_preview'))

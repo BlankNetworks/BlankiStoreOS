@@ -1,0 +1,7 @@
+{
+  "luci-app-blankvpn": {
+    "description": "View Blank VPN & Proxy status and manage its network policies",
+    "read": { "ubus": { "blankvpn": ["status", "read_part"] } },
+    "write": { "ubus": { "blankvpn": ["action"] } }
+  }
+}

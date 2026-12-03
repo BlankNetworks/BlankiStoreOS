@@ -1,0 +1,10 @@
+#!/bin/sh
+[ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-0}" != 1 ] || exit 0
+rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null || :
+/etc/init.d/rpcd reload
+if [ "${PKG_UPGRADE:-0}" != 1 ]; then
+    /etc/init.d/blankvpn enable || exit 1
+fi
+if /etc/init.d/blankvpn enabled; then
+    /etc/init.d/blankvpn start
+fi

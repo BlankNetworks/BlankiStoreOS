@@ -1,0 +1,11 @@
+set blankvpn_ready {
+	type nf_proto
+}
+chain blankvpn_boot_forward {
+	meta nfproto @blankvpn_ready return
+	include "/etc/blankvpn/guard-forward*.nft"
+}
+chain blankvpn_boot_input {
+	meta nfproto @blankvpn_ready return
+	include "/etc/blankvpn/guard-input*.nft"
+}

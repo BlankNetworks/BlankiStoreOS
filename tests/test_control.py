@@ -1,0 +1,90 @@
+import json
+import base64
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"files/usr/lib/blankvpn"))
+import control
+import state
+import supervisor
+import transport
+
+class ControlTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for name in ("RUN","ETC"):
+            patch = mock.patch.object(state,name,Path(self.tmp.name)/name)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(transport,"RUN",state.RUN)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_scope_independence_and_restore_all_lists(self):
+        cfg = state.defaults()
+        control.edit(cfg,"network_save",{"scope":"tailscale","enabled":True})
+        self.assertTrue(cfg["enabled"])
+        self.assertFalse(cfg["network"]["enabled"])
+        control.edit(cfg,"network_save",{"enabled":True,"list_ids":["one"]})
+        control.edit(cfg,"network_save",{"list_ids":None})
+        control.validate(cfg)
+        self.assertNotIn("list_ids",cfg["network"])
+        control.edit(cfg,"network_save",{"scope":"tailscale","enabled":False})
+        self.assertTrue(cfg["enabled"])
+        control.edit(cfg,"disable",{})
+        self.assertFalse(any(cfg[k]["enabled"] for k in ("network","tailscale_network")))
+
+    def test_private_config_and_no_public_credentials(self):
+        c = state.defaults()
+        c["servers"] = [dict(id="s1",name="Example",kind="vpn",private={"password":"never_return"},
+                             config={"url":"never_return"})]
+        state.save(state.ETC/"config.json",c)
+        self.assertEqual((state.ETC/"config.json").stat().st_mode & 0o777,0o600)
+        self.assertNotIn("never_return", json.dumps(control.public(fast=True)))
+
+    def test_disabled_scope_never_starts_catalogue(self):
+        c = state.defaults()
+        c["servers"] = [{"id":str(i),"kind":"proxy"} for i in range(1500)]
+        c["devices"] = [{"interface":"lan","mode":"full","enabled":True,"server":"1412"}]
+        self.assertFalse(supervisor.assignments(c))
+        control.edit(c,"network_save",{"enabled":True})
+        self.assertEqual(supervisor.assignments(c),{"1412"})
+
+    def test_referenced_exits_cannot_be_deleted(self):
+        c = state.defaults()
+        c["servers"]=[{"id":"s","kind":"vpn"}]
+        control.edit(c,"group_save",{"name":"preferred","servers":["s"]})
+        control.edit(c,"server_delete",{"id":"s"})
+        with self.assertRaisesRegex(ValueError,"Group"):
+            control.validate(c)
+
+    def test_chunked_upload_and_separate_public_namespace(self):
+        buf = json.dumps({"name":"proxy_import","args":{"text":"a"*25789}}).encode()
+        token = ""
+        for n in range(0,len(buf),transport.CHUNK):
+            ack = transport.rpc("action",{"name":"_upload","args":{"token":token,"offset":n,
+                        "data":base64.b64encode(buf[n:n+transport.CHUNK]).decode()}})
+            token = ack["token"]
+        transport.rpc("action",{"name":"_submit","args":{"token":token}})
+        self.assertEqual(transport.path(token,"queued").read_bytes(),buf)
+        with self.assertRaises(FileNotFoundError):
+            transport.rpc("read_part",{"token":token,"offset":0})
+        with self.assertRaises(ValueError):
+            transport.part(transport.path(token,"queued"),-1)
+
+    def test_guard_precedes_tunnel_start(self):
+        c = state.defaults()
+        control.edit(c,"network_save",{"enabled":True,"coverage":"whole","mode":"full","server":"s"})
+        c["servers"] = [{"id":"s","name":"Test","enabled":True,"kind":"vpn"}]
+        seen = []
+        with mock.patch.object(supervisor.providers,"status",return_value={"ready":False}), \
+                mock.patch.object(supervisor.providers,"start",side_effect=lambda s: seen.append("start") or {"ready":True,"device":"bvtest"}), \
+                mock.patch.object(supervisor.routing,"apply",side_effect=lambda c,e:seen.append(e["s"]["ready"])):
+            result = supervisor.reconcile(c,True)
+        self.assertEqual(seen,[False,"start",True])
+        self.assertTrue(result["exits"]["s"]["ready"])

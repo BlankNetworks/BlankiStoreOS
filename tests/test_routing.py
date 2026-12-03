@@ -1,0 +1,85 @@
+import tempfile
+import sys
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
+import routing as r
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.cfg = {"enabled": True, "network": {"coverage": "whole", "interfaces": ["lan"],
+                    "mode": "combined", "server": "west", "kill_switch": True},
+                    "lists": [{"id": "media", "domains": ["*.Example.COM"], "cidrs": ["192.0.2.1"],
+                               "server": "east"}], "devices": []}
+        self.exits = {"west": {"device": "wg0", "ready": True},
+                      "east": {"device": "bv1", "ready": True, "dns_port": 45555}}
+        self.devs = {"lan": "br-lan", "tailscale0": "tailscale0"}
+
+    def render(self, old=None):
+        r.validate(self.cfg)
+        return r.render(self.cfg, self.exits, {"west": 1, "east": 2}, self.devs,
+                        r.networks(["192.168.1.0/24"]), old or {})
+
+    def test_drop_without_wan_fallback(self):
+        del self.exits["east"]
+        nft, forward, dns = self.render()
+        self.assertRegex(nft, r"ip daddr @n4_[a-f0-9]+ drop")
+        self.assertIn("meta nfproto ipv6 drop", nft)
+        self.assertIn('oifname != "wg0" counter drop', nft)
+        self.assertIn("server=/example.com/\n", next(iter(dns)))
+        self.assertNotIn("1.1.1.1@bv1", next(iter(dns)))
+        self.assertIn("server=1.1.1.1@wg0", next(iter(dns)))
+
+    def test_match_order_lifecycle(self):
+        first, _, dns = self.render()
+        self.assertLess(first.index("ip daddr @n4_"), first.index("ip daddr @d4_"))
+        self.assertIn("server=/example.com/127.0.0.1#45555", next(iter(dns)))
+        name = r.list_data(self.cfg["lists"])[0]["key"]
+        old = {"chain": {"p_old", "classify"}, "set": {"oldset", "d4_" + name}}
+        second, _, _ = self.render(old)
+        self.assertIn("delete chain inet blankvpn p_old", second)
+        self.assertIn("delete set inet blankvpn oldset", second)
+        self.assertNotIn("flush set inet blankvpn d4_" + name, second)
+
+    def test_scopes_and_bypass(self):
+        self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=False)
+        self.cfg["devices"] = [{"interface": "lan", "mac": "12:34:56:78:90:aa", "mode": "off", "bypass": True}]
+        p = r.policies(self.cfg, self.devs)
+        self.assertEqual([s for s, _ in p], ['iifname "br-lan"'])
+        self.cfg["network"]["kill_switch"] = False
+        p = r.policies(self.cfg, self.devs)
+        self.assertIn("ether saddr", p[0][0])
+        self.cfg["network"]["enabled"] = False
+        self.cfg["tailscale_network"]["enabled"] = True
+        self.assertEqual([s for s, _ in r.policies(self.cfg, self.devs)], ['iifname "tailscale0"'])
+
+    def test_ipv6_guard_ip_only(self):
+        self.cfg["network"]["coverage"] = "devices"
+        self.cfg["devices"] = [{"interface": "lan", "ip": "192.168.1.22", "mode": "blocked"}]
+        p = r.policies(self.cfg, self.devs)
+        self.assertEqual(p[-1], ('iifname "br-lan" meta nfproto ipv6', {"mode": "blocked"}))
+        nft, _, _ = self.render()
+        self.assertIn('ip saddr 192.168.1.22 tcp dport 45950 drop', nft)
+
+    def test_direct_exception_is_paused_by_kill_switch(self):
+        self.cfg["lists"].append(dict(self.cfg["lists"][0], id="isp", server="direct"))
+        _, _, dns = self.render()
+        self.assertNotIn("server=/example.com/127.0.0.1#53\n", next(iter(dns)))
+        self.cfg["network"]["kill_switch"] = False
+        nft, _, dns = self.render()
+        self.assertIn("server=/example.com/127.0.0.1#53\n", next(iter(dns)))
+        self.assertRegex(nft, r"ip daddr @n4_[0-9a-f]+ return")
+
+    def test_reject_invalid_or_conflicting_input(self):
+        self.cfg["lists"].append(dict(self.cfg["lists"][0], id="duplicate", server="west"))
+        with self.assertRaisesRegex(ValueError, "Overlapping"):
+            self.render()
+        self.cfg["lists"][0]["domains"] = ["ok.test\nport=123"]
+        with self.assertRaises(ValueError):
+            self.render()
+
+    def test_persistent_guard_follows_selectors(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(r, "ETC", Path(direc

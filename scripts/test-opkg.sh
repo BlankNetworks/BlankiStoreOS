@@ -1,0 +1,33 @@
+#!/bin/sh
+# Test the actual 24.10 opkg reader and native core loader in an isolated rootfs.
+set -eu
+arch=$1
+dist=$(cd "$2" && pwd)
+case "$arch" in
+    x86_64)
+        target=x86/64
+        sha=e7f8ab84eef55c7eb23492de7b0517dbc23fbedaa4abbb680fe64720c309dc03 ;;
+    aarch64_generic|aarch64_cortex-a53)
+        target=armsr/armv8
+        sha=b9e784570872f0c3875d75c54eba842fa6f8a9fb2503897080db240fff6431a3 ;;
+    *) exit 2 ;;
+esac
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+image="openwrt-24.10.4-${target%/*}-${target#*/}-rootfs.tar.gz"
+curl -fsSL --retry 3 "https://downloads.openwrt.org/releases/24.10.4/targets/$target/$image" -o "$work/rootfs"
+echo "$sha  $work/rootfs" | sha256sum -c -
+image_id=$(docker import "$work/rootfs")
+docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
+    arch=$1
+    # The ARM system image is generic. Both core packages target ARMv8-A.
+    opkg --add-arch "$arch:50" install /input/blankvpn-cores_*.ipk
+    opkg status blankvpn-cores | grep -q "Status: install .* installed"
+    # Offline parser test of the LuCI package; runtime dependencies reside in target feeds.
+    opkg --noaction --force-depends install /input/luci-app-blankvpn_*.ipk
+    /usr/libexec/blankvpn/mihomo -v
+    /usr/libexec/blankvpn/xray version
+    /usr/libexec/blankvpn/sing-box version
+    /usr/libexec/blankvpn/tun2socks --version
+' test-opkg "$arch"
+if [ "$arch" != aarch64_cortex-a53 ]; t

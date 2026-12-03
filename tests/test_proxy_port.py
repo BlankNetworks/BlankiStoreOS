@@ -1,0 +1,123 @@
+import base64
+import copy
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
+import proxies
+import proxy_runtime
+
+
+def node(sid):
+    return {"id": sid, "name": "Node " + sid, "core": "mihomo", "port": 1080,
+            "protocol": "socks5", "host": "192.0.2.8", "config": {"type": "socks5"}}
+
+
+def entries(*ids):
+    return {"nodes": {sid: node(sid) for sid in ids}, "skipped": 0}
+
+
+class ProxyPort(unittest.TestCase):
+    def test_rotation_and_shared_subscriptions(self):
+        settings = {"groups": [{"members": ["pinned"]}]}
+        proxies._merge(settings, entries("shared", "pinned", "retired"), "feed-a")
+        proxies._merge(settings, entries("shared"), "feed-b")
+        proxies._merge(settings, entries("new"), "feed-a")
+        rows = {s["id"]: s for s in settings["servers"]}
+        self.assertEqual(set(rows), {"pinned", "shared", "new"})
+        self.assertEqual(rows["pinned"]["sources"], ["manual"])
+        self.assertEqual(rows["shared"]["sources"], ["feed-b"])
+        rows["shared"]["name"] = "Custom name"
+        rows["shared"]["enabled"] = False
+        proxies._merge(settings, entries("shared"), "feed-b")
+        self.assertEqual(rows["shared"]["name"], "Custom name")
+        self.assertFalse(rows["shared"]["enabled"])
+
+    def test_subscription_failure_keeps_previous_state(self):
+        settings = {"subscriptions": [dict(id="abc", url="https://example.com/private",
+                                           count=2, updated=1, name="Private")]}
+        before = copy.deepcopy(settings)
+        with patch.object(proxies, "_feed", side_effect=ValueError("failed")), self.assertRaises(ValueError):
+            proxies.action(settings, "proxy_refresh", {"id": "abc"})
+        self.assertEqual(settings, before)
+        self.assertNotIn("url", proxies.public_subscriptions(settings)[0])
+
+    def test_subscription_private_destination_rejected(self):
+        for url in ("http://example.com", "https://127.0.0.1/path", "https://[::1]/",
+                    "https://admin:pw@example.com/", "https://224.1.1.1/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                proxies._feed(url)
+
+    def test_core_config_preserves_source_and_selects_only_requested_server(self):
+        server = dict(core="xray", config={"protocol": "socks", "settings": {}})
+        saved = copy.deepcopy(server)
+        native, mihomo = proxy_runtime.configurations(server, [32101, 32102, 32103])
+        self.assertEqual(saved, server)
+        self.assertEqual(native["inbounds"][0]["listen"], "127.0.0.1")
+        self.assertEqual(native["outbounds"][0]["tag"], "selected")
+        self.assertEqual(mihomo["rules"], ["MATCH,blankvpn-upstream"])
+        self.assertEqual(mihomo["proxies"][0]["port"], 32103)
+        self.assertEqual(mihomo["dns"]["listen"], "127.0.0.1:32102")
+        self.assertFalse(mihomo["tun"]["enable"])
+        server["core"] = "sing-box"
+        native, _ = proxy_runtime.configurations(server, [32101, 32102, 32103])
+        self.assertEqual(native["route"]["final"], "selected")
+        self.assertEqual(native["dns"]["servers"][0]["type"], "tls")
+
+    def test_background_refresh_is_deduplicated(self):
+        import state
+        import transport
+        with tempfile.TemporaryDirectory() as tmp, patch.object(state, "RUN", Path(tmp)), \
+             patch.object(transport, "RUN", Path(tmp)), patch.object(state, "load", return_value={
+                 "subscriptions": [{"id": "abc", "updated": int(time.time()) - 86400, "auto_refresh": True}]
+             }):
+            proxies.queue_due()
+            proxies.queue_due()
+            files = list((Path(tmp) / "jobs").glob("*.queued"))
+            self.assertEqual(len(files), 1)
+            self.assertEqual(json.loads(files[0].read_text()), {"name": "proxy_refresh_due", "args": {"id": "abc"}})
+            files[0].unlink()
+            proxies.queue_due()
+            self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
+
+    def test_tor_rejects_invalid_public_options(self):
+        for args in ({"lan_socks": "yes"}, {"country": "us\nSocksPort 8888"}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                proxies.action({}, "proxy_tor", args)
+
+    def test_tor_is_idempotent(self):
+        s = {"servers": []}
+        for _ in range(2):
+            proxies.action(s, "proxy_tor", {"name": "My Tor exit"})
+        self.assertEqual(len(s["servers"]), 1)
+        self.assertEqual(s["servers"][0]["core"], "tor")
+
+
+@unittest.skipUnless(any(shutil.which(p) for p in ("php8-cli", "php-cli", "php")), "PHP CLI required")
+class SourceParser(unittest.TestCase):
+    def test_large_import_and_privacy(self):
+        links = ["socks5://user:secret@192.0.2.1:%d#Server-%d" % (10000 + i, i) for i in range(1250)]
+        s = {}
+        result = proxies.action(s, "proxy_import", {"text": base64.b64encode("\n".join(links).encode()).decode()})
+        self.assertEqual(result, {"count": 1250, "skipped": 0})
+        self.assertEqual(s["servers"][51]["config"]["password"], "secret")
+
+    def test_yaml_json_and_manual(self):
+        s = {}
+        proxies.action(s, "proxy_import", {"text": "proxies:\n - {name: Example, type: socks5, tls: false, server: 192.0.2.1, port: 1080}"})
+        proxies.action(s, "proxy_manual", {"name": "manual", "protocol": "socks5", "host": "192.0.2.1", "port": 1080})
+        self.assertEqual(len(s["servers"]), 1)
+        unsafe = {"name": "untrusted", "type": "trojan", "server": "proxy.example.com", "port": 443,
+                  "password": "not-used", "skip-cert-verify": True}
+        with self.assertRaises(ValueError):
+            proxies.action(s, "proxy_import", {"text": json.dumps(unsafe)})
+
+
+if __name__ == "__main__":
+    unittest.main()
