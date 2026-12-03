@@ -1,13 +1,24 @@
 # Blank VPN & Proxy for iStoreOS
 
-Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuCI dashboard under **Services → Blank VPN & Proxy**. Use it to send one device, an entire LAN/VLAN, or selected domains and IP ranges through different VPN, proxy or Tor exits.
+## Download here
 
-[Download release installers](https://github.com/BlankNetworks/BlankiStoreOS/releases) · [Package build results](https://github.com/BlankNetworks/BlankiStoreOS/actions/workflows/packages.yml)
+Choose the row that matches your installed iStoreOS version.
+
+| iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) |
+| --- | --- | --- |
+| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-aarch64_generic.run) |
+| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-aarch64_generic.run) |
+
+If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-aarch64_cortex-a53.run).
+
+Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
+
+Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuCI dashboard under **Services → Blank VPN & Proxy**. Use it to send one device, an entire LAN/VLAN, or selected domains and IP ranges through different VPN, proxy or Tor exits.
 
 ## Install
 
 1. On the router, check the firmware series and **package architecture** with the commands below. The package architecture can differ between ARM boards running the same instruction set.
-2. Download the matching `.run` from Releases. In **iStore → Manual Install**, upload the file. The installer includes the dashboard and four Linux cores. The router needs enough free space in both its temporary filesystem and writable overlay, plus working package feeds for native dependencies such as Python, PHP, WireGuard, OpenVPN and Tor.
+2. Download the matching `.run` from [Download here](#download-here). In **iStore → Manual Install**, upload the file. The installer includes the dashboard and four Linux cores. The router needs enough free space in both its temporary filesystem and writable overlay, plus working package feeds for native dependencies such as Python, PHP, WireGuard, OpenVPN and Tor.
 3. Open **Services → Blank VPN & Proxy** in LuCI using your existing administrator login. Use HTTPS when entering provider credentials. Installing the package leaves routing, the Tor client and the public Tor exit relay off.
 
 | Installed iStoreOS | Architecture command | Installer suffix |
@@ -76,7 +87,7 @@ apk del luci-app-blankvpn blankvpn-cores
 
 ## Verified installations
 
-Version 0.1.0-1 passed fresh installation, authenticated-dashboard backend registration, device-rule save/delete, and removal in the official **iStoreOS 25.12.6 (2026102312)** userspaces for [NanoPi R5S, aarch64_generic](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47141051229/job/144376341531) and [x86-64 EFI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163572/job/144373149031). These tests extracted the vendor filesystems and ran them on native CPU runners. Physical board, NIC, tailnet and paid-provider tests remain separate.
+Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rule save/delete, and removal in the official **iStoreOS 25.12.6 (2026102312)** userspaces for [NanoPi R5S, aarch64_generic](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47141051229/job/144376341531) and [x86-64 EFI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163572/job/144373149031). These tests extracted the vendor filesystems and ran them on native CPU runners. Physical board, NIC, tailnet and paid-provider tests remain separate.
 
 [Release CI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163680) tested 24.10 IPKs and 25.12 APKs, all four Linux cores, real WireGuard and OpenVPN tunnels, per-device DNS/routing and kill-switch behavior, and the LuCI dashboard in Chrome.
 
