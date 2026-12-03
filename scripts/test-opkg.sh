@@ -22,7 +22,10 @@ docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     arch=$1
     mkdir -p /var/run /var/lock /var/log
     # The ARM system image is generic. Both core packages target ARMv8-A.
-    opkg --add-arch "$arch:50" install /input/blankvpn-cores_*.ipk
+    if ! opkg print-architecture | grep -q "^arch $arch "; then
+        printf "arch %s 50\n" "$arch" >> /etc/opkg.conf
+    fi
+    opkg install /input/blankvpn-cores_*.ipk
     opkg status blankvpn-cores | grep -q "Status: install .* installed"
     /usr/libexec/blankvpn/mihomo -v
     /usr/libexec/blankvpn/xray version

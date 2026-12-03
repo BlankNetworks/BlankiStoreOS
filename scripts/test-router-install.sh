@@ -4,9 +4,14 @@
 set -eu
 series=$1
 mkdir -p /var/run/ubus /var/lock /var/log
-/sbin/ubusd >/tmp/ubusd.log 2>&1 &
+/sbin/ubusd -s /var/run/ubus/ubus.sock >/tmp/ubusd.log 2>&1 &
+for attempt in $(seq 1 20); do
+    [ ! -S /var/run/ubus/ubus.sock ] || break
+    sleep 1
+done
+[ -S /var/run/ubus/ubus.sock ] || { cat /tmp/ubusd.log >&2; exit 1; }
 /sbin/procd -S >/tmp/procd.log 2>&1 &
-ubus wait_for service
+ubus -t 30 wait_for service || { cat /tmp/ubusd.log /tmp/procd.log >&2; exit 1; }
 if [ -x /etc/init.d/rpcd ]; then /etc/init.d/rpcd start; fi
 if [ "$series" = 24.10 ]; then
     opkg update

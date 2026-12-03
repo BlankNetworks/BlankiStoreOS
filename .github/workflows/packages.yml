@@ -59,6 +59,7 @@ jobs:
             ~/.cache/go-build
           key: blankvpn-linux-${{ runner.arch }}-${{ hashFiles('packaging/cores.json') }}
       - name: Build the IPKs and the iStore upload
+        id: build
         run: make package ARCH=${{ matrix.arch }}
       - uses: actions/cache/save@v4
         if: steps.build-cache.outputs.cache-hit != 'true'
@@ -78,6 +79,7 @@ jobs:
       - name: Install native core IPK in an OpenWrt 24.10 opkg rootfs
         run: sh scripts/test-opkg.sh ${{ matrix.arch }} dist
       - name: Build current iStoreOS APKs and test them with OpenWrt 25.12 apk
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python3 scripts/package-apk.py ${{ matrix.arch }} dist
           sh scripts/test-apk.sh ${{ matrix.arch }} dist
