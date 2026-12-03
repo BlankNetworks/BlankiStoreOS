@@ -1,0 +1,40 @@
+name: Test official iStoreOS firmware userspace
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[firmware-test]')
+    name: iStoreOS 25.12.6 / ${{ matrix.board }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: x86_64
+            arch: x86_64
+            runner: ubuntu-24.04
+          - board: r5s
+            arch: aarch64_generic
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .cache/cores
+          key: blankvpn-linux-${{ runner.arch }}-${{ hashFiles('packaging/cores.json') }}
+      - name: Install squashfs image reader
+        run: sudo apt-get update -qq && sudo apt-get install -y squashfs-tools
+      - name: Build this commit's iStore installer
+        run: |
+          make package ARCH=${{ matrix.arch }}
+          python3 scripts/package-apk.py ${{ matrix.arch }} dist
+      - name: Verify and test the published device image
+        run: sh scripts/test-istoreos-image.sh ${{ matrix.board }} dist
