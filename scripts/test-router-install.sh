@@ -18,6 +18,17 @@ ubus -t 30 wait_for blankvpn
 ubus call blankvpn status '{}' > /tmp/blankvpn-rpc.json
 python3 -c 'import json; assert json.load(open("/tmp/blankvpn-rpc.json"))["ok"] is True'
 python3 -c 'import yaml, cryptography'
+PYTHONPATH=/usr/lib/blankvpn python3 - <<'CHECK'
+from pathlib import Path
+import updater
+
+series, arch, manager = updater._platform()
+names = {updater.APP, updater.CORES}
+assert all(updater._installed(manager, name) for name in names)
+extension = "ipk" if manager == "opkg" else "apk"
+selected = {updater._metadata(path, manager)[0] for path in Path("/input").glob("*." + extension)}
+assert names == selected, selected
+CHECK
 php8-cli -r 'foreach (["ctype","filter","curl","openssl"] as $ext) if (!extension_loaded($ext)) exit(1);'
 /etc/init.d/blankvpn enabled
 if /etc/init.d/blankvpn-relay enabled; then echo "Tor relay enabled unexpectedly" >&2; exit 1; fi

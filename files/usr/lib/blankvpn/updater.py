@@ -1,5 +1,4 @@
 """Explicit, same-repository package updates for opkg and apk installations."""
-import contextlib
 import fcntl
 import hashlib
 import io
@@ -44,9 +43,10 @@ def _run(args, timeout=20):
 
 
 def _platform():
-    found = re.search(r"^DISTRIB_RELEASE=['\"]?([0-9]+\.[0-9]+)(?:\.[0-9]+)?(?:[-+][^'\"]*)?['\"]?$",
-                      Path("/etc/openwrt_release").read_text(), re.M)
-    series = found.group(1) if found else ""
+    fields = dict(line.split("=", 1) for line in Path("/etc/openwrt_release").read_text().splitlines()
+                  if "=" in line and not line.lstrip().startswith("#"))
+    release = fields.get("DISTRIB_RELEASE", "").strip().strip("\"'")
+    series = next((s for s in ("24.10", "25.12") if release == s or release.startswith(s + ".")), "")
     if series == "24.10":
         p = _run(["opkg", "print-architecture"])
         archs = [r.split()[1] for r in p.stdout.splitlines() if len(r.split()) == 3 and r.split()[0] == "arch"]

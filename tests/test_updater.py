@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import subprocess
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,36 @@ class UpdateTest(unittest.TestCase):
             path = build_ipk.write_ipk(Path(tmp), "blankvpn-cores", "x86_64", [("usr/bin/sample", b"abc", 0o755)], [], "sample")
             self.assertEqual(updater._metadata(path, "opkg"),
                              ("blankvpn-cores",build_ipk.VERSION,"x86_64",3))
+
+    def test_verified_package_is_preflighted_then_upgraded(self):
+        # A local IPK represents the next release. Exercise metadata, disk,
+        # digest and installed-version verification without a router install.
+        version = build_ipk.VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            package = build_ipk.write_ipk(directory, updater.APP, "all",
+                                          [("usr/lib/example", b"data", 0o644)], [], "sample")
+            asset = {"size":package.stat().st_size,"browser_download_url":"test"}
+            key = hashlib.sha256(package.read_bytes()).hexdigest()
+            have = {updater.CORES:version, updater.APP:"0.0.0-1"}
+            calls = []
+
+            def manager(args, *unused, **kwargs):
+                calls.append(args)
+                if args[:2] == ["opkg", "install"]:
+                    have[updater.APP] = version
+                return subprocess.CompletedProcess(args, 0)
+
+            plan = {"version":version,"available":True,"manager":"opkg","arch":"x86_64"}
+            with patch.object(updater, "ROOT", directory / "update"), \
+                 patch.object(updater, "_plan", return_value=(plan,[(updater.APP,package.name,asset)])), \
+                 patch.object(updater, "_installed", side_effect=lambda m,n: have[n]), \
+                 patch.object(updater, "_small", return_value=(key + "  " + package.name + "\n").encode()), \
+                 patch.object(updater, "_open", side_effect=lambda url: package.open("rb")), \
+                 patch.object(updater, "_run", side_effect=manager), \
+                 patch.object(updater.subprocess, "run", side_effect=manager):
+                self.assertEqual(updater._upgrade(version)["stage"], "complete")
+            self.assertEqual([cmd[:2] for cmd in calls], [["opkg","--noaction"],["opkg","install"]])
 
     def test_backend_does_not_accept_a_target_url(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(updater, "ROOT", Path(tmp)), \

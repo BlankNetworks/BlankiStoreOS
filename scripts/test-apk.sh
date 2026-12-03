@@ -21,6 +21,7 @@ echo "$sha  $work/rootfs" | sha256sum -c -
 image_id=$(docker import "$work/rootfs")
 docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     arch=$1
+    mkdir -p /var/run /var/lock /var/log
     apk --allow-untrusted --arch "$arch" add --no-network /input/blankvpn-cores-*.apk
     apk info --installed blankvpn-cores
     apk verify --allow-untrusted /input/luci-app-blankvpn-*.apk

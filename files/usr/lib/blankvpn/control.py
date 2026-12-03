@@ -28,7 +28,7 @@ def public_server(server):
             if key in profile:
                 item[key] = profile[key]
         if server.get("type") == "attached":
-            item["device"] = server.get("device","")
+            item["device"] = profile.get("device","")
     return item
 
 def public(fast=False):

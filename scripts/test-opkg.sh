@@ -20,6 +20,7 @@ echo "$sha  $work/rootfs" | sha256sum -c -
 image_id=$(docker import "$work/rootfs")
 docker run --rm --network none -v "$dist:/input:ro" "$image_id" /bin/sh -ec '
     arch=$1
+    mkdir -p /var/run /var/lock /var/log
     # The ARM system image is generic. Both core packages target ARMv8-A.
     opkg --add-arch "$arch:50" install /input/blankvpn-cores_*.ipk
     opkg status blankvpn-cores | grep -q "Status: install .* installed"

@@ -50,12 +50,24 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: build-cache
         with:
-          path: .cache/cores
+          path: |
+            .cache/cores
+            ~/go/pkg/mod
+            ~/.cache/go-build
           key: blankvpn-linux-${{ runner.arch }}-${{ hashFiles('packaging/cores.json') }}
       - name: Build the IPKs and the iStore upload
         run: make package ARCH=${{ matrix.arch }}
+      - uses: actions/cache/save@v4
+        if: steps.build-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            .cache/cores
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
       - name: Extract installer, verify metadata, and execute all four Linux cores
         run: |
           sudo modprobe tun
