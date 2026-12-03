@@ -32,6 +32,8 @@ jobs:
           node tests/dashboard.cjs google-chrome
       - name: Exercise WireGuard and OpenVPN in isolated Linux network namespaces
         run: sudo sh tests/test-wireguard-linux.sh
+      - name: Exercise native Tor client and local and LAN listeners
+        run: sudo unshare --net sh -ec 'ip link set lo up; /usr/bin/python3 tests/tor-client-linux.py'
       - name: Exercise routing, kill switch, and DNS in isolated Linux network namespaces
         run: sudo sh tests/test-routing-linux.sh
   package:

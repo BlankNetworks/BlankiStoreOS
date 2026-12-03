@@ -11,6 +11,7 @@ import subprocess
 DATA = Path("/etc/blankvpn-tor/client")
 CACHE = Path("/var/run/blankvpn-tor-client/cache")
 SOCKS = 45950
+USER = "tor"
 
 
 def country(value):
@@ -36,7 +37,7 @@ def lan():
 
 def command(binary, directory, state, server):
     try:
-        user = pwd.getpwnam("tor")
+        user = pwd.getpwnam(USER)
     except KeyError:
         raise ValueError("Install the native tor package and its tor service account.") from None
     for path in (DATA, CACHE):
@@ -50,7 +51,7 @@ def command(binary, directory, state, server):
         os.chown(path, user.pw_uid, user.pw_gid)
         path.chmod(0o700)
     policy = ["accept 127.0.0.1"]
-    conf = ["ClientOnly 1", "RunAsDaemon 0", "User tor", "DataDirectory " + str(DATA),
+    conf = ["ClientOnly 1", "RunAsDaemon 0", "User " + USER, "DataDirectory " + str(DATA),
             "CacheDirectory " + str(CACHE), "SocksPort 127.0.0.1:%d" % SOCKS,
             "DNSPort 127.0.0.1:%d" % state["dns_port"],
             "ControlPort 127.0.0.1:%d" % state["control_port"], "CookieAuthentication 1",

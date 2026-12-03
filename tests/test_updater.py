@@ -1,0 +1,82 @@
+import hashlib
+import importlib.util
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "files/usr/lib/blankvpn"))
+import updater
+
+spec = importlib.util.spec_from_file_location("build_ipk", ROOT / "scripts/package.py")
+build_ipk = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build_ipk)
+
+
+class UpdateTest(unittest.TestCase):
+    def plan(self, app, core, new="0.1.1-1"):
+        manager, arch = "apk", "aarch64_generic"
+        assets = {updater._filename(p, new, manager, arch): {"size": 80} for p in (updater.APP, updater.CORES)}
+        with patch.object(updater, "_platform", return_value=("25.12", arch, manager)), \
+             patch.object(updater, "_latest", return_value=(new, assets)), \
+             patch.object(updater, "_installed", side_effect=lambda m, p: app if p == updater.APP else core):
+            return updater._plan()
+
+    def test_never_reinstalls_same_or_downgrades(self):
+        plan, items = self.plan("0.1.1-r1","0.1.1-r1")
+        self.assertFalse(plan["available"])
+        self.assertEqual(items, [])
+        plan, items = self.plan("0.1.2-r1","0.1.0-r1")
+        self.assertFalse(plan["available"])
+
+    def test_install_only_older_component(self):
+        plan, items = self.plan("0.1.0-r1","0.1.1-r1")
+        self.assertTrue(plan["available"])
+        self.assertEqual(items[0][:2], (updater.APP, "luci-app-blankvpn-0.1.1-r1.noarch.apk"))
+        self.assertEqual(len(items), 1)
+
+    def test_pinned_download_source(self):
+        body = b'{"tag_name":"v0.1.1-1","assets":[{"name":"SHA256SUMS","browser_download_url":"https://example.org/SHA256SUMS"}]}'
+        with patch.object(updater, "_small", return_value=body):
+            with self.assertRaises(ValueError):
+                updater._latest()
+
+    def test_manifest_and_asset_hash(self):
+        expected = hashlib.sha256(b"original").hexdigest()
+        with patch.object(updater, "_small", return_value=(expected + "  a.ipk\n").encode()):
+            self.assertEqual(updater._checksums("0.1.1-1", ["a.ipk"]), {"a.ipk":expected})
+            with self.assertRaises(ValueError):
+                updater._checksums("0.1.1-1", ["b.ipk"])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(updater, "_open", return_value=io.BytesIO(b"corrupt!")):
+            with self.assertRaises(ValueError):
+                updater._download({"size":8, "browser_download_url":"unused"},Path(tmp)/"a.ipk", expected)
+
+    def test_real_ipk_size_and_version_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_ipk.write_ipk(Path(tmp), "blankvpn-cores", "x86_64", [("usr/bin/sample", b"abc", 0o755)], [], "sample")
+            self.assertEqual(updater._metadata(path, "opkg"),
+                             ("blankvpn-cores",build_ipk.VERSION,"x86_64",3))
+
+    def test_backend_does_not_accept_a_target_url(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(updater, "ROOT", Path(tmp)), \
+             patch.object(updater, "_plan", return_value=({"version":"0.1.1-1","available":True}, [])), \
+             patch.object(updater, "_run") as invoke:
+            with self.assertRaises(ValueError):
+                updater.action({}, "update_install", {"version":"https://example.net/object"})
+            invoke.assert_not_called()
+
+    def test_busy_updater_exposes_progress_without_rescheduling(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(updater,"ROOT",Path(tmp)):
+            updater._write("installing", "Applying packages", version="0.1.1-1")
+            with patch.object(updater, "_plan") as plan:
+                with self.assertRaises(ValueError):
+                    updater.action({}, "update_install", {"version":"0.1.1-1"})
+                self.assertEqual(updater.action({}, "update_check", {})["stage"], "installing")
+                plan.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

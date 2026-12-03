@@ -16,18 +16,14 @@
   "sing-box": {
     "repository": "SagerNet/sing-box",
     "tag": "v1.14.4",
-    "assets": {
-      "amd64": {
-        "archive": "sing-box-1.14.4-linux-amd64.tar.gz",
-        "sha256": "699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968",
-        "member": "sing-box-1.14.4-linux-amd64/sing-box"
-      },
-      "arm64": {
-        "archive": "sing-box-1.14.4-linux-arm64.tar.gz",
-        "sha256": "436441f76ee2f7fe21b5b2d426d3cb261a480455a704865789ad533e4273ec26",
-        "member": "sing-box-1.14.4-linux-arm64/sing-box"
-      }
-    }
+    "commit": "c005f35300ce76427dc285481ec5695f5b179cd2",
+    "tags": [
+      "with_quic",
+      "with_wireguard",
+      "with_utls",
+      "with_gvisor",
+      "with_grpc"
+    ]
   },
   "xray": {
     "repository": "XTLS/Xray-core",

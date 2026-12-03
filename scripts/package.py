@@ -138,21 +138,40 @@ def validate_linux_elf(binary, arch):
             raise ValueError("The core needs a dynamic loader. Expected a static Linux binary.")
 
 
+def build_sing_box(record, cpu):
+    """Follow the reference port's pure-Go build, pinned to the exact upstream commit."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "src"
+        exe = Path(tmp) / "sing-box"
+        repo = f"https://github.com/{record['repository']}.git"
+        subprocess.run(["git", "clone", "--depth", "1", "--branch", record["tag"], repo, str(src)], check=True)
+        if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src, text=True).strip() != record["commit"]:
+            raise ValueError("sing-box source tag no longer matches its pinned commit")
+        env = dict(os.environ, GOOS="linux", GOARCH=cpu, GOAMD64="v1", GOARM64="v8.0", CGO_ENABLED="0",
+                   GOTOOLCHAIN="auto", GOPRIVATE="", GONOSUMDB="", GOSUMDB="sum.golang.org")
+        version = record["tag"].removeprefix("v")
+        subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false",
+                        "-tags", ",".join(record["tags"]), "-ldflags",
+                        f"-s -w -X github.com/sagernet/sing-box/constant.Version={version}",
+                        "-o", str(exe), "./cmd/sing-box"], cwd=src, env=env, check=True)
+        return exe.read_bytes()
+
+
+def unpack_core(cache, record, cpu):
+    asset = record["assets"][cpu]
+    path = acquire(cache, record["repository"], record["tag"], asset)
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            return archive.read(asset["member"])
+    return gzip.decompress(path.read_bytes())
+
 def core_package(out, cache, arch):
     cpu = ARCHITECTURES[arch]
     entries = []
     sources = []
     for name, record in LOCK.items():
-        asset = record["assets"][cpu]
-        path = acquire(cache, record["repository"], record["tag"], asset)
-        if path.suffix == ".zip":
-            with zipfile.ZipFile(path) as archive:
-                binary = archive.read(asset["member"])
-        elif path.name.endswith(".tar.gz"):
-            with tarfile.open(path, "r:gz") as archive:
-                binary = archive.extractfile(asset["member"]).read()
-        else:
-            binary = gzip.decompress(path.read_bytes())
+        print(f"Preparing {name} {record['tag']} for Linux {cpu}", flush=True)
+        binary = build_sing_box(record, cpu) if name == "sing-box" else unpack_core(cache, record, cpu)
         validate_linux_elf(binary, cpu)
         entries.append((str(BIN_DIR / name), binary, 0o755))
         entries.append((str(NOTICE_DIR / (name + ".txt")), (PACKAGING / "licenses" / (name + ".txt")).read_bytes(), 0o644))

@@ -79,14 +79,14 @@ function usageLabel(usage) {
 	if (!usage) return '—';
 	const used = Number(usage.upload || 0) + Number(usage.download || 0);
 	const bytes = n => {
-		const units = ['B','KiB','MiB','GiB','TiB'];
-		let i=0;
-		while(n>=1024 && i<units.length-1){n/=1024;i++;}
-		return n.toLocaleString(undefined,{maximumFractionDigits:1})+' '+units[i];
+		const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+		let i = 0;
+		while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+		return n.toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' ' + units[i];
 	};
-	const limit=Number(usage.total || 0);
-	const expiry=usage.expire ? ' · expires '+new Date(usage.expire*1000).toLocaleDateString() : '';
-	return bytes(used) + (limit>0?' of '+bytes(limit):' used') + expiry;
+	const limit = Number(usage.total || 0);
+	const expiry = usage.expire ? ' · expires ' + new Date(usage.expire * 1000).toLocaleDateString() : '';
+	return bytes(used) + (limit > 0 ? ' of ' + bytes(limit) : ' used') + expiry;
 }
 function download(name, contents, type) {
 	const link = el('a', { download: name });
@@ -824,46 +824,50 @@ return view.extend({
 			}, false, 'Review the restore summary.')), restore), preview);
 	},
 	updatePanel: function() {
-		let state=this.data.update || {};
-		const body=el('div',{}), panel=section('Package updates',body);
-		let polling=false;
-		const active=()=>['queued','downloading','installing'].includes(state.stage);
-		const status=async()=>{
-			state=await this.api('update_status',{});
-			this.data.update=state;
+		let state = this.data.update || {};
+		const body = el('div', {}), reconnect = el('p', {}), panel = section('Package updates', body, reconnect);
+		let polling = false;
+		const active = () => ['queued', 'downloading', 'installing'].includes(state.stage);
+		const status = async () => {
+			state = await this.api('update_status', {});
+			this.data.update = state;
 			draw();
 		};
-		const watch=()=>{
-			if(polling || !active() || !this.write)return;
-			polling=true;
-			const check=async()=>{
-				if(!panel.isConnected || this.page!=='system'){polling=false;return;}
-				try { await status(); }
-				catch(_) { body.appendChild(el('p',{},'Waiting for LuCI to reconnect…')); }
-				if(active())window.setTimeout(check,5000);
-				else polling=false;
+		const watch = () => {
+			if (polling || !active() || !this.write) return;
+			polling = true;
+			const check = async () => {
+				if (!panel.isConnected || this.page !== 'system') { polling = false; return; }
+				try { await status(); reconnect.textContent = ''; }
+				catch (_) { reconnect.textContent = 'Waiting for LuCI to reconnect…'; }
+				if (active()) window.setTimeout(check, 5000);
+				else polling = false;
 			};
-			window.setTimeout(check,5000);
+			window.setTimeout(check, 5000);
 		};
-		const draw=()=>{
-			const available=this.availableUpdate || {};
-			const nodes=[el('p',{},state.message || available.message || 'Installed version '+this.data.version)];
-			if(this.write && !active()){
-				nodes.push(button('Check for update',()=>this.work(async()=>{
-					this.availableUpdate=await this.api('update_check',{});
-					state={stage:'checked',message:this.availableUpdate.message};
+		const draw = () => {
+			const available = this.availableUpdate || {};
+			const nodes = [el('p', {}, state.message || available.message || 'Installed version ' + this.data.version)];
+			if (available.installed) nodes.push(table(['Package', 'Installed', 'Published'], [
+				['Blank VPN & Proxy', available.installed, available.version || '—'],
+				['Proxy cores', available.cores_installed || 'Unavailable', available.version || '—']
+			]), el('p', {}, [available.series && ('iStoreOS ' + available.series), available.arch].filter(Boolean).join(' · ')));
+			if (this.write && !active()) {
+				nodes.push(button('Check for update', () => this.work(async () => {
+					this.availableUpdate = await this.api('update_check', {});
+					state = { stage: 'checked', message: this.availableUpdate.message };
 					draw();
-				},false,'Update check completed.')));
-				if(available.available && available.version && state.stage!=='complete') nodes.push(button('Install '+available.version,()=>{
-					if(!window.confirm('Install Blank VPN & Proxy '+available.version+' and restart its services?'))return;
-					this.work(async()=>{
-						state=await this.api('update_install',{version:available.version});
-						this.data.update=state;
+				}, false, 'Update check completed.')));
+				if (available.available && available.version && state.stage !== 'complete') nodes.push(button('Install ' + available.version, () => {
+					if (!window.confirm('Install Blank VPN & Proxy ' + available.version + ' and restart its services?')) return;
+					this.work(async () => {
+						state = await this.api('update_install', { version: available.version });
+						this.data.update = state;
 						draw();
-					},false,'Upgrade requested.');
-				},true));
+					}, false, 'Upgrade requested.');
+				}, true));
 			}
-			if(this.write && state.stage && state.stage!=='idle')nodes.push(button('Refresh update status',()=>this.work(status,false,'Update status refreshed.')));
+			if (this.write && state.stage && state.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Update status refreshed.')));
 			body.replaceChildren(...nodes);
 			watch();
 		};

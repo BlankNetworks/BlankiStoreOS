@@ -12,6 +12,7 @@ import proxies
 import providers
 import routing
 import state
+import updater
 
 SAFE_SERVER = ("id","name","enabled","type","provider","core","protocol","host","port","kind","sources","country","lan_socks","location")
 BASE = {"mode","coverage","interfaces","server","kill_switch","list_ids"}
@@ -37,7 +38,7 @@ def public(fast=False):
         interfaces, discovered = inventory.collect()
         snapshot = dict(interfaces=interfaces, discovered=discovered, **extras.status(cfg))
         state.save(state.RUN / "inventory.json", snapshot)
-    return {**snapshot, "ok": True, "version": state.VERSION,
+    return {**snapshot, "ok": True, "version": state.VERSION, "update":updater.status(),
             **{k:cfg[k] for k in ("enabled","network","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
             "lists":[{**{k:v for k,v in r.items() if k in ("id","name","server","enabled","builtin")},
@@ -156,6 +157,8 @@ def edit(cfg, name, args):
             with state.lock("runtime"):
                 return proxies.action(cfg,name,args)
         return proxies.action(cfg,name,args)
+    elif name in ("update_check","update_install","update_status"):
+        return updater.action(cfg,name,args)
     elif name in extras.ACTIONS:
         return extras.action(cfg,name,args)
     else:
