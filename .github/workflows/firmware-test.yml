@@ -36,5 +36,17 @@ jobs:
         run: |
           make package ARCH=${{ matrix.arch }}
           python3 scripts/package-apk.py ${{ matrix.arch }} dist
+      - name: Restore verified device image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/firmware/${{ matrix.board }}
+          key: istoreos-device-${{ matrix.board }}-25.12.6-2026102312
       - name: Verify and test the published device image
         run: sh scripts/test-istoreos-image.sh ${{ matrix.board }} dist
+      - name: Cache the verified image even if a later install check failed
+        if: always() && steps.image-cache.outputs.cache-hit != 'true' && hashFiles(format('.cache/firmware/{0}/*.img.gz', matrix.board)) != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/firmware/${{ matrix.board }}
+          key: istoreos-device-${{ matrix.board }}-25.12.6-2026102312

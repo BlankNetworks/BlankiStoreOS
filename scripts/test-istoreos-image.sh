@@ -11,6 +11,7 @@ case "$board" in
         file="istoreos-$build-x86-64-squashfs-combined-efi.img.gz"
         # https://site.istoreos.com/firmware/x86_64/ (UEFI, published at 15:19 Beijing time)
         md5=fffa6ddab075ad9374d35be8603f6f1b
+        sha256=
         expected_target=x86/64
         expected_arch=x86_64
         ;;
@@ -19,6 +20,7 @@ case "$board" in
         file="istoreos-$build-r5s-squashfs.img.gz"
         # https://site.istoreos.com/firmware/r5s/
         md5=7cb4fbd7788fe4decd859f978dfdbe2a
+        sha256=274e4984b87e29ad569d1c7042db20d11a81338d87c3b65e6ebdc29b4bcac00c
         expected_target=rockchip/armv8
         expected_arch=aarch64_generic
         ;;
@@ -35,55 +37,81 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 primary="https://fw.koolcenter.com/iStoreOS/$directory/$file"
 mirror="https://downloads.sourceforge.net/project/istoreos/iStoreOS/$directory/$file"
-fetch() {
-    curl --fail --silent --show-error --location --retry 1 --connect-timeout 15 --max-time 150 \
-        --proto '=https' --proto-redir '=https' "$1" -o "$2"
+cache="${ISTOREOS_IMAGE_CACHE:-$PWD/.cache/firmware/$board}"
+mkdir -p "$cache"
+check_image() {
+    printf '%s  %s\n' "$md5" "$1" | md5sum --check --status || return 1
+    [ -z "$sha256" ] || printf '%s  %s\n' "$sha256" "$1" | sha256sum --check --status
 }
-check_download() {
-    printf '%s  %s\n' "$md5" "$1" | md5sum --check --status
-}
-# Only MD5 is published in the upstream device catalog. Fetch the identical pinned build
-# over separate TLS distribution paths; report the stronger digest for each verified copy.
 receive() {
     key=$1
     echo "Retrieving $file from $key"
-    if ! fetch "$2" "$work/$key.gz"; then
-        echo "Distribution mirror unavailable: $key" >&2
-        return 1
-    fi
-    if [ "$(od -An -N2 -tx1 "$work/$key.gz" | tr -d ' \n')" != 1f8b ]; then
-        echo "Distribution mirror returned a non-image response: $key" >&2
-        return 1
-    fi
-    if ! check_download "$work/$key.gz"; then
-        echo "Published checksum mismatch ($key)" >&2
-        return 2
-    fi
-    sha256sum "$work/$key.gz" | cut -d' ' -f1 > "$work/$key.sha"
-    printf '%s: %s  %s\n' "$key" "$(cat "$work/$key.sha")" "$file"
+    # SourceForge can throttle the first selected region. Resume, never discard good bytes.
+    for attempt in 1 2; do
+        if curl --fail --silent --show-error --location --continue-at - --connect-timeout 15 \
+            --max-time "$3" --speed-limit 8192 --speed-time 60 --proto '=https' --proto-redir '=https' \
+            "$2" -o "$work/$key.gz"; then
+            if [ "$(od -An -N2 -tx1 "$work/$key.gz" | tr -d ' \n')" != 1f8b ]; then return 1; fi
+            if ! check_image "$work/$key.gz"; then
+                echo "Firmware checksum mismatch ($key)" >&2; return 2
+            fi
+            sha256sum "$work/$key.gz" | cut -d' ' -f1 > "$work/$key.sha"
+            printf '%s: %s  %s\n' "$key" "$(cat "$work/$key.sha")" "$file"
+            return 0
+        fi
+    done
+    return 1
 }
-receive publisher "$primary" & a=$!
-receive sourceforge "$mirror" & b=$!
-pa=0; pb=0
-wait "$a" || pa=$?
-wait "$b" || pb=$?
-if [ "$pa" -eq 2 ] || [ "$pb" -eq 2 ]; then exit 1; fi
-if [ "$pa" -eq 0 ] && [ "$pb" -eq 0 ]; then
-    cmp "$work/publisher.sha" "$work/sourceforge.sha"
-    selected=publisher
-    verification='Publisher checksum and separate distribution copies matched.'
-elif [ "$pa" -eq 0 ] || [ "$pb" -eq 0 ]; then
-    if [ "$pa" -eq 0 ]; then selected=publisher; else selected=sourceforge; fi
-    verification='Publisher checksum matched. The second distribution mirror was unavailable.'
+if [ -f "$cache/$file" ] && check_image "$cache/$file"; then
+    echo "Verified the cached device image."
 else
-    echo 'Neither distribution mirror supplied the pinned image.' >&2
-    exit 1
+    # Pin measured SHA-256s as they become available. Until then the official catalog digest
+    # remains mandatory and independently downloaded copies must agree when both are available.
+    if [ -n "$sha256" ]; then
+        pa=0
+        receive publisher "$primary" 600 || pa=$?
+        if [ "$pa" -eq 0 ]; then selected=publisher
+        elif [ "$pa" -eq 1 ]; then receive sourceforge "$mirror" 600; selected=sourceforge
+        else exit 1; fi
+    else
+        receive publisher "$primary" 600 & a=$!
+        receive sourceforge "$mirror" 90 & b=$!
+        pa=0; pb=0
+        wait "$a" || pa=$?
+        wait "$b" || pb=$?
+        if [ "$pa" -eq 2 ] || [ "$pb" -eq 2 ]; then exit 1; fi
+        if [ "$pa" -eq 0 ] && [ "$pb" -eq 0 ]; then
+            cmp "$work/publisher.sha" "$work/sourceforge.sha"
+            echo 'Independent distribution SHA-256s matched.'
+        fi
+        if [ "$pa" -eq 0 ]; then selected=publisher
+        elif [ "$pb" -eq 0 ]; then selected=sourceforge
+        else echo 'Neither mirror supplied the pinned image.' >&2; exit 1; fi
+    fi
+    mv "$work/$selected.gz" "$cache/$file"
 fi
-echo "$verification"
+digest=$(sha256sum "$cache/$file" | cut -d' ' -f1)
+printf '%s  %s\n' "$digest" "$file"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    printf '%s firmware SHA-256: `%s`\n\n%s\n' "$file" "$(cat "$work/$selected.sha")" "$verification" >> "$GITHUB_STEP_SUMMARY"
+    printf '%s firmware SHA-256: `%s`\n' "$file" "$digest" >> "$GITHUB_STEP_SUMMARY"
 fi
-gzip -dc "$work/$selected.gz" > "$work/disk.img"
+# Vendor OTA metadata can follow the gzip member. Validate the member (including its CRC)
+# through its end, then leave the verified firmware footer outside the decompressed disk.
+python3 - "$cache/$file" "$work/disk.img" <<'PYTHON'
+import sys
+import zlib
+
+with open(sys.argv[1], 'rb') as src, open(sys.argv[2], 'wb') as dst:
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    while not decoder.eof:
+        block = src.read(1024 * 1024)
+        if not block:
+            raise SystemExit('Truncated gzip member in device image')
+        while block and not decoder.eof:
+            dst.write(decoder.decompress(block, 8 * 1024 * 1024))
+            block = decoder.unconsumed_tail
+    dst.write(decoder.flush())
+PYTHON
 # Both devices use combined images, but the RK3568 and x86 partition layouts differ. Inspect
 # sector-aligned squashfs v4 superblocks, then select only the actual iStoreOS root filesystem.
 python3 - "$work/disk.img" >"$work/offsets" <<'PY'
