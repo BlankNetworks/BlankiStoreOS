@@ -92,7 +92,13 @@ def dashboard_status():
            "assigned" if row.get("server") else "unassigned"), flush=True)
 
 
-def action(rpc, name, args, wait_seconds=35):
+def action(rpc, name, args, wait_seconds=35, acknowledge_disposable_runtime=False):
+    # The disposable CRUD worker has no supervisor. Tor saves wait for a
+    # matching runtime revision, so acknowledge only the revision it actually
+    # wrote under the isolated temporary state tree.
+    if acknowledge_disposable_runtime:
+        import state
+        previous_revision = state.load().get("revision")
     result = rpc("action", {"name": name, "args": args})
     require(result.get("ok") is True and "job" in result, name + " was not queued")
     until = time.monotonic() + wait_seconds
@@ -100,6 +106,11 @@ def action(rpc, name, args, wait_seconds=35):
         reply = rpc("action", {"name": "_poll", "args": {"job": result["job"], "offset": 0}})
         require(reply.get("ok") is True, name + " could not be polled")
         if reply.get("pending"):
+            if acknowledge_disposable_runtime:
+                cfg = state.load()
+                revision = cfg.get("revision")
+                if revision and revision != previous_revision:
+                    state.save(state.RUN / "runtime.json", {"revision": revision, "errors": []})
             time.sleep(.3)
             continue
         require(reply.get("next") == -1, "unexpected size of " + name + " reply")
@@ -199,10 +210,12 @@ def fixture_crud():
             action(rpc, "proxy_manual", {"name": "Hardware test", "protocol": "socks5",
                                          "host": "192.0.2.1", "port": 1080})
             saved_proxy = state.load()["servers"][0]["id"]
-            tor_id = action(rpc, "proxy_tor", {"name": "Tor", "enabled": True})["id"]
+            tor_id = action(rpc, "proxy_tor", {"name": "Tor", "enabled": True},
+                            acknowledge_disposable_runtime=True)["id"]
             tor = next(row for row in state.load()["servers"] if row["id"] == tor_id)
             require(tor["enabled"] and tor["lan_socks"], "Enable TOR did not include LAN access")
-            action(rpc, "proxy_tor", {"name": "Tor", "enabled": False})
+            action(rpc, "proxy_tor", {"name": "Tor", "enabled": False},
+                   acknowledge_disposable_runtime=True)
             tor = next(row for row in state.load()["servers"] if row["id"] == tor_id)
             require(not tor["enabled"] and not tor["lan_socks"], "Disable TOR left LAN access enabled")
             managed = action(rpc, "china_update", {}, wait_seconds=120)["list"]
