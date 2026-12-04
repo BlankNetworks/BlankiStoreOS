@@ -199,6 +199,12 @@ def fixture_crud():
             action(rpc, "proxy_manual", {"name": "Hardware test", "protocol": "socks5",
                                          "host": "192.0.2.1", "port": 1080})
             saved_proxy = state.load()["servers"][0]["id"]
+            tor_id = action(rpc, "proxy_tor", {"name": "Tor", "enabled": True})["id"]
+            tor = next(row for row in state.load()["servers"] if row["id"] == tor_id)
+            require(tor["enabled"] and tor["lan_socks"], "Enable TOR did not include LAN access")
+            action(rpc, "proxy_tor", {"name": "Tor", "enabled": False})
+            tor = next(row for row in state.load()["servers"] if row["id"] == tor_id)
+            require(not tor["enabled"] and not tor["lan_socks"], "Disable TOR left LAN access enabled")
             managed = action(rpc, "china_update", {}, wait_seconds=120)["list"]
             require(managed["managed"] and managed["domain_count"] and managed["cidr_count"],
                     "empty China Rules snapshot")

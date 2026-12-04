@@ -158,6 +158,18 @@ class UpdateTest(unittest.TestCase):
                 updater._tor_plan()
         run.assert_called_once_with(["apk", "update"], 180)
 
+    def test_tor_plan_rejects_unrelated_dependency_changes(self):
+        def native(args, timeout=20, **kwargs):
+            if args == ["apk", "update"]:
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return subprocess.CompletedProcess(args, 0,
+                "(1/2) Upgrading tor (old -> new)\n(2/2) Installing unrelated-lib (new)\n", "")
+        with patch.object(updater, "_platform", return_value=("25.12", "aarch64_cortex-a72", "apk")), \
+             patch.object(updater, "_tor_inventory", return_value=({"tor": "0.4.9.13-r1"}, ["tor"])), \
+             patch.object(updater, "_run", side_effect=native):
+            with self.assertRaisesRegex(ValueError, "other packages"):
+                updater._tor_plan()
+
     def test_opkg_tor_basic_preview_uses_only_configured_feed_candidates(self):
         commands = []
 
@@ -194,9 +206,21 @@ class UpdateTest(unittest.TestCase):
              patch.object(updater, "_run", side_effect=native), \
              patch.object(updater.state, "load", return_value={"relay": {"enabled": True}}), \
              patch.object(updater.subprocess, "run", side_effect=native):
+            updater._tor_write("queued", "Starting", installed=plan["installed"], packages=plan["packages"])
             result = updater._tor_upgrade()
         self.assertEqual(result["stage"], "complete")
         self.assertEqual(commands, [["apk", "upgrade", "tor"], ["/etc/init.d/blankvpn-relay", "restart"]])
+
+    def test_tor_upgrade_rejects_a_changed_plan(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(updater, "ROOT", Path(tmp)), \
+             patch.object(updater, "_tor_plan", return_value={"packages": ["tor", "tor-geoip"],
+                    "installed": {"tor": "old"}, "available": True}) as plan, \
+             patch.object(updater.subprocess, "run") as command:
+            updater._tor_write("queued", "Starting", installed={"tor": "old"}, packages=["tor"])
+            with self.assertRaisesRegex(ValueError, "plan changed"):
+                updater._tor_upgrade()
+        plan.assert_called_once()
+        command.assert_not_called()
 
 
 if __name__ == "__main__":

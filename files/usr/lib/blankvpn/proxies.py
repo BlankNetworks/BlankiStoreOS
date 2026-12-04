@@ -15,6 +15,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import proxy_runtime as runtime
 import tor_client
+import tor_access
 
 MAX_BYTES = 4 * 1024 * 1024
 ROOT = Path(__file__).parent
@@ -232,10 +233,22 @@ def action(settings, verb, args):
             raise ValueError("LAN SOCKS access must be on or off.")
         if type(enabled) is not bool:
             raise ValueError("Tor must be enabled or disabled.")
+        if enabled:
+            if not tor_client.lan()[0]:
+                raise ValueError("Configure an active LAN IPv4 address before enabling Tor network access.")
+            tor_access.preflight()
+        elif row and any(rule.get("server") == sid for rule in
+                         (settings.get("network", {}), settings.get("tailscale_network", {}),
+                          *settings.get("devices", []), *settings.get("lists", []))):
+            raise ValueError("Remove Tor from saved routing rules before disabling it.")
+        elif not enabled:
+            # Close an owned Tailscale path before saving the off state.
+            tor_access.reconcile(False)
         if not row:
             row = dict(id=sid, kind="tor", type="tor", core="tor", protocol="tor")
             rows.append(row)
-        row.update(name=name, country=country, lan_socks=lan_access, enabled=enabled)
+        # One switch owns both routed Tor and its LAN/Tailscale SOCKS paths.
+        row.update(name=name, country=country, lan_socks=enabled, enabled=enabled)
         return {"id": sid, "count": 1}
     if verb in ("proxy_import", "proxy_manual"):
         is_manual = verb == "proxy_manual"

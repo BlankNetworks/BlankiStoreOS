@@ -11,6 +11,7 @@ async function runChecks(source) {
 	const calls = [];
 	let dropDestinationResponse = false;
 	let chinaRouterDnsFails = true;
+	let proxyApiError = false, proxyProbeFails = false;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
@@ -76,6 +77,8 @@ async function runChecks(source) {
 				return { ok: true, authenticated: true };
 			}
 			if (name === 'provider_servers') return { ok: true, servers: [{ id: 'm1', name: 'Montréal', country: 'Canada', city: 'Montréal' }] };
+			if (name === 'server_test' && proxyApiError) throw Error('Router test unavailable');
+			if (name === 'server_test' && proxyProbeFails) return { ok: true, reachable: false, detail: 'Verified HTTPS request failed' };
 			if (name === 'server_delete_many') return { ok: true };
 			return { ok: true, latency_ms: 42 };
 		}
@@ -125,14 +128,16 @@ async function runChecks(source) {
 	click('Load servers');
 	await new Promise(r => setTimeout(r, 0));
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
-	click('Tor');
-	let torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable Tor')?.querySelector('input');
+	click('TOR Login');
+	let torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
 	assert(torToggle && !torToggle.checked && button('Test Status').disabled, 'Tor controls are not simple or start enabled without a saved exit');
+	assert(root.textContent.includes('Tor updates') && !root.textContent.includes('Allow SOCKS connections from the LAN'),
+		'Tor page does not match upstream single-switch layout');
 	torToggle.click(); await tick();
 	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
 	click('Test Status'); await tick();
 	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%'), 'Tor status check did not report bootstrap');
-	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable Tor')?.querySelector('input');
+	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
 	torToggle.click(); await tick();
 	assert(state.servers.find(s => s.kind === 'tor').enabled === false, 'Disabling Tor did not preserve the saved exit');
 	click('VPN Login');
@@ -151,6 +156,11 @@ async function runChecks(source) {
 	click('Test');
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.args.id === 'p1030' && root.textContent.includes('42 ms'), 'Test used the wrong server');
+	proxyProbeFails = true; click('Test'); await tick();
+	assert(root.textContent.includes('Fail · Verified HTTPS request failed'), 'Completed proxy failure was not marked Fail');
+	proxyProbeFails = false; proxyApiError = true; click('Test'); await tick();
+	assert(root.textContent.includes('Error · Router test unavailable'), 'Proxy API error was misreported as a failed exit');
+	proxyApiError = false;
 	click('Multi-Path Settings');
 	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
 	assert(listHeadings.indexOf('Add Multi-Path list') < listHeadings.indexOf('Saved Multi-Path lists'),
@@ -191,10 +201,10 @@ async function runChecks(source) {
 	rowAction('China Rules', 'Save').click(); await tick();
 	assert(calls.some(c => c.name === 'list_destination' && c.args.id === china.id && c.args.server === 'p1030'), 'China exit was not saved');
 	assert(rowAction('China Rules', 'Save').disabled, 'Saved destination still looks pending');
-	rowAction('China Rules', 'Ping').click(); await tick();
+	rowAction('China Rules', 'Test').click(); await tick();
 	assert(calls.at(-1)?.name === 'server_test' && calls.at(-1)?.args.id === 'p1030' && row('China Rules').textContent.includes('42 ms'), 'China ping used wrong exit');
 	chooseDestination('China Rules', 'direct'); rowAction('China Rules', 'Save').click(); await tick();
-	assert(rowAction('China Rules', 'Ping').disabled, 'Bypass should have no upstream ping target');
+	assert(rowAction('China Rules', 'Test').disabled, 'Bypass should have no upstream test target');
 	chooseDestination('China Rules', ''); rowAction('China Rules', 'Save').click(); await tick();
 	assert(china.server === '', 'Could not unassign China');
 	const reads = calls.filter(c => c.name === 'list_get').length;
@@ -218,12 +228,15 @@ async function runChecks(source) {
 	assert(savedList?.name === 'YouTube' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
 	click('System Settings');
 	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
-		root.textContent.includes('configured iStoreOS feeds') && root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
+		root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
 		'Update sources are not identified in System Settings');
-	click('Check Tor packages'); await tick();
-	assert(calls.at(-1)?.name === 'tor_update_check' && button('Update Tor packages'),
+	assert(!buttons().some(b => b.textContent === 'Check Tor packages'), 'Tor updates still appear on System Settings');
+	click('TOR Login');
+	assert(root.textContent.includes('configured iStoreOS feeds'), 'Native Tor update source is not identified');
+	click('Check for updates'); await tick();
+	assert(calls.at(-1)?.name === 'tor_update_check' && button('Install Tor update'),
 		'Tor package check did not expose the native feed update');
-	for (const name of ['Tor', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
+	for (const name of ['TOR Login', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
 	assert(Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Devices and routing rules') &&

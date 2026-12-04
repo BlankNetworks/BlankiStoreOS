@@ -193,6 +193,12 @@ def tor_status():
     result = state.read(ROOT / "tor-status.json", {"stage": "idle", "message": "Tor packages are checked on request."})
     if result["stage"] in ("queued", "checking", "installing") and time.time() - result["updated"] > 45 and not _busy():
         return {**result, "stage": "failed", "message": "The Tor update process was interrupted. Check the installed packages."}
+    if not result.get("installed"):
+        try:
+            installed, packages = _tor_inventory(_platform()[2])
+            result = {**result, "installed": {name: installed[name] for name in packages}}
+        except (ValueError, OSError, subprocess.SubprocessError):
+            pass
     return result
 
 
@@ -248,7 +254,11 @@ def _tor_plan():
         preview = _run(["apk", "upgrade", "--simulate", "--no-network", *packages], 120)
         if preview.returncode:
             raise ValueError("The iStoreOS feeds could not resolve a safe Tor upgrade.")
-        actions = re.findall(r"\bUpgrading\s+(tor(?:-basic|-geoip)?)\s+\(", preview.stdout + "\n" + preview.stderr)
+        operations = re.findall(r"(?m)^\(\d+/\d+\)\s+(Installing|Upgrading|Downgrading|Removing|Purging)\s+(\S+)",
+                                preview.stdout + "\n" + preview.stderr)
+        if any(operation != "Upgrading" or name not in packages for operation, name in operations):
+            raise ValueError("The Tor upgrade plan includes other packages. Update them separately before continuing.")
+        actions = [name for _, name in operations]
         changed = [name for name in packages if name in actions]
     else:
         preview = _run(["opkg", "list-upgradable"], 30)
@@ -256,8 +266,14 @@ def _tor_plan():
             raise ValueError("Could not inspect Tor upgrades in the configured iStoreOS feeds.")
         available = {row.split(" - ", 1)[0] for row in preview.stdout.splitlines() if " - " in row}
         changed = [name for name in packages if name in available]
-        if changed and _run(["opkg", "--noaction", "upgrade", *changed], 120).returncode:
-            raise ValueError("The iStoreOS feeds could not resolve a safe Tor upgrade.")
+        if changed:
+            preview = _run(["opkg", "--noaction", "upgrade", *changed], 120)
+            if preview.returncode:
+                raise ValueError("The iStoreOS feeds could not resolve a safe Tor upgrade.")
+            operations = re.findall(r"(?m)^(Installing|Upgrading|Downgrading|Removing)\s+(\S+)",
+                                    preview.stdout + "\n" + preview.stderr)
+            if any(operation != "Upgrading" or name not in changed for operation, name in operations):
+                raise ValueError("The Tor upgrade plan includes other packages. Update them separately before continuing.")
     return {"installed": {name: installed[name] for name in packages}, "packages": changed,
             "available": bool(changed), "manager": manager,
             "message": "Native Tor update available from the configured iStoreOS feeds." if changed
@@ -265,8 +281,11 @@ def _tor_plan():
 
 
 def _tor_upgrade():
+    checked = tor_status()
     _tor_write("checking", "Refreshing the configured iStoreOS package feeds.")
     plan = _tor_plan()
+    if (plan["packages"] != checked.get("packages") or plan["installed"] != checked.get("installed")):
+        raise ValueError("The Tor package plan changed. Check for updates again.")
     if not plan["available"]:
         return _tor_write("complete", plan["message"], **{k: v for k, v in plan.items() if k != "message"})
     manager, packages = plan["manager"], plan["packages"]
@@ -439,10 +458,13 @@ def action(cfg, verb, args):
         if (_busy() or status()["stage"] in ("queued", "downloading", "installing")
                 or tor_status()["stage"] in ("queued", "checking", "installing")):
             raise ValueError("Another update is running.")
-        if not tor_status().get("available"):
+        checked = tor_status()
+        if (not checked.get("available") or checked.get("stage") != "checked" or
+                time.time() - checked.get("updated", 0) > 1800):
             raise ValueError("Check the native Tor packages before updating them.")
         state.save(ROOT / "request.json", {"kind": "tor"})
-        answer = _tor_write("queued", "Starting the native Tor updater.")
+        answer = _tor_write("queued", "Starting the native Tor updater.",
+                            installed=checked.get("installed", {}), packages=checked.get("packages", []), available=True)
         try:
             started = _run(["/etc/init.d/blankvpn-update", "start"])
             if started.returncode:

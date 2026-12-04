@@ -9,6 +9,7 @@ import proxies
 import routing
 import extras
 import state
+import tor_access
 
 def backend(row):
     return providers if row["kind"] == "vpn" else proxies
@@ -34,7 +35,9 @@ def probe(cfg, ident):
     for member in group["servers"]:
         if servers[member].get("enabled",True):
             try:
-                return perform_test(cfg,servers[member])
+                result = perform_test(cfg,servers[member])
+                if result.get("reachable") is not False:
+                    return result
             except (ValueError,OSError,RuntimeError):
                 continue
     raise ValueError("No enabled member of this group passed its exit test")
@@ -104,7 +107,9 @@ def reconcile(cfg, force=False):
     ledger = state.read(state.RUN/"managed.json",{})
     revision = cfg.get("revision","")
     errors = []
-    tor = {s["id"]:s for s in cfg["servers"] if s.get("kind")=="tor" and s.get("enabled",True)}
+    # Older saved Tor exits had a separate LAN checkbox. The new single
+    # switch enables LAN access without rewriting private settings on upgrade.
+    tor = {s["id"]:dict(s, lan_socks=True) for s in cfg["servers"] if s.get("kind")=="tor" and s.get("enabled",True)}
     if not cfg["enabled"]:
         if force or old.get("enabled"):
             routing.stop()
@@ -118,6 +123,10 @@ def reconcile(cfg, force=False):
                 exits[ident] = proxies.start(row)
             except (ValueError,RuntimeError,OSError) as err:
                 errors.append("Tor: "+str(err)[:200])
+        try:
+            tor_access.reconcile(any(row.get("lan_socks") and exits.get(ident, {}).get("ready") for ident, row in tor.items()))
+        except (ValueError, OSError) as err:
+            errors.append("Tor tailnet access: " + str(err)[:200])
         return {"enabled":False,"revision":revision,"exits":exits,"errors":errors}
     expanded = None
     targets = assignments(cfg)
@@ -148,6 +157,10 @@ def reconcile(cfg, force=False):
         except (OSError,RuntimeError,ValueError) as error:
             current[ident] = {"ready":False}
             errors.append(row["name"] + ": " + str(error)[:200])
+    try:
+        tor_access.reconcile(any(row.get("lan_socks") and current.get(ident, {}).get("ready") for ident, row in tor.items()))
+    except (ValueError, OSError) as err:
+        errors.append("Tor tailnet access: " + str(err)[:200])
     exits = group_exits(cfg,targets,current,selected)
     final = signature(cfg,exits)
     if final!=first:

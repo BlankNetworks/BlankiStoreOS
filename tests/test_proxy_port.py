@@ -111,14 +111,26 @@ class ProxyPort(unittest.TestCase):
 
     def test_tor_is_idempotent(self):
         s = {"servers": []}
-        for _ in range(2):
-            proxies.action(s, "proxy_tor", {"name": "My Tor exit"})
+        with patch.object(proxies.tor_client, "lan", return_value=("192.0.2.1", "192.0.2.0/24")), \
+             patch.object(proxies.tor_access, "preflight"):
+            for _ in range(2):
+                proxies.action(s, "proxy_tor", {"name": "My Tor exit"})
+            proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": False})
+            self.assertFalse(s["servers"][0]["enabled"])
+            self.assertFalse(s["servers"][0]["lan_socks"])
+            proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": True})
         self.assertEqual(len(s["servers"]), 1)
         self.assertEqual(s["servers"][0]["core"], "tor")
-        proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": False})
-        self.assertFalse(s["servers"][0]["enabled"])
-        proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": True})
         self.assertTrue(s["servers"][0]["enabled"])
+        self.assertTrue(s["servers"][0]["lan_socks"])
+
+    def test_tor_cannot_disable_an_assigned_exit(self):
+        sid = proxies.hashlib.sha256(b"blankvpn:tor").hexdigest()
+        settings = {"servers": [{"id": sid, "kind": "tor", "enabled": True}],
+                    "network": {"server": sid}, "tailscale_network": {}, "devices": [], "lists": []}
+        with self.assertRaisesRegex(ValueError, "routing rules"):
+            proxies.action(settings, "proxy_tor", {"enabled": False})
+        self.assertTrue(settings["servers"][0]["enabled"])
 
 
 @unittest.skipUnless(any(shutil.which(p) for p in ("php8-cli", "php-cli", "php")), "PHP CLI required")

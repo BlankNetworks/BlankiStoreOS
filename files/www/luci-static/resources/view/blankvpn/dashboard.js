@@ -19,7 +19,7 @@ function vpnChoices() {
 	return Object.entries(vpnServices).sort((a, b) => order.compare(a[1], b[1]));
 }
 const pageNames = {
-	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'Tor', groups: 'Group Lists',
+	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'TOR Login', groups: 'Group Lists',
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
 };
 
@@ -621,7 +621,6 @@ return view.extend({
 		const saved = (this.data.servers || []).find(server => server.kind === 'tor') || {};
 		const name = input(saved.name || 'Tor', { required: true, maxlength: 80 });
 		const country = input(saved.country || '', { maxlength: 2, pattern: '[A-Za-z]{2}', placeholder: 'Any country' });
-		const lan = check(saved.lan_socks);
 		const enabled = check(Boolean(saved.id) && saved.enabled !== false);
 		const status = el('div', {});
 		const panels = [];
@@ -631,6 +630,8 @@ return view.extend({
 				['Ready', r.ready ? 'Yes' : 'No']];
 			if (r.local_host && r.local_port) rows.push(['Router SOCKS5', r.local_host + ':' + r.local_port]);
 			if (r.lan_host && r.lan_port) rows.push(['LAN SOCKS5', r.lan_host + ':' + r.lan_port]);
+			if (r.tailnet?.host) rows.push(['Tailscale SOCKS5', r.tailnet.host + ':' + r.tailnet.port]);
+			if (r.tailnet?.installed) rows.push(['Tailscale access', r.tailnet.message]);
 			if (enabled.checked && r.ready && saved.id) {
 				const check = await this.api('server_test', { id: saved.id });
 				rows.push(['Tor exit', check.is_tor ? 'Confirmed' + (check.exit_ip ? ' · ' + check.exit_ip : '') : 'Unconfirmed']);
@@ -641,19 +642,21 @@ return view.extend({
 		test.disabled = !enabled.checked;
 		if (this.write) enabled.onchange = async () => {
 			const result = await this.mutate('proxy_tor', {
-				name: saved.name || 'Tor', country: saved.country || '', lan_socks: Boolean(saved.lan_socks),
+				name: saved.name || 'Tor', country: saved.country || '',
 				enabled: enabled.checked
-			}, enabled.checked ? 'Tor enabled.' : 'Tor disabled.');
+			}, enabled.checked ? 'Tor enabled for LAN and Tailscale.' : 'Tor routing and SOCKS access disabled.');
 			if (!result) enabled.checked = Boolean(saved.id) && saved.enabled !== false;
 		};
-		panels.push(section('Tor', this.write && checkLabel('Enable Tor', enabled), actions(test), status,
-			this.write && detail('Tor options', form(() => this.mutate('proxy_tor', () => ({
-				name: name.value.trim(), country: country.value.trim().toUpperCase(), lan_socks: lan.checked,
+		const options = this.write && detail('Tor options', form(() => this.mutate('proxy_tor', () => ({
+				name: name.value.trim(), country: country.value.trim().toUpperCase(),
 				enabled: enabled.checked
 			}), 'Tor settings saved.'), 'Save Tor options',
-				grid(field('Exit name', name), field('Preferred exit country (two-letter code)', country)),
-				actions(checkLabel('Allow SOCKS connections from the LAN', lan))))));
+			grid(field('Exit name', name), field('Preferred exit country (two-letter code)', country))));
+		panels.push(section('TOR Login', this.write && checkLabel('Enable TOR', enabled),
+			el('p', { class: 'bv-help' }, 'One switch controls Tor routing and SOCKS5 access on the router LAN and connected Tailscale network.'),
+			actions(test), status, options));
 		if (this.data.relay) panels.push(this.relayPanel(this.data.relay));
+		panels.push(this.torUpdatePanel());
 		return el('div', {}, panels);
 	},
 	relayPanel: function(relay) {
@@ -679,6 +682,49 @@ return view.extend({
 				checkLabel('I agree to allow public Tor users to reach TCP ports 80 and 443 using my public IP address.', acknowledge)),
 			relay.enabled && button('Disable public exit relay', () => this.mutate('relay_save', { enabled: false }, 'Relay disabled.')));
 	},
+	torUpdatePanel: function() {
+		let tor = this.data.tor_update || {};
+		const body = el('div', {}), panel = section('Tor updates', body);
+		let polling = false;
+		const active = () => ['queued', 'checking', 'installing'].includes(tor.stage);
+		const status = async () => {
+			tor = await this.api('tor_update_status', {});
+			this.data.tor_update = tor;
+			draw();
+		};
+		const watch = () => {
+			if (polling || !active() || !this.write) return;
+			polling = true;
+			const check = async () => {
+				if (!panel.isConnected || this.page !== 'tor') { polling = false; return; }
+				try { await status(); } catch (_) { /* Keep the last update state during a LuCI restart. */ }
+				if (active()) window.setTimeout(check, 5000);
+				else polling = false;
+			};
+			window.setTimeout(check, 5000);
+		};
+		const draw = () => {
+			const rows = Object.entries(tor.installed || {}).map(([name, version]) => [name, version]);
+			const nodes = [el('p', { class: 'bv-help' }, 'Native Tor components come from this router’s configured iStoreOS feeds. Updating briefly interrupts Tor routes and SOCKS access.'),
+				el('p', { role: 'status' }, tor.message || 'Check the feed for native Tor updates.')];
+			if (rows.length) nodes.push(table(['Package', 'Installed'], rows));
+			if (this.write && !active()) {
+				nodes.push(button('Check for updates', () => this.work(async () => {
+					tor = await this.api('tor_update_check', {});
+					this.data.tor_update = tor; draw();
+				}, false, 'Tor package check completed.')));
+				if (tor.available && (tor.packages || []).length) nodes.push(button('Install Tor update', () => {
+					if (!window.confirm('Upgrade ' + tor.packages.join(', ') + ' from the configured iStoreOS feeds?')) return;
+					this.work(async () => { tor = await this.api('tor_update_install', {}); this.data.tor_update = tor; draw(); }, false, 'Tor upgrade requested.');
+				}, true));
+			}
+			if (this.write && tor.stage && tor.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Tor update status refreshed.')));
+			body.replaceChildren(...nodes);
+			watch();
+		};
+		draw();
+		return panel;
+	},
 	serverTable: function(kind) {
 		const heads = ['Name', 'Endpoint', 'Protocol', 'Status', 'Last test'];
 		const canSelect = this.write && kind !== 'tor';
@@ -696,9 +742,10 @@ return view.extend({
 			try {
 				const result = await this.api('server_test', { id: s.id });
 				this.tests[s.id] = this.testResult(result);
-				this.testLatency[s.id] = Number.isFinite(result.latency_ms) ? result.latency_ms : Infinity;
+				this.testLatency[s.id] = result.reachable === false ? Infinity : Number.isFinite(result.latency_ms) ? result.latency_ms : Infinity;
+				return result.reachable !== false;
 			} catch (e) {
-				this.tests[s.id] = e.message || 'Test failed.';
+				this.tests[s.id] = (kind === 'proxy' ? 'Error · ' : 'Fail · ') + (e.message || 'Test unavailable.');
 				this.testLatency[s.id] = Infinity;
 				throw e;
 			} finally { redraw(); }
@@ -715,7 +762,7 @@ return view.extend({
 				for (const row of rows) {
 					if (job.cancel) break;
 					count.textContent = 'Testing ' + (tested + 1) + ' of ' + rows.length + '…';
-					try { await runTest(row); } catch (_) { failed++; }
+					try { if (!await runTest(row)) failed++; } catch (_) { failed++; }
 					tested++;
 				}
 				count.textContent = tested + ' tested, ' + failed + ' failed.';
@@ -779,6 +826,7 @@ return view.extend({
 	},
 	testResult: function(r) {
 		if (r.is_tor) return 'Tor verified' + (r.exit_ip ? ' · ' + r.exit_ip : '') + (r.latency_ms != null ? ' · ' + r.latency_ms + ' ms' : '');
+		if (r.reachable === false) return 'Fail · ' + (r.detail || 'Verified HTTPS connection failed.');
 		return r.message || r.detail || (r.latency_ms != null ? String(r.latency_ms) + ' ms' : 'Test completed.');
 	},
 	groupsPage: function() {
@@ -936,13 +984,13 @@ return view.extend({
 							'Destination saved. Open a new connection to use the updated route.');
 					}
 				});
-				const ping = button('Ping', () => this.work(async () => {
+				const ping = button('Test', () => this.work(async () => {
 					const result = this.testResult(await this.api('server_test', { id: saved }));
 					this.tests[saved] = result;
 					pingResult.textContent = result;
 				}, false, 'Destination test complete.'));
 				ping.disabled = !saved || saved === 'direct' || saved === 'blocked';
-				ping.setAttribute('aria-label', 'Ping destination for ' + title);
+				ping.setAttribute('aria-label', 'Test destination for ' + title);
 				controls.push(ping);
 				if (managed) {
 					controls.push(button(china.available ? 'Update' : 'Get Rules', () => this.chinaUpdate()));
@@ -966,7 +1014,7 @@ return view.extend({
 			return [heading, destination, status, pingResult, this.write && actions(...controls)];
 		});
 		return section('Multi-Path Settings', edit, el('h3', {}, 'Saved Multi-Path lists'),
-			table(['List', 'Destination', 'Routing', 'Ping', 'Actions'], rows, 'No saved lists.'));
+			table(['List', 'Destination', 'Routing', 'Test result', 'Actions'], rows, 'No saved lists.'));
 	},
 	ruleFields: function(rule) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
@@ -1138,19 +1186,12 @@ return view.extend({
 	},
 	updatePanel: function() {
 		let state = this.data.update || {};
-		let tor = this.data.tor_update || {};
 		const body = el('div', {}), reconnect = el('p', {}), panel = section('Package updates', body, reconnect);
-		let polling = false, torPolling = false;
+		let polling = false;
 		const active = () => ['queued', 'downloading', 'installing'].includes(state.stage);
-		const torActive = () => ['queued', 'checking', 'installing'].includes(tor.stage);
 		const status = async () => {
 			state = await this.api('update_status', {});
 			this.data.update = state;
-			draw();
-		};
-		const torStatus = async () => {
-			tor = await this.api('tor_update_status', {});
-			this.data.tor_update = tor;
 			draw();
 		};
 		const watch = () => {
@@ -1162,18 +1203,6 @@ return view.extend({
 				catch (_) { reconnect.textContent = 'Waiting for LuCI to reconnect…'; }
 				if (active()) window.setTimeout(check, 5000);
 				else polling = false;
-			};
-			window.setTimeout(check, 5000);
-		};
-		const watchTor = () => {
-			if (torPolling || !torActive() || !this.write) return;
-			torPolling = true;
-			const check = async () => {
-				if (!panel.isConnected || this.page !== 'system') { torPolling = false; return; }
-				try { await torStatus(); reconnect.textContent = ''; }
-				catch (_) { reconnect.textContent = 'Waiting for LuCI to reconnect…'; }
-				if (torActive()) window.setTimeout(check, 5000);
-				else torPolling = false;
 			};
 			window.setTimeout(check, 5000);
 		};
@@ -1201,27 +1230,6 @@ return view.extend({
 				}, true));
 			}
 			if (this.write && state.stage && state.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Update status refreshed.')));
-			const torRows = Object.entries(tor.installed || {}).map(([name, version]) => [name, version]);
-			const torNodes = [el('p', {}, 'Tor and Tor GeoIP: native packages from this router’s configured iStoreOS feeds.'),
-				el('p', {}, tor.message || 'Check the feed for native Tor updates.')];
-			if (torRows.length) torNodes.push(table(['Package', 'Installed'], torRows));
-			if (this.write && !torActive()) {
-				torNodes.push(button('Check Tor packages', () => this.work(async () => {
-					tor = await this.api('tor_update_check', {});
-					this.data.tor_update = tor;
-					draw();
-				}, false, 'Tor package check completed.')));
-				if (tor.available && (tor.packages || []).length) torNodes.push(button('Update Tor packages', () => {
-					if (!window.confirm('Upgrade ' + tor.packages.join(', ') + ' from the configured iStoreOS feeds?')) return;
-					this.work(async () => {
-						tor = await this.api('tor_update_install', {});
-						this.data.tor_update = tor;
-						draw();
-					}, false, 'Tor upgrade requested.');
-				}, true));
-			}
-			if (this.write && tor.stage && tor.stage !== 'idle') torNodes.push(button('Refresh Tor update status', () => this.work(torStatus, false, 'Tor update status refreshed.')));
-			nodes.push(section('Native Tor', ...torNodes));
 			const china = this.data.china || {};
 			nodes.push(section('China Rules snapshot',
 				el('p', {}, 'Source: BlankNetworks/OPNSenseBlankVPN main. The manifest and compressed list are checked before installation.'),
@@ -1231,7 +1239,6 @@ return view.extend({
 			nodes.push(el('p', {}, 'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
 			body.replaceChildren(...nodes);
 			watch();
-			watchTor();
 		};
 		draw();
 		return panel;

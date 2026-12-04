@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import ipaddress
 import tor_client
+import tor_access
 import shutil
 import signal
 import socket
@@ -302,6 +303,20 @@ def start(server):
     return status(server)
 
 
+def _verified_https(port, timeout):
+    for url, code in [("https://www.gstatic.com/generate_204", "204"),
+                      ("https://1.1.1.1/cdn-cgi/trace", "200"),
+                      ("https://223.5.5.5/resolve?name=example.com&type=A", "200")]:
+        started = time.monotonic()
+        proc = subprocess.run(["curl", "-q", "--noproxy", "", "--proxy",
+                               "socks5h://127.0.0.1:%s" % port, "--silent",
+                               "--proto", "=https", "--max-time", str(timeout), "--output", "/dev/null",
+                               "--write-out", "%{http_code}", url], text=True, capture_output=True)
+        if proc.returncode == 0 and proc.stdout == code:
+            return round((time.monotonic() - started) * 1000)
+    return None
+
+
 def test(server):
     directory = BASE / _key(server)
     temporary = None
@@ -327,17 +342,16 @@ def test(server):
                 raise ValueError("The Tor Project could not confirm this exit. Check bootstrap progress.") from None
             return {"ok": True, "is_tor": True, "exit_ip": exit_ip,
                     "latency_ms": round((time.monotonic() - started) * 1000)}
-        for url, code in [("https://www.gstatic.com/generate_204", "204"),
-                          ("https://1.1.1.1/cdn-cgi/trace", "200"),
-                          ("https://223.5.5.5/resolve?name=example.com&type=A", "200")]:
-            started = time.monotonic()
-            proc = subprocess.run(["curl", "-q", "--noproxy", "", "--proxy",
-                                   "socks5h://127.0.0.1:%s" % state["socks_port"], "--silent",
-                                   "--proto", "=https", "--max-time", "20", "--output", "/dev/null",
-                                   "--write-out", "%{http_code}", url], text=True, capture_output=True)
-            if proc.returncode == 0 and proc.stdout == code:
-                return {"ok": True, "latency_ms": round((time.monotonic() - started) * 1000)}
-        raise ValueError("The exit did not complete a verified HTTPS request through its SOCKS listener.")
+        # An assigned proxy uses its live listener. Only a cold temporary
+        # listener gets a short warmup retry before the full HTTPS probe.
+        latency = _verified_https(state["socks_port"], 3 if temporary else 20)
+        if latency is None and temporary:
+            time.sleep(.25)
+            latency = _verified_https(state["socks_port"], 20)
+        if latency is not None:
+            return {"ok": True, "reachable": True, "latency_ms": latency}
+        return {"ok": True, "reachable": False,
+                "detail": "The exit did not complete a verified HTTPS request through its SOCKS listener."}
     finally:
         if temporary is not None:
             _clean(temporary)
@@ -345,4 +359,4 @@ def test(server):
 
 def tor_status(server):
     current = _load(BASE / _key(server)) if server else {}
-    return tor_client.details(current)
+    return {**tor_client.details(current), "tailnet": tor_access.status(bool(server and server.get("enabled", True)))}
