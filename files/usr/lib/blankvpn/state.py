@@ -9,6 +9,7 @@ from pathlib import Path
 ETC = Path("/etc/blankvpn")
 RUN = Path("/var/run/blankvpn")
 VERSION = "0.2.0"
+PUBLIC_STATUS = f"public-{VERSION}.json"
 
 def defaults():
     base = {"coverage": "devices", "interfaces": ["lan"], "mode": "off",

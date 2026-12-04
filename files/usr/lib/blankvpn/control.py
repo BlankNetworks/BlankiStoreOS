@@ -207,7 +207,7 @@ def edit(cfg, name, args):
         rows = cfg[name.split("_")[0]+"s"]
         rows.remove(find(rows,args.get("id")))
     elif name == "inventory_refresh":
-        state.save(state.RUN / "public.json",public())
+        state.save(state.RUN / state.PUBLIC_STATUS,public())
     elif name == "server_delete_many":
         ids = set(strings(args.get("ids",[])))
         existing = {s["id"] for s in cfg["servers"]}
@@ -277,7 +277,7 @@ def dispatch(name,args):
             extras.recover_private(cfg)
             if reload_change or force:
                 (state.private(state.RUN)/"reload").touch()
-        state.save(state.RUN / "public.json", public(fast=True))
+        state.save(state.RUN / state.PUBLIC_STATUS, public(fast=True))
     if force or (reload_change and cfg["enabled"]):
         deadline = time.monotonic()+150
         while time.monotonic()<deadline:

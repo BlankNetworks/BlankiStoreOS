@@ -47,6 +47,27 @@ class ControlTests(unittest.TestCase):
         self.assertEqual((state.ETC/"config.json").stat().st_mode & 0o777,0o600)
         self.assertNotIn("never_return", json.dumps(control.public(fast=True)))
 
+    def test_upgrade_first_rpc_ignores_previous_dashboard_snapshot(self):
+        # An RPC may arrive before either new procd discovery or a settings save.
+        legacy = {"ok": True, "version": "0.1.0", "lists": []}
+        state.save(state.RUN / "public.json", legacy)
+        state.save(state.RUN / "public-0.1.0.json", legacy)
+        reply = transport.rpc("status", {})
+        token = reply["token"]
+        body = bytearray()
+        while True:
+            body.extend(base64.b64decode(reply["data"]))
+            if reply["next"] == -1:
+                break
+            reply = transport.rpc("read_part", {"token": token, "offset": reply["next"]})
+        result = json.loads(body)
+        self.assertEqual(result["version"], state.VERSION)
+        self.assertTrue(any(row.get("managed") and row["name"] == "China Rules" for row in result["lists"]))
+        self.assertFalse((state.RUN / state.PUBLIC_STATUS).exists())
+        state.save(state.RUN / state.PUBLIC_STATUS, dict(result, cached=True))
+        cached = transport.rpc("status", {})
+        self.assertTrue(json.loads(base64.b64decode(cached["data"]))["cached"])
+
     def test_disabled_scope_never_starts_catalogue(self):
         c = state.defaults()
         c["servers"] = [{"id":str(i),"kind":"proxy"} for i in range(1500)]

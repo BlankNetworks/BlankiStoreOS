@@ -1,5 +1,8 @@
 #!/bin/sh
 [ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-0}" != 1 ] || exit 0
+# RPC rebuilds a missing dashboard snapshot on demand. Active chunked readers
+# retain their own hard links, so an upgrade cannot split an in-flight response.
+rm -f /var/run/blankvpn/public.json /var/run/blankvpn/public-*.json
 rm -f /tmp/luci-indexcache /tmp/luci-indexcache.* 2>/dev/null || :
 /etc/init.d/rpcd reload
 if [ "${PKG_UPGRADE:-0}" != 1 ]; then

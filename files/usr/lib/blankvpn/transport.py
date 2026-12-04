@@ -5,7 +5,7 @@ import os
 import re
 import time
 import uuid
-from state import RUN, private, read, save, lock
+from state import PUBLIC_STATUS, RUN, private, read, save, lock
 
 CHUNK = 12288
 MAX_SIZE = 48 * 1024 * 1024
@@ -40,13 +40,15 @@ def part(target, pos):
 
 def rpc(method, request):
     if method == "status":
-        source = RUN / "public.json"
-        if not source.exists():
-            from control import public
-            save(source, public(fast=True))
         token = new()
         target = path(token, "public")
-        os.link(source, target)
+        try:
+            os.link(RUN / PUBLIC_STATUS, target)
+        except FileNotFoundError:
+            # The supervisor may still be reconciling after install. Generate this
+            # request using the installed code without replacing a newer snapshot.
+            from control import public
+            save(target, public(fast=True))
         result = dict(part(target, 0), token=token)
         if result["next"] < 0:
             target.unlink()

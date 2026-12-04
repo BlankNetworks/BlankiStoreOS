@@ -171,7 +171,7 @@ def supervise():
             now = time.monotonic()
             discover = now-last_discovery>30 or force
             try:
-                state.save(state.RUN/"public.json",public(fast=not discover))
+                state.save(state.RUN / state.PUBLIC_STATUS,public(fast=not discover))
                 if discover:
                     last_discovery = now
             except Exception as err:
