@@ -1,6 +1,8 @@
 import tempfile
+import json
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 
@@ -47,6 +49,35 @@ class Routing(unittest.TestCase):
         self.assertIn("delete chain inet blankvpn p_old", second)
         self.assertIn("delete set inet blankvpn oldset", second)
         self.assertNotIn("flush set inet blankvpn d4_" + name, second)
+
+    def test_destination_switch_preserves_learned_addresses(self):
+        before = r.list_data(self.cfg["lists"])[0]
+        self.cfg["lists"][0]["server"] = "west"
+        after = r.list_data(self.cfg["lists"])[0]
+        self.assertEqual(before["key"], after["key"])
+        old = {"chain": set(), "set": {"d4_" + before["key"]}}
+        nft, _, dns = self.render(old)
+        self.assertNotIn("flush set inet blankvpn d4_" + after["key"], nft)
+        self.assertNotIn("delete set inet blankvpn d4_" + after["key"], nft)
+        self.assertIn("server=/example.com/127.0.0.1#", next(iter(dns)))
+
+    def test_upgrade_migrates_exit_specific_learned_set(self):
+        group = r.list_data(self.cfg["lists"])[0]
+        legacy = r.digest(group["id"] + "\0" + group["server"] + "\0" + "\0".join(group["domains"]))
+        old_name = "d4_" + legacy
+        old = {"chain": set(), "set": {old_name}}
+        response = {"nftables": [{"set": {"name": old_name, "elem": [
+            {"elem": "203.0.113.7", "expires": 120000}, "198.51.100.8"]}}]}
+        with patch.object(r, "command", return_value=SimpleNamespace(stdout=json.dumps(response))) as command:
+            migrated = r.legacy_learned([group], old)
+        command.assert_called_once_with(["nft", "-j", "list", "set", "inet", "blankvpn", old_name])
+        new_name = "d4_" + group["key"]
+        self.assertEqual(migrated[new_name], ["203.0.113.7", "198.51.100.8"])
+        nft, _, _ = r.render(self.cfg, self.exits, {"west": 1, "east": 2}, self.devs,
+                             r.networks(["192.168.1.0/24"]), old, migrated)
+        self.assertLess(nft.index("add element inet blankvpn " + new_name),
+                        nft.index("delete set inet blankvpn " + old_name))
+        self.assertIn("203.0.113.7, 198.51.100.8", nft)
 
     def test_scopes_and_bypass(self):
         self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=False)

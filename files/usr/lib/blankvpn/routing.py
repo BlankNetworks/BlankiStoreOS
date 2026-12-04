@@ -231,7 +231,8 @@ def list_data(items):
     for g in items:
         if g.get("enabled", True) and g.get("server"):
             domains = sorted(set(suffix(x) for x in g.get("domains", [])))
-            key = digest(g["id"] + "\0" + g["server"] + "\0" + "\0".join(domains))
+            # Keep DNS-learned addresses when only the selected exit changes.
+            key = digest(g["id"] + "\0" + "\0".join(domains))
             groups.append(dict(g, key=key, domains=domains, nets=networks(g.get("cidrs", []))))
     return groups
 
@@ -367,9 +368,10 @@ def set_lines(name, family, items, learned=False):
     return lines
 
 
-def render(cfg, exits, slots, devs, local, old_objects):
+def render(cfg, exits, slots, devs, local, old_objects, migrations=None):
     selectors = policies(cfg, devs)
     groups = list_data(relevant_lists(cfg, selectors))
+    migrations = migrations or {}
     lines = [f"add table inet {TABLE}"]
     for chain, kind in CHAINS.items():
         lines.extend([f"add chain inet {TABLE} {chain} {{ {kind} }}", f"flush chain inet {TABLE} {chain}"])
@@ -393,6 +395,10 @@ def render(cfg, exits, slots, devs, local, old_objects):
                     name = f"{prefix}{family}_{group['key']}"
                     used.add(name)
                     lines.extend(set_lines(name, family, entries, prefix == "d"))
+                    if prefix == "d":
+                        for start in range(0, len(migrations.get(name, [])), 256):
+                            addresses = ", ".join(migrations[name][start:start + 256])
+                            lines.append(f"add element inet {TABLE} {name} {{ {addresses} }}")
     for name in old_objects.get("set", set()) - used:
         lines.append(f"delete set inet {TABLE} {name}")
     add("classify", "fib daddr type { local, broadcast, multicast } return")
@@ -496,6 +502,35 @@ def table_objects():
             if key in item:
                 result[key].add(item[key]["name"])
     return result
+
+
+def legacy_learned(groups, old_objects):
+    """Copy the prior release's exit-specific learned sets into stable sets."""
+    known = old_objects.get("set", set())
+    migrated = {}
+    for group in groups:
+        old_key = digest(group["id"] + "\0" + group["server"] + "\0" + "\0".join(group["domains"]))
+        for family in (4, 6):
+            dest = f"d{family}_{group['key']}"
+            source = f"d{family}_{old_key}"
+            if dest in known or source not in known:
+                continue
+            data = json.loads(command(["nft", "-j", "list", "set", "inet", TABLE, source]).stdout)
+            rows = next((entry["set"].get("elem", []) for entry in data["nftables"]
+                         if entry.get("set", {}).get("name") == source), None)
+            if rows is None:
+                raise RuntimeError("Cannot migrate a learned Multi-Path address set")
+            addresses = []
+            for row in rows:
+                value = row.get("elem") if isinstance(row, dict) else row
+                if isinstance(value, dict):
+                    value = value.get("val")
+                address = ipaddress.ip_address(value)
+                if address.version != family:
+                    raise ValueError("Invalid learned Multi-Path address family")
+                addresses.append(str(address))
+            migrated[dest] = addresses
+    return migrated
 
 
 def routes_from(slot):
@@ -706,7 +741,10 @@ def apply(cfg, exits):
     active -= {None, "", "blocked", "direct"}
     prev = read_state()
     slots = allocate(active, prev)
-    conf, forward, resolvers = render(cfg, exits, slots, devs, local, table_objects())
+    old_objects = table_objects()
+    groups = list_data(relevant_lists(cfg, rules))
+    migrations = legacy_learned(groups, old_objects)
+    conf, forward, resolvers = render(cfg, exits, slots, devs, local, old_objects, migrations)
     if any("nftset=" in s for s in resolvers):
         options = command(["dnsmasq", "--version"]).stdout.split()
         if "nftset" not in options:

@@ -6,10 +6,10 @@ Choose the row that matches your installed iStoreOS version.
 
 | iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) | Raspberry Pi 4 (`aarch64_cortex-a72`) |
 | --- | --- | --- | --- |
-| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-25.12-aarch64_cortex-a72.run) |
-| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-24.10-aarch64_cortex-a72.run) |
+| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_cortex-a72.run) |
+| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_cortex-a72.run) |
 
-If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-3/blankvpn-0.2.0-3-istoreos-24.10-aarch64_cortex-a53.run).
+If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_cortex-a53.run).
 
 Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
 
@@ -39,7 +39,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-3/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-4/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -113,7 +113,7 @@ Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rul
 
 ## Source and build
 
-The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.129](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/71864fe22210d3b7a77866caf0a204d9274026b3). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
+The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.132](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/f98a3c8e2613799c7643e316e6a7ed66055b187e). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
 
 ```sh
 make test

@@ -243,9 +243,21 @@ return view.extend({
 	},
 	mutate: function(action, args, message) {
 		let sent;
-		return this.work(() => {
+		return this.work(async () => {
 			sent = typeof args === 'function' ? args() : args;
-			return this.api(action, sent);
+			try {
+				return await this.api(action, sent);
+			} catch (error) {
+				if (action !== 'list_destination') throw error;
+				// A long firewall reload can complete after the browser loses its reply.
+				// Read saved state before allowing a second destination write.
+				try {
+					const current = checked(await transport.status());
+					const row = (current.lists || []).find(item => item.id === sent.id);
+					if (row && row.server === sent.server) return { ok: true, id: row.id, list: row };
+				} catch (_) { /* Preserve the original operation error. */ }
+				throw error;
+			}
 		}, true, message, result => this.applyConfirmedEdit(action, sent, result));
 	},
 	applyConfirmedEdit: function(action, sent, result) {
@@ -787,7 +799,9 @@ return view.extend({
 		return node;
 	},
 	listsPage: function() {
-		const lists = this.data.lists || [], china = this.data.china || {};
+		const lists = [...(this.data.lists || [])].sort((a, b) =>
+			Number(b.managed === true) - Number(a.managed === true));
+		const china = this.data.china || {};
 		const draft = this.listDestinations || (this.listDestinations = new Map());
 		const edit = el('div', {});
 		const get = async id => (await this.api('list_get', { id })).list;

@@ -9,6 +9,7 @@ async function runChecks(source) {
 	const assert = (value, text) => { if (!value) throw Error(text); };
 	let writable = true;
 	const calls = [];
+	let dropDestinationResponse = false;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
@@ -25,7 +26,7 @@ async function runChecks(source) {
 	state.china = { available: false };
 	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
 	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
-	state.lists.push(china, custom);
+	state.lists.push(custom, china);
 	const listEntries = new Map([[custom.id, { domains: ['channel4.com', 'bbc.co.uk'], cidrs: [] }]]);
 	const transport = {
 		status: async () => state,
@@ -34,6 +35,10 @@ async function runChecks(source) {
 			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300 }; return { ok: true, ...state.china }; }
 			if (name === 'list_destination') {
 				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
+				if (dropDestinationResponse) {
+					dropDestinationResponse = false;
+					throw Error('Connection interrupted');
+				}
 				return { ok: true, id: list.id, list: { ...list } };
 			}
 			if (name === 'list_get') return { ok: true, list: { ...state.lists.find(l => l.id === args.id), ...listEntries.get(args.id) } };
@@ -122,7 +127,9 @@ async function runChecks(source) {
 		dropdown.dispatchEvent(new Event('change'));
 		assert(dropdown.value === value, title + ' destination unavailable: ' + value);
 	};
-	assert(row('China Rules') && rowAction('China Rules', 'Save').disabled, 'Built-in China assignment is missing');
+	assert(row('China Rules') && rowAction('China Rules', 'Save').disabled &&
+		Array.from(root.querySelectorAll('tbody tr'))[0] === row('China Rules'),
+		'Built-in China Rules must stay above custom Multi-Path lists');
 	assert(!rowAction('China Rules', 'Edit') && !rowAction('China Rules', 'Remove'), 'Managed China row content can be overwritten');
 	chooseDestination('China Rules', 'p1030');
 	rowAction('China Rules', 'Save').click();
@@ -140,8 +147,12 @@ async function runChecks(source) {
 	chooseDestination('China Rules', ''); rowAction('China Rules', 'Save').click(); await tick();
 	assert(china.server === '', 'Could not unassign China');
 	const reads = calls.filter(c => c.name === 'list_get').length;
-	chooseDestination('British TV', 'blocked'); rowAction('British TV', 'Save').click(); await tick();
-	assert(custom.server === 'blocked' && calls.filter(c => c.name === 'list_get').length === reads, 'Changing a destination fetched the full list');
+	chooseDestination('British TV', 'blocked'); dropDestinationResponse = true;
+	rowAction('British TV', 'Save').click(); await tick();
+	assert(custom.server === 'blocked' && row('British TV').querySelector('select').value === 'blocked' &&
+		rowAction('British TV', 'Save').disabled && root.textContent.includes('Destination saved') &&
+		calls.filter(c => c.name === 'list_get').length === reads,
+		'An interrupted save did not recover the committed destination from status');
 	rowAction('British TV', 'Edit').click(); await tick();
 	assert(root.querySelector('textarea').value.includes('channel4.com'), 'Saved list entries unavailable');
 	click('Cancel edit');

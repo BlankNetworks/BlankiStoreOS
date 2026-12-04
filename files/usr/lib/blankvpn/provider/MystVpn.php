@@ -155,8 +155,13 @@ class MystVpn
                 $body['city'] = $region;
             }
             $response = $this->authorized($state, 'POST', '/connection/connect', $body);
+            if (($response['limit_exceeded'] ?? false) === true && !$reset) {
+                // Retry only the new key; another saved exit may own the old one.
+                $body['reset_connection'] = true;
+                $response = $this->authorized($state, 'POST', '/connection/connect', $body);
+            }
             if (($response['limit_exceeded'] ?? false) === true) {
-                throw new DomainException('Mysterium reports a connection limit for this account.');
+                throw new DomainException('Mysterium has reached this account’s simultaneous connection limit. Disconnect an unused Mysterium session or wait for it to expire, then try again.');
             }
             $sessionId = $response['id'] ?? null;
             $template = $response['wg_config'] ?? null;
