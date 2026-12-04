@@ -46,6 +46,7 @@ async function runChecks(source) {
 			if (name === 'network_save') { state.enabled = args.enabled; state.network.enabled = args.enabled; state.runtime.enabled = args.enabled; }
 			if (name === 'provider_status') return { ok: true, authenticated: args.provider === 'mullvad' };
 			if (name === 'provider_login') {
+				if (args.provider === 'ivpn' && !args.confirmation) return { ok: true, authenticated: false, challenge: 'totp' };
 				if (args.provider === 'mysterium') return { ok: true, pending: true, url: 'https://app.mysteriumvpn.com/oauth/authorize?id=fixture' };
 				return { ok: true, authenticated: true };
 			}
@@ -80,6 +81,10 @@ async function runChecks(source) {
 		assert(labeled(label)?.type === 'password', 'Missing credential field for ' + provider);
 		assert(!buttons().some(b => b.textContent === 'Load servers'), 'Unsigned account can choose servers');
 	}
+	labeled('IVPN account ID').value = 'i-ABCD-EFGH-IJKL'; click('Sign in'); await tick();
+	assert(!labeled('IVPN account ID') && labeled('Six-digit authenticator code'), 'IVPN forgot the account during its challenge');
+	labeled('Six-digit authenticator code').value = '123456'; click('Sign in'); await tick();
+	assert(calls.at(-1).args.confirmation === '123456' && calls.at(-1).args.secret === 'i-ABCD-EFGH-IJKL', 'IVPN challenge submitted without account');
 	await choose('mysterium'); click('Start router approval'); await tick();
 	assert(root.querySelector('a[href^="https://app.mysteriumvpn.com/oauth/authorize?"]'), 'Missing browser approval link');
 	await choose('proton');

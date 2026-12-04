@@ -15,7 +15,7 @@ import time
 import uuid
 
 import state
-from vpn_address import set_address
+from vpn_address import ipv4_dns, set_address
 
 
 LIB = Path(__file__).resolve().parent
@@ -50,18 +50,6 @@ def _run(args, *, check=True, data=None, timeout=10):
         # wg, OpenVPN and curl diagnostics can include supplied credentials.
         raise ValueError("VPN operation failed in " + Path(args[0]).name + ".")
     return p
-
-
-def _ipv4_dns(value):
-    items = value if isinstance(value, list) else [value]
-    for item in items:
-        try:
-            ip = ipaddress.ip_address(item)
-        except ValueError:
-            continue
-        if ip.version == 4 and not (ip.is_multicast or ip.is_loopback or ip.is_unspecified or int(ip) == 2**32 - 1):
-            return str(ip)
-    raise ValueError("Enter an IPv4 DNS resolver reachable through the VPN.")
 
 
 def _ifname(name):
@@ -141,7 +129,7 @@ def action(settings, verb, args):
                                   "country": args.get("country", ""), "server_ids": requested})["profiles"]
             additions = [{"id": uuid.uuid4().hex, "kind": "vpn", "type": "wireguard", "enabled": True,
                           "provider": provider, "name": _name(rows[i]["name"]), "location": i,
-                          "dns": _ipv4_dns(rows[i]["profile"]["dns"]), "private": rows[i]["profile"]} for i in requested]
+                          "dns": ipv4_dns(rows[i]["profile"]["dns"]), "private": rows[i]["profile"]} for i in requested]
             servers.extend(additions)
         return {"count": len(requested), "skipped": len(ids) - len(requested)}
     if verb not in ("provider_add", "vpn_import", "vpn_attach"):
@@ -191,7 +179,7 @@ def action(settings, verb, args):
         _native(native)
         kind = "attached"
         private = {"device": native, "dns": args.get("dns", "")}
-    dns = _ipv4_dns(private.get("dns"))
+    dns = ipv4_dns(private.get("dns"))
     saved = {"id": replace["id"] if replace else uuid.uuid4().hex, "kind": "vpn", "type": kind,
              "enabled": replace.get("enabled", True) if replace else True, "provider": provider,
              "name": name, "private": private, "dns": dns}

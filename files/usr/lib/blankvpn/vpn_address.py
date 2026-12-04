@@ -5,6 +5,20 @@ import re
 import subprocess
 
 
+def ipv4_dns(value):
+    items = value if isinstance(value, list) else [value]
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        try:
+            ip = ipaddress.ip_address(item)
+        except ValueError:
+            continue
+        if ip.version == 4 and not (ip.is_multicast or ip.is_loopback or ip.is_unspecified or int(ip) == 2**32 - 1):
+            return str(ip)
+    raise ValueError("Enter an IPv4 DNS resolver reachable through the VPN.")
+
+
 def set_address(dev, value):
     if not re.fullmatch(r"bv[0-9a-f]{12}", dev):
         raise ValueError("Invalid managed tunnel interface.")

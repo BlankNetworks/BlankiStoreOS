@@ -143,6 +143,7 @@ return view.extend({
 		this.catalogs = {};
 		this.accounts = {};
 		this.accountReads = new Map();
+		this.ivpnContinuation = '';
 		this.tests = {};
 		this.testLatency = {};
 		this.bulk = null;
@@ -313,7 +314,7 @@ return view.extend({
 	},
 	vpnPage: function() {
 		const provider = select(vpnChoices(), this.provider);
-		provider.onchange = () => { this.provider = provider.value; this.redraw(); };
+		provider.onchange = () => { this.ivpnContinuation = ''; this.provider = provider.value; this.redraw(); };
 		const key = this.provider;
 		const parts = [];
 		if (this.write) {
@@ -345,6 +346,7 @@ return view.extend({
 		const user = input('');
 		const otp = input('', { inputmode: 'numeric', autocomplete: 'one-time-code' });
 		const auth = this.accounts[key] || {};
+		const continuation = key === 'ivpn' && auth.challenge === 'totp' && this.ivpnContinuation;
 		const parts = [];
 		const secure = window.location.protocol !== 'http:';
 		if (!secure) {
@@ -355,11 +357,12 @@ return view.extend({
 		if (auth.message) parts.push(el('p', { role: 'status' }, auth.message));
 		const login = () => this.work(async () => {
 			const args = { provider: key };
-			if (key !== 'mysterium') args.secret = nonempty(secret, 'Enter the provider credential.');
+			if (key !== 'mysterium') args.secret = continuation || nonempty(secret, 'Enter the provider credential.');
 			if (key === 'pia') args.username = nonempty(user, 'Enter your PIA username.');
 			if (key === 'ivpn' && otp.value.trim()) args.confirmation = otp.value.trim();
 			const r = await this.api('provider_login', args).finally(() => { secret.value = ''; otp.value = ''; });
 			this.accounts[key] = r;
+			if (key === 'ivpn') this.ivpnContinuation = r.challenge === 'totp' ? args.secret : '';
 			return r;
 		}, true, r => r.authenticated ? 'Signed in.' : r.message || 'Provider sign-in started.');
 		if (auth.authenticated) {
@@ -370,7 +373,7 @@ return view.extend({
 		} else {
 			const inputs = [];
 			if (key === 'pia') inputs.push(field('PIA username', user));
-			if (key !== 'mysterium') inputs.push(field(loginFields[key], secret));
+			if (key !== 'mysterium' && !continuation) inputs.push(field(loginFields[key], secret));
 			if (key === 'ivpn' && auth.challenge === 'totp') {
 				otp.required = true; otp.pattern = '[0-9]{6}';
 				inputs.push(field('Six-digit authenticator code', otp));
@@ -392,7 +395,29 @@ return view.extend({
 				this.accounts[key] = await this.api('provider_status', { provider: key });
 			}, true, () => this.accounts[key].authenticated ? 'Saved login available.' : 'No active login.'))));
 		}
-		if (!auth.authenticated) return section(vpnServices[key], parts);
+		if (!auth.authenticated) {
+			const panel = section(vpnServices[key], parts);
+			if (key === 'mysterium' && auth.pending) {
+				// Poll only while the visible approval belongs to this page. The manual check stays available.
+				const poll = async () => {
+					if (!panel.isConnected) return;
+					if (!document.hidden && !this.working) {
+						try {
+							const response = await this.api('provider_poll', { provider: key });
+							if (!panel.isConnected) return;
+							if (!response.pending) {
+								this.accounts[key] = response;
+								panel.replaceWith(this.providerPanel(key));
+								return;
+							}
+						} catch (_) { /* Retry pending approval while this panel is visible. */ }
+					}
+					window.setTimeout(poll, 5000);
+				};
+				window.setTimeout(poll, 5000);
+			}
+			return panel;
+		}
 		const country = input('', { maxlength: 2, placeholder: 'Optional country code, e.g. CA' });
 		const ipType = select([['hosting', 'Hosting'], ['residential', 'Residential']], 'hosting');
 		const catalog = this.catalogs[key] || {};

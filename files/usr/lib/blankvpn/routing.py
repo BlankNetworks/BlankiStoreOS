@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+from vpn_address import ipv4_dns
+
 RUN = Path("/var/run/blankvpn/routing")
 FORWARD = RUN.parent / "forward-blankvpn.nft"
 ETC = Path("/etc/blankvpn")
@@ -268,15 +270,22 @@ def exit_action(server, exits, slots, strict=True):
 def dns_upstream(server, exits, fallback=False):
     if server == "direct":
         return "127.0.0.1#53"
+    if not server or server == "blocked":
+        return None
     end = exits.get(server, {})
-    if server == "blocked" or not end.get("ready"):
+    if not end.get("ready"):
         return "127.0.0.1#53" if fallback else None
-    if end.get("dns_port"):
-        port = int(end["dns_port"])
-        if not 1024 <= port <= 65535:
-            raise ValueError("Invalid local exit DNS port")
-        return f"127.0.0.1#{port}"
-    address = ipaddress.IPv4Address(end.get("dns") or "1.1.1.1")
+    if "dns_port" in end:
+        try:
+            port = int(str(end["dns_port"]))
+        except ValueError:
+            return None
+        return f"127.0.0.1#{port}" if 1024 <= port <= 65535 else None
+    try:
+        address = ipv4_dns(end.get("dns"))
+    except ValueError:
+        # A live exit without usable assigned DNS has no eligible resolver.
+        return None
     return f"{address}@{iface(end['device'])}"
 
 

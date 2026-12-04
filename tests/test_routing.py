@@ -14,7 +14,7 @@ class Routing(unittest.TestCase):
                     "mode": "combined", "server": "west", "kill_switch": True},
                     "lists": [{"id": "media", "domains": ["*.Example.COM"], "cidrs": ["192.0.2.1"],
                                "server": "east"}], "devices": []}
-        self.exits = {"west": {"device": "wg0", "ready": True},
+        self.exits = {"west": {"device": "wg0", "ready": True, "dns": "10.64.0.1"},
                       "east": {"device": "bv1", "ready": True, "dns_port": 45555}}
         self.devs = {"lan": "br-lan", "tailscale0": "tailscale0"}
 
@@ -31,7 +31,7 @@ class Routing(unittest.TestCase):
         self.assertIn('oifname != "wg0" counter drop', nft)
         self.assertIn("server=/example.com/\n", next(iter(dns)))
         self.assertNotIn("1.1.1.1@bv1", next(iter(dns)))
-        self.assertIn("server=1.1.1.1@wg0", next(iter(dns)))
+        self.assertIn("server=10.64.0.1@wg0", next(iter(dns)))
 
     def test_match_order_lifecycle(self):
         first, _, dns = self.render()
@@ -77,6 +77,29 @@ class Routing(unittest.TestCase):
         self.assertIn("server=/example.com/127.0.0.1#53\n", next(iter(dns)))
         self.assertRegex(nft, r"ip daddr @n4_[0-9a-f]+ return")
 
+    def test_missing_tunnel_dns_and_explicit_offline_fallback(self):
+        self.cfg["lists"][0]["server"] = "west"
+        for value in (None, "", "invalid", "127.0.0.1", "::1", "224.0.0.1"):
+            with self.subTest(value=value):
+                self.exits["west"]["dns"] = value
+                for kill in (False, True):
+                    self.cfg["network"]["kill_switch"] = kill
+                    _, _, dns = self.render()
+                    self.assertEqual(len(dns), 1)
+                    front = next(iter(dns))
+                    self.assertFalse(any(line.startswith("server=") and not line.startswith("server=/")
+                                         for line in front.splitlines()))
+                    self.assertIn("server=/example.com/\n", front)
+        self.exits["west"]["ready"] = False
+        self.cfg["network"]["kill_switch"] = False
+        _, _, dns = self.render()
+        front = next(iter(dns))
+        self.assertIn("\nserver=127.0.0.1#53\n", front)
+        self.assertIn("server=/example.com/\n", front)
+        for target in ("blocked", "", None):
+            self.assertIsNone(r.dns_upstream(target, self.exits, fallback=True))
+        self.assertIsNone(r.dns_upstream("east", {"east": {"ready": True, "dns_port": "bad"}}, fallback=True))
+
     def test_scoped_native_and_proxy_dns(self):
         self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=True, interfaces=["tailscale0"])
         self.cfg["lists"].append(dict(id="native", domains=["british.tv"], cidrs=[], server="west"))
@@ -84,7 +107,7 @@ class Routing(unittest.TestCase):
         by_port = {port: conf for conf, port in dns.items()}
         for i, iface in enumerate(("br-lan", "tailscale0")):
             self.assertIn(f'iifname "{iface}" udp dport 53 redirect to :{r.DNS_BASE + i}', nft)
-            for slot, domain, target in ((1, "british.tv", "1.1.1.1@wg0"), (2, "example.com", "127.0.0.1#45555")):
+            for slot, domain, target in ((1, "british.tv", "10.64.0.1@wg0"), (2, "example.com", "127.0.0.1#45555")):
                 child = r.EXIT_DNS_BASE + slot + i * 256
                 self.assertIn(f"server=/{domain}/127.0.0.1#{child}\n", by_port[r.DNS_BASE + i])
                 self.assertIn("listen-address=127.0.0.1\n", by_port[child])

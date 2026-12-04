@@ -118,6 +118,10 @@ def live_queue():
         raise Skip("router has a private settings restore in progress")
     # update_status reads the cached updater state without downloading anything.
     require(isinstance(action(rpc, "update_status", {}).get("stage"), str), "invalid updater status")
+    for provider in ("azire", "ivpn", "mullvad", "mysterium", "nord", "pia"):
+        response = action(rpc, "provider_status", {"provider": provider})
+        require(isinstance(response.get("authenticated"), bool), "invalid saved-account status: " + provider)
+    print("  Verified the six saved-account status handlers", flush=True)
 
 
 def fixture_crud():
