@@ -50,6 +50,8 @@ From a local checkout on your Mac or Linux computer, run the command below with 
 bash scripts/test-rpi4.sh root@ROUTER
 ```
 
+If the Pi cannot reach GitHub, download its installer and `SHA256SUMS` on your computer into `dist/pi4-input/<version>/` before running the same command. The runner checks the file on both ends and can upgrade over SSH using the dependencies already installed on the Pi.
+
 The checks exercise LuCI’s backend, the installed worker, device and domain-list edits on temporary settings, and local proxy traffic. WireGuard, OpenVPN, Tor listeners, Multi-Path and kill-switch traffic tests use isolated networks when the router kernel supports them. Read each `SKIP` line for coverage. Verifying a paid VPN exit or a Tailscale exit node requires a configured account and a client.
 
 ## Set up one device
@@ -97,7 +99,7 @@ apk del luci-app-blankvpn blankvpn-cores
 
 ## Verified installations
 
-Version 0.2.0-2 passed a clean APK installation, RPC registration, device-rule save and removal in the official Raspberry Pi 4 firmware userspace, **iStoreOS 25.12.6 (2026110611)**. [Firmware test log](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47262160831/job/144803972341)
+Version 0.2.0-2 passed a clean APK installation, RPC registration, device-rule save and removal in the official Raspberry Pi 4 firmware userspace, **iStoreOS 25.12.6 (2026110611)**. The installed worker also assigned and cleared the downloaded China Rules snapshot and returned status for all six VPN account providers. [Firmware test log](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47262889012/job/144806431837)
 
 Version 0.1.0-2 installed on a physical **Raspberry Pi 4 Model B Rev 1.2**, iStoreOS **25.12.6 (2026110611)**. Its LuCI backend, worker, loopback SOCKS forwarding through Mihomo, Xray and sing-box, WireGuard tunnel traffic, per-device blocking, Multi-Path, and kill-switch behavior were exercised on the board. The OpenVPN hook on this version failed to locate `ip` after TLS negotiation. The [matching firmware userspace job](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47254655522/job/144778772254) also verified a fresh install and removal.
 

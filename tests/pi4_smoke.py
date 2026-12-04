@@ -84,8 +84,12 @@ def dashboard_status():
             and isinstance(status.get("runtime"), dict) and isinstance(status.get("devices"), list)
             and isinstance(status.get("lists"), list), "incomplete dashboard status")
     from list_store import CHINA_ID
-    require(any(row.get("id") == CHINA_ID and row.get("name") == "China Rules" and row.get("managed")
-                for row in status["lists"]), "the live dashboard is missing its managed China Rules row")
+    row = next((item for item in status["lists"] if item.get("id") == CHINA_ID), {})
+    require(row.get("name") == "China Rules" and row.get("managed"),
+            "the live dashboard is missing its managed China Rules row")
+    print("  Live China Rules: snapshot %s, destination %s" %
+          ("available" if status.get("china", {}).get("available") else "not downloaded",
+           "assigned" if row.get("server") else "unassigned"), flush=True)
 
 
 def action(rpc, name, args, wait_seconds=35):
@@ -124,6 +128,15 @@ def live_queue():
     print("  Verified the six saved-account status handlers", flush=True)
 
 
+def github_lookup():
+    try:
+        subprocess.run([sys.executable, "-c",
+                        "import socket; socket.getaddrinfo('github.com', 443, type=socket.SOCK_STREAM)"],
+                       check=True, capture_output=True, timeout=8)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        raise Skip("router could not resolve github.com; online package and list updates need working DNS") from None
+
+
 def fixture_crud():
     import extras
     import state
@@ -142,6 +155,20 @@ def fixture_crud():
         if not worker:
             try:
                 signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                if os.environ.get("BLANKVPN_TEST_CHINA_DIR"):
+                    fixture = Path(os.environ["BLANKVPN_TEST_CHINA_DIR"]).resolve(strict=True)
+
+                    def staged_snapshot(name, limit):
+                        require(name in ("manifest.json", "current.json.gz"), "unexpected snapshot filename")
+                        with (fixture / name).open("rb") as stream:
+                            data = stream.read(limit + 1)
+                        require(len(data) <= limit, "oversized staged snapshot")
+                        return data
+
+                    # Only the disposable worker reads these files. The installed importer
+                    # still checks both hashes, decompression bounds, domains and addresses.
+                    extras._fetch_china = staged_snapshot
+                    print("  Testing China Rules with the snapshot transferred from the SSH client", flush=True)
                 transport.worker()
             finally:
                 os._exit(1)
@@ -339,7 +366,7 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, stop)
     passed = skipped = failures = 0
-    for name, check in (("procd service and boot registration", services), ("LuCI view and rpcd guest ACL", acl),
+    for name, check in (("router DNS for online GitHub updates", github_lookup), ("procd service and boot registration", services), ("LuCI view and rpcd guest ACL", acl),
                         ("live LuCI status over ubus", dashboard_status), ("live read-only action queue", live_queue),
                         ("installed worker, temporary device and list CRUD, managed China destination changes", fixture_crud),
                         ("installed core executables", versions),

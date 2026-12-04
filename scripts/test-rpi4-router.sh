@@ -16,25 +16,57 @@ df -h /tmp /overlay
 version=$(cat packaging/version)
 case "$DISTRIB_RELEASE" in
     25.12|25.12.*)
+        series=25.12
         target="${version%-*}-r${version##*-}"
         inventory() { apk list --installed --manifest > "$PWD/.installed"; }
         installed() { awk -v pkg="$1" '$1==pkg {print $2}' "$PWD/.installed"; }
         ;;
     24.10|24.10.*)
         opkg print-architecture | awk '{print $2}' | grep -Fxq "$DISTRIB_ARCH" || die "opkg does not accept the Pi 4 package architecture."
+        series=24.10
         target=$version
         inventory() { opkg list-installed > "$PWD/.installed"; }
         installed() { awk -v pkg="$1" '$1==pkg {print $3}' "$PWD/.installed"; }
         ;;
     *) die "Unsupported iStoreOS version $DISTRIB_RELEASE." ;;
 esac
+cache="$PWD/dist/pi4-input/$version"
+asset="blankvpn-$version-istoreos-$series-$DISTRIB_ARCH.run"
+if [ -f "$cache/$asset" ]; then
+    (cd "$cache" &&
+        awk -v asset="$asset" '$2==asset { print $1 "  " asset; count++ } END { exit count != 1 }' SHA256SUMS >selected.sha256 &&
+        sha256sum -c selected.sha256) || die "The staged installer checksum does not match the release."
+fi
+install_release() {
+    if [ ! -f "$cache/$asset" ]; then
+        sh scripts/install.sh
+    elif [ "$1" = upgrade ] && [ "$series" = 25.12 ]; then
+        bundle="$PWD/upgrade"
+        sh "$cache/$asset" --extract "$bundle" || return 1
+        set -- "$bundle/luci-app-blankvpn-$target.noarch.apk" "$bundle/blankvpn-cores-$target.$DISTRIB_ARCH.apk"
+        [ -f "$1" ] && [ -f "$2" ] || die "The staged release lacks one of the matching APKs."
+        if apk add --simulate --no-network --allow-untrusted "$@"; then
+            echo "Installing the verified APKs offline using the Pi's installed dependencies."
+            apk add --no-network --allow-untrusted "$@"
+        else
+            echo "Native dependencies need the configured feeds. Running the verified local installer."
+            sh "$cache/$asset"
+        fi
+    else
+        sh "$cache/$asset"
+    fi
+}
+if [ -f "$cache/china-fixture/manifest.json" ] && [ -f "$cache/china-fixture/current.json.gz" ]; then
+    export BLANKVPN_TEST_CHINA_DIR="$cache/china-fixture"
+fi
+
 inventory
 app=$(installed luci-app-blankvpn)
 cores=$(installed blankvpn-cores)
 if [ -z "$app$cores" ]; then
     [ ! -e /etc/blankvpn/config.json ] || die "Existing Blank VPN settings found without an installed package. Review before starting the service."
     printf 'Installing Blank VPN %s on %s.\n' "$version" "$model"
-    sh scripts/install.sh || die "The release installer failed. Feature tests have not run."
+    install_release fresh || die "The release installer failed. Feature tests have not run."
     printf 'PASS release installer returned success\n'
 elif [ "$app" = "$target" ] && [ "$cores" = "$target" ]; then
     echo "Testing the existing installation ($target)."
@@ -44,7 +76,7 @@ from updater import _version
 a, c, target = map(_version, sys.argv[1:])
 sys.exit(0 if a <= target and c <= target else 1)' "$app" "$cores" "$target"; then
     echo "Upgrading Blank VPN app $app and cores $cores to $target."
-    sh scripts/install.sh || die "The release upgrade failed. See the package manager output above."
+    install_release upgrade || die "The release upgrade failed. See the package manager output above."
     echo "PASS release upgrade returned success"
 else
     die "Existing packages differ from this test release. App=${app:-absent} cores=${cores:-absent} expected=$target"
