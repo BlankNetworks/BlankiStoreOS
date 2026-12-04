@@ -29,6 +29,7 @@ ARCHES = ("x86_64", "aarch64_cortex-a72", "aarch64_cortex-a53", "aarch64_generic
 TAG = re.compile(r"([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})-(?:r)?([0-9]{1,6})")
 HEX = re.compile(r"[0-9a-f]{64}")
 LIMIT = 512 * 1024 * 1024
+TOR_NAMES = ("tor", "tor-basic", "tor-geoip")
 
 
 def _version(text):
@@ -188,6 +189,105 @@ def status():
     return result
 
 
+def tor_status():
+    result = state.read(ROOT / "tor-status.json", {"stage": "idle", "message": "Tor packages are checked on request."})
+    if result["stage"] in ("queued", "checking", "installing") and time.time() - result["updated"] > 45 and not _busy():
+        return {**result, "stage": "failed", "message": "The Tor update process was interrupted. Check the installed packages."}
+    return result
+
+
+def _tor_write(stage, message, **extras):
+    result = dict(stage=stage, message=message, updated=int(time.time()), **extras)
+    state.save(ROOT / "tor-status.json", result)
+    return result
+
+
+def _native_installed(manager, name):
+    if manager == "apk":
+        result = _run(["apk", "list", "--installed", "--manifest", name])
+        if result.returncode:
+            raise ValueError("Cannot read installed Tor packages from apk.")
+        versions = [row.split()[1] for row in result.stdout.splitlines()
+                    if len(row.split()) == 2 and row.split()[0] == name]
+    else:
+        result = _run(["opkg", "status", name])
+        if result.returncode:
+            raise ValueError("Cannot read installed Tor packages from opkg.")
+        versions = []
+        for section in result.stdout.strip().split("\n\n"):
+            fields = dict(line.split(": ", 1) for line in section.splitlines() if ": " in line)
+            if fields.get("Package") == name and fields.get("Status", "").split()[-1:] == ["installed"]:
+                versions.append(fields.get("Version", ""))
+    if len(versions) > 1:
+        raise ValueError("The package manager returned multiple Tor versions.")
+    return versions[0] if versions else ""
+
+
+def _tor_inventory(manager):
+    installed = {name: _native_installed(manager, name) for name in TOR_NAMES}
+    if not (installed["tor"] or installed["tor-basic"]):
+        raise ValueError("Install the native Tor package from the iStoreOS feeds before checking its updates.")
+    if installed["tor"] and installed["tor-basic"]:
+        raise ValueError("Both Tor package variants appear installed. Review the package database.")
+    packages = ["tor" if installed["tor"] else "tor-basic"]
+    if installed["tor-geoip"]:
+        packages.append("tor-geoip")
+    return installed, packages
+
+
+def _tor_plan():
+    _, _, manager = _platform()
+    installed, packages = _tor_inventory(manager)
+    try:
+        refreshed = _run([manager, "update"], 180)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Could not reach the configured iStoreOS package feeds. Check router DNS and HTTPS access.") from exc
+    if refreshed.returncode:
+        raise ValueError("Could not refresh the configured iStoreOS package feeds. Check router DNS, HTTPS access and feed availability.")
+    if manager == "apk":
+        preview = _run(["apk", "upgrade", "--simulate", "--no-network", *packages], 120)
+        if preview.returncode:
+            raise ValueError("The iStoreOS feeds could not resolve a safe Tor upgrade.")
+        actions = re.findall(r"\bUpgrading\s+(tor(?:-basic|-geoip)?)\s+\(", preview.stdout + "\n" + preview.stderr)
+        changed = [name for name in packages if name in actions]
+    else:
+        preview = _run(["opkg", "list-upgradable"], 30)
+        if preview.returncode:
+            raise ValueError("Could not inspect Tor upgrades in the configured iStoreOS feeds.")
+        available = {row.split(" - ", 1)[0] for row in preview.stdout.splitlines() if " - " in row}
+        changed = [name for name in packages if name in available]
+        if changed and _run(["opkg", "--noaction", "upgrade", *changed], 120).returncode:
+            raise ValueError("The iStoreOS feeds could not resolve a safe Tor upgrade.")
+    return {"installed": {name: installed[name] for name in packages}, "packages": changed,
+            "available": bool(changed), "manager": manager,
+            "message": "Native Tor update available from the configured iStoreOS feeds." if changed
+                       else "Native Tor packages are up to date in the configured iStoreOS feeds."}
+
+
+def _tor_upgrade():
+    _tor_write("checking", "Refreshing the configured iStoreOS package feeds.")
+    plan = _tor_plan()
+    if not plan["available"]:
+        return _tor_write("complete", plan["message"], **{k: v for k, v in plan.items() if k != "message"})
+    manager, packages = plan["manager"], plan["packages"]
+    prior = plan["installed"]
+    _tor_write("installing", "Upgrading native Tor packages from the configured iStoreOS feeds.",
+               **{k: v for k, v in plan.items() if k != "message"})
+    command = [manager, "upgrade", *packages]
+    if subprocess.run(command, stdin=subprocess.DEVNULL).returncode:
+        raise ValueError("The package manager could not complete the Tor upgrade. Check the router system log.")
+    installed, _ = _tor_inventory(manager)
+    if any(installed[name] == prior[name] for name in packages):
+        raise ValueError("The package manager did not confirm every Tor package update.")
+    # The client supervisor notices the changed Tor executable fingerprint.
+    # A public relay runs under a separate service and needs its own restart.
+    if state.load().get("relay", {}).get("enabled"):
+        if _run(["/etc/init.d/blankvpn-relay", "restart"], 45).returncode:
+            raise ValueError("Tor updated, but the public relay did not restart. Check its service status.")
+    return _tor_write("complete", "Native Tor packages updated from the iStoreOS feeds.",
+                      installed={name: installed[name] for name in prior}, packages=packages, available=False)
+
+
 def _busy():
     if not (ROOT / "job.lock").is_file():
         return False
@@ -317,9 +417,39 @@ def _upgrade(version):
 def action(cfg, verb, args):
     if verb == "update_status":
         return status()
+    if verb == "tor_update_status":
+        return tor_status()
+    if verb == "tor_update_check":
+        if (_busy() or status()["stage"] in ("queued", "downloading", "installing")
+                or tor_status()["stage"] in ("queued", "checking", "installing")):
+            raise ValueError("Another update is running.")
+        try:
+            plan = _tor_plan()
+        except ValueError as error:
+            _tor_write("failed", str(error)[:320])
+            raise
+        return _tor_write("checked", plan["message"], **{k: v for k, v in plan.items() if k != "message"})
+    if verb == "tor_update_install":
+        if (_busy() or status()["stage"] in ("queued", "downloading", "installing")
+                or tor_status()["stage"] in ("queued", "checking", "installing")):
+            raise ValueError("Another update is running.")
+        if not tor_status().get("available"):
+            raise ValueError("Check the native Tor packages before updating them.")
+        state.save(ROOT / "request.json", {"kind": "tor"})
+        answer = _tor_write("queued", "Starting the native Tor updater.")
+        try:
+            started = _run(["/etc/init.d/blankvpn-update", "start"])
+            if started.returncode:
+                raise ValueError("Could not start the Tor updater.")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            _tor_write("failed", "Could not start the Tor updater.")
+            raise ValueError("Could not start the Tor updater.")
+        return answer
     if verb not in ("update_install", "update_check"):
         raise ValueError("Unknown update operation.")
     current = status()
+    if tor_status()["stage"] in ("queued", "checking", "installing"):
+        raise ValueError("A native Tor update is running.")
     if current["stage"] in ("queued", "downloading", "installing") or _busy():
         if verb == "update_check":
             return current
@@ -329,7 +459,7 @@ def action(cfg, verb, args):
         return _write("checked", **plan)
     if args.get("version") != plan["version"] or not plan["available"]:
         raise ValueError("Select an available newer release.")
-    state.save(ROOT / "request.json", {"version": plan["version"]})
+    state.save(ROOT / "request.json", {"kind": "bundle", "version": plan["version"]})
     answer = _write("queued", "Starting the package updater.", version=plan["version"])
     try:
         result = _run(["/etc/init.d/blankvpn-update", "start"])
@@ -351,6 +481,13 @@ def worker():
         if not intent:
             return
         (ROOT / "request.json").unlink()
+        if intent.get("kind") == "tor":
+            try:
+                _tor_upgrade()
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                message = str(error) if isinstance(error, ValueError) else "Check network access and the native package feeds."
+                _tor_write("failed", message[:320])
+            return
         version = intent.get("version", "")
         try:
             _version(version)

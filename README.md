@@ -6,10 +6,10 @@ Choose the row that matches your installed iStoreOS version.
 
 | iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) | Raspberry Pi 4 (`aarch64_cortex-a72`) |
 | --- | --- | --- | --- |
-| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_cortex-a72.run) |
-| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_cortex-a72.run) |
+| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_cortex-a72.run) |
+| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_cortex-a72.run) |
 
-If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-4/blankvpn-0.2.0-4-istoreos-24.10-aarch64_cortex-a53.run).
+If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_cortex-a53.run).
 
 Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
 
@@ -39,7 +39,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-4/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-5/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -72,7 +72,19 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 | Multi-Path Settings | In each list’s destination menu, choose a saved exit, group or the local ISP, then save. China Rules has a permanent row. Use Get Rules on first use or Update to refresh it. Custom lists accept domains and IP ranges, with presets for Netflix, Hulu, WeChat and YouTube. |
 | Local Network | Whole-interface and per-device policies, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch rules. |
 | Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
-| System Settings | Check for package and core updates, inspect service errors, export routing backups or encrypted private backups, preview and confirm same-router restores. |
+| System Settings | Check and install application, bundled core and native Tor updates; refresh China Rules; inspect service errors; export routing or encrypted private backups and preview same-router restores. |
+
+### Update sources
+
+| Component | Update source and check |
+| --- | --- |
+| Application and Mihomo, Xray, sing-box, tun2socks | The latest [BlankiStoreOS release](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest). System Settings selects only packages matching the router's firmware series and architecture, verifies `SHA256SUMS` and package metadata, then upgrades the app and core package together or only the older component. |
+| Tor client, public relay binary and Tor GeoIP | The router's configured, signed iStoreOS `apk` or `opkg` feeds. **Check Tor packages** refreshes the feed and previews changes; **Update Tor packages** upgrades only the installed Tor variant and Tor GeoIP when available. An active Blank Tor client restarts with the new binary, and an enabled public relay restarts after the upgrade. |
+| China Rules | `manifest.json` and `current.json.gz` from [OPNSenseBlankVPN main](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/china-rules). The update verifies the compressed file's size and hashes, contents and counts before replacing the saved snapshot. |
+| Proxy subscriptions | The HTTPS URL saved for each subscription under Proxy Login. Refresh on demand or enable the six-hour automatic refresh for that subscription. |
+| VPN provider catalogs | Each provider's official API, refreshed from VPN Login. Imported VPN profiles remain under the provider's control. |
+
+Router DNS and HTTPS access must reach the selected source. A failed check leaves installed packages and the previous China Rules snapshot in place.
 
 **Firewall and DNS.** Each assigned service suffix uses the DNS listener for its selected exit and network scope (Local or Tailscale). Proxy client DNS uses DNS-over-HTTPS through that proxy. Proxy health checks require a DNS response and HTTPS egress. Turn off both software and hardware flow offloading before enabling routing. DNS-learned domain rules require a dnsmasq build with nftset support, commonly `dnsmasq-full`. Check with `dnsmasq --version`. Domain classification uses DNS queries visible to the router. Client-side encrypted DNS and cached answers can prevent a name from being learned. IPv4-only exits need a Kill Switch to prevent an unintended fallback. Review IPv6 behavior and actual egress on the client. Keep a second local management session available for your first whole-network test.
 

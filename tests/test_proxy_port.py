@@ -1,6 +1,7 @@
 import base64
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -24,6 +25,17 @@ def entries(*ids):
 
 
 class ProxyPort(unittest.TestCase):
+    def test_native_tor_binary_change_restarts_owned_client(self):
+        server = {"id": "tor-client", "core": "tor"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tor"
+            path.write_bytes(b"first")
+            with patch.object(proxy_runtime, "_bin", return_value=str(path)):
+                old = proxy_runtime._fingerprint(server)
+                path.write_bytes(b"second version")
+                os.utime(path, ns=(2_000_000_000, 2_000_000_000))
+                self.assertNotEqual(old, proxy_runtime._fingerprint(server))
+
     def test_rotation_and_shared_subscriptions(self):
         settings = {"groups": [{"members": ["pinned"]}]}
         proxies._merge(settings, entries("shared", "pinned", "retired"), "feed-a")

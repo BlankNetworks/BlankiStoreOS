@@ -54,7 +54,14 @@ def _key(server):
 
 def _fingerprint(server):
     format_id = TOR_FORMAT if server["core"] == "tor" else FORMAT
-    return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"), server.get("lan_socks")])
+    binary = None
+    if server["core"] == "tor":
+        try:
+            info = Path(_bin("tor")).stat()
+            binary = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except (OSError, ValueError):
+            pass
+    return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"), server.get("lan_socks"), binary])
 
 
 def _ports():

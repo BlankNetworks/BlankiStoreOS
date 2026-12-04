@@ -19,6 +19,7 @@ async function runChecks(source) {
 		network: { coverage: 'devices', interfaces: ['lan'], enabled: false },
 		tailscale_network: { coverage: 'devices', interfaces: ['tailscale0'], enabled: false },
 		interfaces: [{ name: 'lan', device: 'br-lan' }, { name: 'wan', device: 'eth1' }],
+		tor_update: { stage: 'idle', message: 'Tor packages are checked on request.' },
 		discovered: [{ name: 'Phone', ip: '192.168.1.9', mac: '02:00:00:00:00:01', interface: 'lan' }],
 		devices: [], lists: [], tailscale: { installed: true, running: true, peers: [], ips: [] },
 		relay: { enabled: false }, runtime: { enabled: false, exits: {}, errors: [] }
@@ -32,6 +33,11 @@ async function runChecks(source) {
 		status: async () => state,
 		action: async (name, args) => {
 			calls.push({ name, args });
+			if (name === 'tor_update_check') {
+				state.tor_update = { stage: 'checked', message: 'Native Tor update available.', available: true,
+					installed: { tor: '0.4.9.13-r1', 'tor-geoip': '0.4.9.13-r1' }, packages: ['tor'] };
+				return state.tor_update;
+			}
 			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300 }; return { ok: true, ...state.china }; }
 			if (name === 'list_destination') {
 				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
@@ -165,6 +171,13 @@ async function runChecks(source) {
 	click('Save list'); await tick();
 	const savedList = calls.filter(c => c.name === 'list_save').at(-1)?.args;
 	assert(savedList?.name === 'YouTube' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
+	click('System Settings');
+	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
+		root.textContent.includes('configured iStoreOS feeds') && root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
+		'Update sources are not identified in System Settings');
+	click('Check Tor packages'); await tick();
+	assert(calls.at(-1)?.name === 'tor_update_check' && button('Update Tor packages'),
+		'Tor package check did not expose the native feed update');
 	for (const name of ['Tor', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');

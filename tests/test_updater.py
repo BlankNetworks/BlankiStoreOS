@@ -127,6 +127,77 @@ class UpdateTest(unittest.TestCase):
                 self.assertEqual(updater.action({}, "update_check", {})["stage"], "installing")
                 plan.assert_not_called()
 
+    def test_tor_plan_uses_only_native_installed_packages_and_feeds(self):
+        commands = []
+        versions = {"tor": "0.4.9.13-r1", "tor-basic": "", "tor-geoip": "0.4.9.13-r1"}
+
+        def native(args, timeout=20, **kwargs):
+            commands.append(args)
+            if args[:3] == ["apk", "list", "--installed"]:
+                name = args[-1]
+                return subprocess.CompletedProcess(args, 0, f"{name} {versions[name]}\n" if versions[name] else "", "")
+            if args == ["apk", "update"]:
+                return subprocess.CompletedProcess(args, 0, "", "")
+            if args[:3] == ["apk", "upgrade", "--simulate"]:
+                return subprocess.CompletedProcess(args, 0, "(1/1) Upgrading tor (0.4.9.13-r1 -> 0.4.9.14-r1)\n", "")
+            raise AssertionError(args)
+
+        with patch.object(updater, "_platform", return_value=("25.12", "aarch64_cortex-a72", "apk")), \
+             patch.object(updater, "_run", side_effect=native):
+            plan = updater._tor_plan()
+        self.assertEqual(plan["packages"], ["tor"])
+        self.assertEqual(plan["installed"], {"tor": "0.4.9.13-r1", "tor-geoip": "0.4.9.13-r1"})
+        self.assertEqual(commands[-2:], [["apk", "update"],
+                         ["apk", "upgrade", "--simulate", "--no-network", "tor", "tor-geoip"]])
+
+    def test_tor_feed_failure_never_starts_upgrade(self):
+        with patch.object(updater, "_platform", return_value=("25.12", "aarch64_cortex-a72", "apk")), \
+             patch.object(updater, "_tor_inventory", return_value=({"tor": "0.4.9.13-r1"}, ["tor"])), \
+             patch.object(updater, "_run", return_value=subprocess.CompletedProcess([], 1, "", "feed unavailable")) as run:
+            with self.assertRaisesRegex(ValueError, "configured iStoreOS package feeds"):
+                updater._tor_plan()
+        run.assert_called_once_with(["apk", "update"], 180)
+
+    def test_opkg_tor_basic_preview_uses_only_configured_feed_candidates(self):
+        commands = []
+
+        def native(args, timeout=20):
+            commands.append(args)
+            if args[:2] == ["opkg", "status"]:
+                name = args[-1]
+                version = "0.4.9.13-1" if name != "tor" else ""
+                body = f"Package: {name}\nStatus: install ok installed\nVersion: {version}\n" if version else ""
+                return subprocess.CompletedProcess(args, 0, body, "")
+            if args == ["opkg", "list-upgradable"]:
+                return subprocess.CompletedProcess(args, 0, "tor-basic - 0.4.9.13-1 - 0.4.9.14-1\ntor-geoip - 0.4.9.13-1 - 0.4.9.14-1\n", "")
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with patch.object(updater, "_platform", return_value=("24.10", "aarch64_cortex-a72", "opkg")), \
+             patch.object(updater, "_run", side_effect=native):
+            plan = updater._tor_plan()
+        self.assertEqual(plan["packages"], ["tor-basic", "tor-geoip"])
+        self.assertEqual(commands[-3:], [["opkg", "update"], ["opkg", "list-upgradable"],
+                         ["opkg", "--noaction", "upgrade", "tor-basic", "tor-geoip"]])
+
+    def test_tor_upgrade_rechecks_and_restarts_only_active_relay(self):
+        plan = {"installed": {"tor": "0.4.9.13-r1", "tor-geoip": "0.4.9.13-r1"},
+                "packages": ["tor"], "available": True, "manager": "apk", "message": "available"}
+        commands = []
+
+        def native(args, timeout=20, **kwargs):
+            commands.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(updater, "ROOT", Path(tmp)), \
+             patch.object(updater, "_tor_plan", return_value=plan), \
+             patch.object(updater, "_tor_inventory", return_value=({"tor": "0.4.9.14-r1", "tor-geoip": "0.4.9.13-r1"}, ["tor", "tor-geoip"])), \
+             patch.object(updater, "_run", side_effect=native), \
+             patch.object(updater.state, "load", return_value={"relay": {"enabled": True}}), \
+             patch.object(updater.subprocess, "run", side_effect=native):
+            result = updater._tor_upgrade()
+        self.assertEqual(result["stage"], "complete")
+        self.assertEqual(commands, [["apk", "upgrade", "tor"], ["/etc/init.d/blankvpn-relay", "restart"]])
+
 
 if __name__ == "__main__":
     unittest.main()

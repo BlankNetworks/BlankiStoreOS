@@ -1066,12 +1066,19 @@ return view.extend({
 	},
 	updatePanel: function() {
 		let state = this.data.update || {};
+		let tor = this.data.tor_update || {};
 		const body = el('div', {}), reconnect = el('p', {}), panel = section('Package updates', body, reconnect);
-		let polling = false;
+		let polling = false, torPolling = false;
 		const active = () => ['queued', 'downloading', 'installing'].includes(state.stage);
+		const torActive = () => ['queued', 'checking', 'installing'].includes(tor.stage);
 		const status = async () => {
 			state = await this.api('update_status', {});
 			this.data.update = state;
+			draw();
+		};
+		const torStatus = async () => {
+			tor = await this.api('tor_update_status', {});
+			this.data.tor_update = tor;
 			draw();
 		};
 		const watch = () => {
@@ -1086,9 +1093,22 @@ return view.extend({
 			};
 			window.setTimeout(check, 5000);
 		};
+		const watchTor = () => {
+			if (torPolling || !torActive() || !this.write) return;
+			torPolling = true;
+			const check = async () => {
+				if (!panel.isConnected || this.page !== 'system') { torPolling = false; return; }
+				try { await torStatus(); reconnect.textContent = ''; }
+				catch (_) { reconnect.textContent = 'Waiting for LuCI to reconnect…'; }
+				if (torActive()) window.setTimeout(check, 5000);
+				else torPolling = false;
+			};
+			window.setTimeout(check, 5000);
+		};
 		const draw = () => {
 			const available = this.availableUpdate || {};
-			const nodes = [el('p', {}, state.message || available.message || 'Installed version ' + this.data.version)];
+			const nodes = [el('p', {}, 'Application and bundled Mihomo, Xray, sing-box and tun2socks: BlankNetworks/BlankiStoreOS release.'),
+				el('p', {}, state.message || available.message || 'Installed version ' + this.data.version)];
 			if (available.installed) nodes.push(table(['Package', 'Installed', 'Published'], [
 				['Blank VPN & Proxy', available.installed, available.version || '—'],
 				['Proxy cores', available.cores_installed || 'Unavailable', available.version || '—']
@@ -1109,8 +1129,38 @@ return view.extend({
 				}, true));
 			}
 			if (this.write && state.stage && state.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Update status refreshed.')));
+			const torRows = Object.entries(tor.installed || {}).map(([name, version]) => [name, version]);
+			const torNodes = [el('p', {}, 'Tor and Tor GeoIP: native packages from this router’s configured iStoreOS feeds.'),
+				el('p', {}, tor.message || 'Check the feed for native Tor updates.')];
+			if (torRows.length) torNodes.push(table(['Package', 'Installed'], torRows));
+			if (this.write && !torActive()) {
+				torNodes.push(button('Check Tor packages', () => this.work(async () => {
+					tor = await this.api('tor_update_check', {});
+					this.data.tor_update = tor;
+					draw();
+				}, false, 'Tor package check completed.')));
+				if (tor.available && (tor.packages || []).length) torNodes.push(button('Update Tor packages', () => {
+					if (!window.confirm('Upgrade ' + tor.packages.join(', ') + ' from the configured iStoreOS feeds?')) return;
+					this.work(async () => {
+						tor = await this.api('tor_update_install', {});
+						this.data.tor_update = tor;
+						draw();
+					}, false, 'Tor upgrade requested.');
+				}, true));
+			}
+			if (this.write && tor.stage && tor.stage !== 'idle') torNodes.push(button('Refresh Tor update status', () => this.work(torStatus, false, 'Tor update status refreshed.')));
+			nodes.push(section('Native Tor', ...torNodes));
+			const china = this.data.china || {};
+			nodes.push(section('China Rules snapshot',
+				el('p', {}, 'Source: BlankNetworks/OPNSenseBlankVPN main. The manifest and compressed list are checked before installation.'),
+				el('p', {}, china.error || (china.available ?
+					china.domains.toLocaleString() + ' domains · ' + (china.ipv4 + china.ipv6).toLocaleString() + ' IP ranges' : 'No snapshot installed.')),
+				this.write && button(china.available ? 'Update China Rules' : 'Get China Rules', () =>
+					this.mutate('china_update', {}, 'China Rules updated.'))));
+			nodes.push(el('p', {}, 'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
 			body.replaceChildren(...nodes);
 			watch();
+			watchTor();
 		};
 		draw();
 		return panel;

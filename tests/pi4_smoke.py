@@ -114,6 +114,7 @@ def live_queue():
         return ubus("blankvpn", method, args)
 
     import state
+    import updater
 
     config = state.ETC / "config.json"
     if config.is_file() and config.stat().st_size > 1024 * 1024:
@@ -122,6 +123,11 @@ def live_queue():
         raise Skip("router has a private settings restore in progress")
     # update_status reads the cached updater state without downloading anything.
     require(isinstance(action(rpc, "update_status", {}).get("stage"), str), "invalid updater status")
+    require(isinstance(action(rpc, "tor_update_status", {}).get("stage"), str), "invalid Tor updater status")
+    _, _, manager = updater._platform()
+    installed_tor, packages = updater._tor_inventory(manager)
+    require(all(installed_tor[name] for name in packages), "native Tor packages are missing")
+    print("  Native Tor packages: " + ", ".join(name + " " + installed_tor[name] for name in packages), flush=True)
     for provider in ("azire", "ivpn", "mullvad", "mysterium", "nord", "pia"):
         response = action(rpc, "provider_status", {"provider": provider})
         require(isinstance(response.get("authenticated"), bool), "invalid saved-account status: " + provider)

@@ -50,7 +50,8 @@ def public(fast=False):
         snapshot = dict(interfaces=interfaces, discovered=discovered, **extras.status(cfg))
         state.save(state.RUN / "inventory.json", snapshot)
     china = extras.china_info()
-    return {**snapshot, "china":china, "ok": True, "version": state.VERSION, "update":updater.status(),
+    return {**snapshot, "china":china, "ok": True, "version": state.VERSION,
+            "update":updater.status(), "tor_update":updater.tor_status(),
             **{k:cfg[k] for k in ("enabled","network","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
             "lists":[list_summary(row, china) for row in list_store.displayed(cfg["lists"])],
@@ -227,8 +228,6 @@ def edit(cfg, name, args):
             with state.lock("runtime"):
                 return proxies.action(cfg,name,args)
         return proxies.action(cfg,name,args)
-    elif name in ("update_check","update_install","update_status"):
-        return updater.action(cfg,name,args)
     elif name == "china_update":
         china = extras.update_china(cfg)
         row = find(list_store.displayed(cfg["lists"]), list_store.CHINA_ID)
@@ -242,6 +241,11 @@ def edit(cfg, name, args):
 def dispatch(name,args):
     if not isinstance(args,dict) or not isinstance(name,str):
         raise ValueError("Invalid action")
+    if name in ("update_check", "update_install", "update_status",
+                "tor_update_check", "tor_update_install", "tor_update_status"):
+        # Release and feed requests have their own updater lock; do not hold the
+        # settings lock while the router waits on a remote host or package feed.
+        return updater.action({}, name, args)
     prepared = None
     if name == "list_save" and "domains" in args and "cidrs" in args:
         # Parsing large uploads does not need the router's settings lock. Reference
