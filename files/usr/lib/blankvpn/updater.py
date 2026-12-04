@@ -377,9 +377,15 @@ def _upgrade(version):
     manager = plan["manager"]
     checks = _checksums(version, [r[1] for r in wanted])
     _write("downloading", "Verifying the release packages.", version=version)
-    staging = Path("/tmp")
     disk = Path("/overlay") if Path("/overlay").is_mount() else Path("/")
-    _space(staging, 8 * 1024 * 1024 + sum(asset["size"] for _, _, asset in wanted))
+    download_bytes = 8 * 1024 * 1024 + sum(asset["size"] for _, _, asset in wanted)
+    staging = Path("/tmp")
+    try:
+        _space(staging, download_bytes)
+    except ValueError:
+        # Small routers may have a tiny RAM-backed /tmp but enough writable flash.
+        _space(disk, download_bytes + 64 * 1024 * 1024)
+        staging = disk
     with tempfile.TemporaryDirectory(prefix="blankvpn-update.", dir=staging) as tmp:
         files = []
         needed = 8 * 1024 * 1024

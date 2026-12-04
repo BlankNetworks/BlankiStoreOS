@@ -151,12 +151,14 @@ return view.extend({
 		this.serverPages = {};
 		this.working = false;
 		this.banner = el('div', { class: 'bv-message', role: 'status', 'aria-live': 'polite' });
-		this.routeState = el('p', {});
+		try { this.appearance = window.localStorage.getItem('blankvpn-appearance') || 'system'; }
+		catch (_) { this.appearance = 'system'; }
+		if (!['system', 'day', 'night'].includes(this.appearance)) this.appearance = 'system';
 		this.nav = el('nav', { class: 'bv-tabs', 'aria-label': 'Blank VPN & Proxy pages' });
 		this.content = el('div', {});
-		this.base = el('div', { class: 'blankvpn' },
+		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
 			el('link', { rel: 'stylesheet', href: L.resource('blankvpn/dashboard.css') }),
-			el('header', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy'), this.routeState),
+			el('header', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy')),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
 			this.nav, this.banner, this.content);
 		this.redraw();
@@ -167,7 +169,6 @@ return view.extend({
 		this.labels = new Map([['', 'Unassigned'], ['direct', 'Direct'], ['blocked', 'Blocked']]);
 		for (const server of d.servers || []) this.labels.set(server.id, server.name || server.id);
 		for (const group of d.groups || []) this.labels.set(group.id, 'Group · ' + (group.name || group.id));
-		this.updateRouteStatus();
 		const tabs = [];
 		for (const [key, name] of Object.entries(pageNames)) {
 			if (key === 'tailscale' && !d.tailscale) continue;
@@ -183,16 +184,6 @@ return view.extend({
 			tailscale: this.tailscalePage, system: this.systemPage
 		};
 		this.content.replaceChildren(pages[this.page].call(this));
-	},
-	updateRouteStatus: function() {
-		const d = this.data;
-		const runtime = d.runtime || {};
-		const errors = runtime.errors || [];
-		if (errors.length) this.routeState.textContent = 'Routing needs attention · ' + errors[0];
-		else if (d.enabled && runtime.enabled) this.routeState.textContent = 'VPN routing enabled';
-		else if (d.enabled) this.routeState.textContent = 'VPN routing requested · waiting for service';
-		else this.routeState.textContent = 'VPN routing off';
-		this.routeState.className = d.enabled && runtime.enabled && !errors.length ? 'bv-on' : '';
 	},
 	notice: function(message, error) {
 		this.banner.setAttribute('role', error ? 'alert' : 'status');
@@ -216,7 +207,6 @@ return view.extend({
 				transport.status().then(checked).then(data => {
 					if (this.statusGeneration === generation) {
 						this.data = data;
-						this.updateRouteStatus();
 					}
 				}).catch(() => {}); // The router already confirmed the change.
 			} else if (refresh) {
@@ -259,6 +249,36 @@ return view.extend({
 				throw error;
 			}
 		}, true, message, result => this.applyConfirmedEdit(action, sent, result));
+	},
+	chinaUpdate: function() {
+		return this.work(async () => {
+			try { return await this.api('china_update', {}); }
+			catch (error) {
+				if (!/router dns cannot resolve|router cannot reach/i.test(error.message || '')) throw error;
+				this.notice('Router download failed. Fetching the verified snapshot through this browser…');
+				const base = 'https://api.github.com/repos/BlankNetworks/OPNSenseBlankVPN/';
+				const get = async path => {
+					const response = await fetch(base + path, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+					if (!response.ok || new URL(response.url).origin !== 'https://api.github.com')
+						throw Error('GitHub did not return the OPNsense China snapshot.');
+					return response.json();
+				};
+				const commit = (await get('commits/main')).sha;
+				if (!/^[a-f0-9]{40}$/.test(commit || '')) throw Error('GitHub did not return a valid OPNsense commit.');
+				const content = async name => {
+					const file = await get('contents/data/china-rules/' + name + '?ref=' + commit);
+					if (file.encoding !== 'base64' || typeof file.content !== 'string') throw Error('GitHub returned an unsupported China snapshot.');
+					return file.content.replace(/\s/g, '');
+				};
+				try {
+					const manifest = new TextDecoder().decode(Uint8Array.from(atob(await content('manifest.json')), c => c.charCodeAt(0)));
+					const snapshot = await content('current.json.gz');
+					return await this.api('china_import', { manifest, snapshot });
+				} catch (browserError) {
+					throw Error('Router DNS failed and the browser-assisted China update failed: ' + browserError.message);
+				}
+			}
+		}, true, 'China Rules updated.');
 	},
 	applyConfirmedEdit: function(action, sent, result) {
 		let key, row, id = sent.id;
@@ -330,8 +350,8 @@ return view.extend({
 		const key = this.provider;
 		const parts = [];
 		if (this.write) {
-			parts.push(section('VPN service', field('Provider', provider)));
-			if (loginFields[key]) parts.push(this.providerAccount(key));
+			parts.push(section('VPN Service', field('VPN service', provider),
+				loginFields[key] && this.providerAccount(key)));
 			parts.push(this.importVPN(key));
 			parts.push(this.manualOpenVPN(key));
 			parts.push(this.attachVPN(key));
@@ -341,7 +361,7 @@ return view.extend({
 	},
 	providerAccount: function(key) {
 		if (Object.prototype.hasOwnProperty.call(this.accounts, key)) return this.providerPanel(key);
-		const slot = section(vpnServices[key], el('p', { role: 'status' }, 'Checking saved login…'));
+		const slot = el('div', { class: 'bv-provider-body' }, el('p', { role: 'status' }, 'Checking saved login…'));
 		if (!this.accountReads.has(key)) {
 			const read = this.api('provider_status', { provider: key }).then(reply => {
 				this.accounts[key] = reply;
@@ -363,7 +383,7 @@ return view.extend({
 		const secure = window.location.protocol !== 'http:';
 		if (!secure) {
 			const url = new URL(window.location.href); url.protocol = 'https:';
-			return section(vpnServices[key], el('p', {}, 'Sign in to your VPN account over HTTPS. ',
+			return el('div', { class: 'bv-provider-body' }, el('p', {}, 'Sign in to your VPN account over HTTPS. ',
 				el('a', { href: url.href }, 'Open LuCI over HTTPS')));
 		}
 		if (auth.message) parts.push(el('p', { role: 'status' }, auth.message));
@@ -408,7 +428,7 @@ return view.extend({
 			}, true, () => this.accounts[key].authenticated ? 'Saved login available.' : 'No active login.'))));
 		}
 		if (!auth.authenticated) {
-			const panel = section(vpnServices[key], parts);
+			const panel = el('div', { class: 'bv-provider-body' }, parts);
 			if (key === 'mysterium' && auth.pending) {
 				// Poll only while the visible approval belongs to this page. The manual check stays available.
 				const poll = async () => {
@@ -485,7 +505,7 @@ return view.extend({
 				field('Tunnel name (optional)', name), key === 'mullvad' && field('WireGuard port', port))));
 			if (key === 'mullvad') parts.push(actions(addMatches));
 		}
-		return section(vpnServices[key], parts);
+		return el('div', { class: 'bv-provider-body' }, parts);
 	},
 	importVPN: function(provider) {
 		const ovpn = ['openvpn', 'express', 'vypr'].includes(provider);
@@ -602,25 +622,37 @@ return view.extend({
 		const name = input(saved.name || 'Tor', { required: true, maxlength: 80 });
 		const country = input(saved.country || '', { maxlength: 2, pattern: '[A-Za-z]{2}', placeholder: 'Any country' });
 		const lan = check(saved.lan_socks);
+		const enabled = check(Boolean(saved.id) && saved.enabled !== false);
 		const status = el('div', {});
 		const panels = [];
-		if (this.write) {
-			panels.push(section('Tor client', form(() => this.mutate('proxy_tor', () => ({
-				name: name.value.trim(), country: country.value.trim().toUpperCase(), lan_socks: lan.checked
-			}), 'Tor exit saved.'), saved.id ? 'Save Tor settings' : 'Add Tor exit',
+		const test = button('Test Status', () => this.work(async () => {
+			const r = await this.api('proxy_tor_status', {});
+			const rows = [['Bootstrap', r.bootstrap == null ? 'Unknown' : r.bootstrap + '%'],
+				['Ready', r.ready ? 'Yes' : 'No']];
+			if (r.local_host && r.local_port) rows.push(['Router SOCKS5', r.local_host + ':' + r.local_port]);
+			if (r.lan_host && r.lan_port) rows.push(['LAN SOCKS5', r.lan_host + ':' + r.lan_port]);
+			if (enabled.checked && r.ready && saved.id) {
+				const check = await this.api('server_test', { id: saved.id });
+				rows.push(['Tor exit', check.is_tor ? 'Confirmed' + (check.exit_ip ? ' · ' + check.exit_ip : '') : 'Unconfirmed']);
+			}
+			status.replaceChildren(table(['Setting', 'Value'], rows), el('p', {},
+				'For manual SOCKS5 use, send hostname lookups through the proxy.'));
+		}, false, 'Tor status refreshed.'));
+		test.disabled = !enabled.checked;
+		if (this.write) enabled.onchange = async () => {
+			const result = await this.mutate('proxy_tor', {
+				name: saved.name || 'Tor', country: saved.country || '', lan_socks: Boolean(saved.lan_socks),
+				enabled: enabled.checked
+			}, enabled.checked ? 'Tor enabled.' : 'Tor disabled.');
+			if (!result) enabled.checked = Boolean(saved.id) && saved.enabled !== false;
+		};
+		panels.push(section('Tor', this.write && checkLabel('Enable Tor', enabled), actions(test), status,
+			this.write && detail('Tor options', form(() => this.mutate('proxy_tor', () => ({
+				name: name.value.trim(), country: country.value.trim().toUpperCase(), lan_socks: lan.checked,
+				enabled: enabled.checked
+			}), 'Tor settings saved.'), 'Save Tor options',
 				grid(field('Exit name', name), field('Preferred exit country (two-letter code)', country)),
-				actions(checkLabel('Allow SOCKS connections from the LAN', lan))),
-				actions(button('Check Tor client status', () => this.work(async () => {
-					const r = await this.api('proxy_tor_status', {});
-					const rows = [['Bootstrap', r.bootstrap == null ? 'Unknown' : r.bootstrap + '%'],
-					['Ready', r.ready ? 'Yes' : 'No']];
-					if (r.local_host && r.local_port) rows.push(['Router SOCKS5', r.local_host + ':' + r.local_port]);
-					if (r.lan_host && r.lan_port) rows.push(['LAN SOCKS5', r.lan_host + ':' + r.lan_port]);
-					status.replaceChildren(table(['Setting', 'Value'], rows), el('p', {},
-						'For manual SOCKS5 use, enable remote DNS in the client so Tor resolves destination hostnames.'));
-				}, false, 'Tor client status refreshed.'))), status));
-		}
-		panels.push(this.serverTable('tor'));
+				actions(checkLabel('Allow SOCKS connections from the LAN', lan))))));
 		if (this.data.relay) panels.push(this.relayPanel(this.data.relay));
 		return el('div', {}, panels);
 	},
@@ -913,7 +945,7 @@ return view.extend({
 				ping.setAttribute('aria-label', 'Ping destination for ' + title);
 				controls.push(ping);
 				if (managed) {
-					controls.push(button(china.available ? 'Update' : 'Get Rules', () => this.mutate('china_update', {}, 'China Rules updated.')));
+					controls.push(button(china.available ? 'Update' : 'Get Rules', () => this.chinaUpdate()));
 				} else {
 					controls.push(button('Edit', () => this.work(async () => {
 						edit.replaceChildren(editor(await get(item.id))); edit.scrollIntoView({ block: 'nearest' });
@@ -933,8 +965,8 @@ return view.extend({
 			const status = item.enabled === false ? 'Disabled' : !saved ? 'Unassigned' : this.data.enabled ? 'Assigned' : 'Assigned · routing off';
 			return [heading, destination, status, pingResult, this.write && actions(...controls)];
 		});
-		return el('div', {}, section('Saved Multi-Path lists', table(['List', 'Destination', 'Routing', 'Ping', 'Actions'], rows,
-			'No saved lists.')), edit);
+		return section('Multi-Path Settings', edit, el('h3', {}, 'Saved Multi-Path lists'),
+			table(['List', 'Destination', 'Routing', 'Ping', 'Actions'], rows, 'No saved lists.'));
 	},
 	ruleFields: function(rule) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
@@ -965,13 +997,11 @@ return view.extend({
 	networkPanel: function(tail) {
 		const policy = (tail ? this.data.tailscale_network : this.data.network) || {};
 		const enabled = Boolean(policy.enabled);
-		const coverage = select([['devices', 'Only devices I choose'], ['whole', 'Whole-Network coverage']], policy.coverage || 'devices');
+		const coverage = select([['devices', 'Selected devices only'], ['whole', 'Every device on selected LANs']], policy.coverage || 'devices');
 		const rules = this.ruleFields(policy);
 		const interfaces = (this.data.interfaces || []).filter(i => !['wan', 'wan6', 'lo', 'loopback', 'tailscale0'].includes(i.name)).map(i => [i, check((policy.interfaces || ['lan']).includes(i.name))]);
 		const ifacePanel = el('div', { class: 'bv-checks' }, interfaces.map(([i, node]) =>
 			checkLabel(i.name + (i.device && i.device !== i.name ? ' (' + i.device + ')' : ''), node)));
-		rules.nodes.hidden = coverage.value !== 'whole';
-		coverage.onchange = () => { rules.nodes.hidden = coverage.value !== 'whole'; };
 		const save = enable => this.mutate('network_save', () => {
 			if (enable === false) return { enabled: false, scope: tail ? 'tailscale' : 'local' };
 			const cfg = { coverage: coverage.value, interfaces: tail ? ['tailscale0'] : interfaces.filter(([, c]) => c.checked).map(([i]) => i.name) };
@@ -981,10 +1011,18 @@ return view.extend({
 			return Object.assign(cfg, coverage.value === 'whole' ? rules.read() :
 				{ mode: 'off', server: '', kill_switch: policy.kill_switch !== false });
 		}, enable === false ? 'Routing disabled.' : enable === true ? 'Routing enabled.' : 'Network settings saved.');
-		if (!this.write) return section(tail ? 'Tailscale routing' : 'Network coverage', el('p', {},
-			(enabled ? 'Enabled' : 'Off') + ' · ' + (policy.coverage === 'whole' ? 'Whole-Network coverage' : 'Only devices I choose')));
-		return section(tail ? 'Tailscale routing' : 'Network coverage', field('Coverage', coverage),
-			!tail && el('div', {}, el('strong', {}, 'Managed interfaces'), ifacePanel), rules.nodes,
+		if (!this.write) return section(tail ? 'Tailscale routing' : 'Local routing', el('p', {},
+			(enabled ? 'Enabled' : 'Off') + ' · ' + (policy.coverage === 'whole' ? 'Every device on selected LANs' : 'Selected devices only')));
+		const help = el('p', { class: 'bv-help' });
+		const explain = () => {
+			help.textContent = coverage.value === 'whole'
+				? 'All devices on the selected LANs use the rule below. Add a device rule to override it.'
+				: 'Only devices with a saved rule below use Blank VPN routing. Other devices keep their normal connection.';
+			rules.nodes.hidden = coverage.value !== 'whole';
+		};
+		coverage.onchange = explain; explain();
+		return section(tail ? 'Tailscale routing' : 'Local routing', field('Apply routing to', coverage), help,
+			!tail && el('div', {}, el('strong', {}, 'LANs and VLANs'), ifacePanel), rules.nodes,
 			actions(button('Save', () => save(undefined)), button(enabled ? 'Disable VPN' : 'Save and Enable VPN', () => save(!enabled), !enabled)));
 	},
 	devicePanel: function(tail) {
@@ -1017,12 +1055,14 @@ return view.extend({
 			edit.scrollIntoView({ block: 'nearest' });
 		};
 		const mname = id => { const m = modes.find(p => p[0] === id); return m ? m[1] : id; };
-		return el('div', {}, section('Device rules', actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))),
+		return el('div', {}, section('Saved device rules', el('p', { class: 'bv-help' },
+			'Choose a routing mode and destination for each device. These rules can override whole-network routing.'),
+			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))),
 			table(['Device', 'Interface', 'IP address', 'MAC', 'Routing mode', 'Server', 'Status', 'Actions'],
 				rules.map(d => [d.name || '—', d.interface, d.ip, d.mac || '—', mname(d.mode), d.server ? this.labelFor(d.server) : '—',
 				d.enabled === false ? 'Disabled' : d.kill_switch ? 'Enabled · Kill Switch' : 'Enabled', this.write && actions(
 					button('Edit', () => open(d)), button('Remove', () => this.remove('device rule', d, 'device_delete')))]), 'No saved device rules.')),
-			edit, section(tail ? 'Tailnet peers' : 'Discovered devices', table(['Name', 'Interface', 'IP address', 'MAC', 'Rule'],
+			edit, section(tail ? 'Tailnet peers' : 'Devices seen on the LAN', table(['Name', 'Interface', 'IP address', 'MAC', 'Rule'],
 				discovered.map(d => {
 					const rule = rules.find(r => r.interface === d.interface && ((d.mac && r.mac &&
 						d.mac.toLowerCase() === r.mac.toLowerCase()) || (d.ip && d.ip === r.ip)));
@@ -1030,7 +1070,12 @@ return view.extend({
 						button(rule ? 'Edit rule' : 'Assign', () => open(rule || d)) : rule ? 'Assigned' : '—'];
 				}), 'No devices reported.')));
 	},
-	networkPage: function() { return el('div', {}, this.networkPanel(false), this.devicePanel(false)); },
+	networkPage: function() {
+		const errors = (this.data.runtime || {}).errors || [];
+		return el('div', {}, errors.length > 0 && section('Routing needs attention',
+			el('ul', {}, errors.map(e => el('li', {}, typeof e === 'string' ? e : e.message || JSON.stringify(e))))),
+			this.networkPanel(false), this.devicePanel(false));
+	},
 	tailscalePage: function() {
 		const ts = this.data.tailscale || {}, links = [];
 		for (const host of [ts.hostname, ...(ts.ips || [])].filter(Boolean)) {
@@ -1176,8 +1221,7 @@ return view.extend({
 				el('p', {}, 'Source: BlankNetworks/OPNSenseBlankVPN main. The manifest and compressed list are checked before installation.'),
 				el('p', {}, china.error || (china.available ?
 					china.domains.toLocaleString() + ' domains · ' + (china.ipv4 + china.ipv6).toLocaleString() + ' IP ranges' : 'No snapshot installed.')),
-				this.write && button(china.available ? 'Update China Rules' : 'Get China Rules', () =>
-					this.mutate('china_update', {}, 'China Rules updated.'))));
+				this.write && button(china.available ? 'Update China Rules' : 'Get China Rules', () => this.chinaUpdate())));
 			nodes.push(el('p', {}, 'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
 			body.replaceChildren(...nodes);
 			watch();
@@ -1187,15 +1231,14 @@ return view.extend({
 		return panel;
 	},
 	systemPage: function() {
-		const runtime = this.data.runtime || {}, errors = runtime.errors || [];
-		const entries = Array.isArray(runtime.exits) ? runtime.exits.map(e => [e.id, e]) : Object.entries(runtime.exits || {});
-		return el('div', {}, section('Routing status',
-			el('p', {}, 'Package version ' + (this.data.version || 'unknown')), actions(button('Refresh', () => this.refresh()),
-				this.write && button(this.data.enabled ? 'Reapply configuration' : 'Enable VPN routing', () => this.mutate('apply', {}, 'Routing configuration applied.')),
-				this.write && this.data.enabled && button('Disable VPN', () => this.mutate('disable', {}, 'Routing disabled.'))),
-			errors.length > 0 && el('ul', {}, errors.map(e => el('li', {}, typeof e === 'string' ? e : e.message || JSON.stringify(e)))),
-			table(['Exit', 'Interface', 'State'], entries.map(([id, e]) => [this.labelFor(id), e.device || e.ifname || e.interface || '—',
-			e.error || e.state || (e.ready === true ? 'Ready' : e.ready === false ? 'Unavailable' : '—')]), 'No active exits.')),
+		const appearance = select([['system', 'System theme'], ['day', 'Day'], ['night', 'Night']], this.appearance);
+		appearance.onchange = () => {
+			this.appearance = appearance.value;
+			this.base.setAttribute('data-appearance', appearance.value);
+			try { window.localStorage.setItem('blankvpn-appearance', appearance.value); } catch (_) { /* Browser storage may be disabled. */ }
+		};
+		return el('div', {}, section('System Settings', field('Appearance', appearance),
+			el('p', { class: 'bv-help' }, 'Package version ' + (this.data.version || 'unknown'))),
 			this.updatePanel(), this.write && section('Back up and restore', el('p', {}, 'Restore on the router that created the backup. Disable routing before restoring.'),
 				this.backupPanel(false), this.backupPanel(true)));
 	}

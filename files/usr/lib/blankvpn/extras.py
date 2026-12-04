@@ -1,5 +1,6 @@
 """Router-scoped backups, managed China destinations, and optional Tailscale integration."""
 import base64
+import binascii
 import copy
 import gzip
 import hashlib
@@ -12,11 +13,13 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import list_store
 import relay
 import shutil
 import subprocess
 import tempfile
+from urllib.error import URLError
 from urllib.request import urlopen
 
 STATE = Path('/etc/blankvpn')
@@ -156,10 +159,15 @@ def _advertise(enabled):
 
 def _fetch_china(name, limit):
     # Both files always come from the same project and fixed paths.
-    with urlopen(CHINA_SOURCE + name, timeout=25) as stream:
-        if stream.geturl() != CHINA_SOURCE + name:
-            raise ValueError('Unexpected China snapshot download location.')
-        raw = stream.read(limit + 1)
+    try:
+        with urlopen(CHINA_SOURCE + name, timeout=25) as stream:
+            if stream.geturl() != CHINA_SOURCE + name:
+                raise ValueError('Unexpected China snapshot download location.')
+            raw = stream.read(limit + 1)
+    except URLError as error:
+        if isinstance(error.reason, socket.gaierror):
+            raise ValueError('Router DNS cannot resolve raw.githubusercontent.com. Check the router DNS or use the browser-assisted China update.') from error
+        raise ValueError('The router cannot reach the OPNsense China snapshot. Check its internet connection or use the browser-assisted update.') from error
     if len(raw) > limit:
         raise ValueError('China routing data exceeds the download limit.')
     return raw
@@ -230,12 +238,20 @@ def china_info():
     return result
 
 
-def update_china(config=None):
+def update_china(config=None, manifest_raw=None, raw=None):
     failure = STATE / 'china-rules-last-error.txt'
     try:
-        manifest = json.loads(_fetch_china('manifest.json', 65536))
-        raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
+        if manifest_raw is None and raw is None:
+            manifest_raw = _fetch_china('manifest.json', 65536)
+            raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
+        if not isinstance(manifest_raw, bytes) or len(manifest_raw) > 65536 or not isinstance(raw, bytes) or len(raw) > 4 * 1024 * 1024:
+            raise ValueError('Invalid China snapshot upload size.')
+        manifest = json.loads(manifest_raw)
         counts = _check_china(manifest, raw)
+        # Keep enough overlay for an atomic replacement and later settings writes.
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(STATE).free < 8 * 1024 * 1024 + 3 * len(raw):
+            raise ValueError('Insufficient writable storage for the China snapshot. Free at least 8 MiB plus three times the download size.')
         if config is not None:
             assigned = [row for row in config.get('lists', []) if row.get('enabled', True) and row.get('server')]
             managed = [row for row in assigned if row.get('builtin') == 'china']
@@ -266,6 +282,18 @@ def update_china(config=None):
     except OSError:
         pass
     return info
+
+
+def import_china(config, args):
+    manifest = args.get('manifest')
+    snapshot = args.get('snapshot')
+    if not isinstance(manifest, str) or len(manifest.encode()) > 65536 or not isinstance(snapshot, str) or len(snapshot) > 6 * 1024 * 1024:
+        raise ValueError('Invalid browser-assisted China snapshot.')
+    try:
+        raw = base64.b64decode(snapshot, validate=True)
+    except binascii.Error as error:
+        raise ValueError('Invalid browser-assisted China snapshot encoding.') from error
+    return update_china(config, manifest.encode(), raw)
 
 
 def expand_lists(config, snapshot=None):

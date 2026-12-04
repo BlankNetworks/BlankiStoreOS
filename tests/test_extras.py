@@ -1,4 +1,5 @@
 import copy
+import base64
 import gzip
 import hashlib
 import importlib.util
@@ -111,6 +112,11 @@ class ExtrasTests(unittest.TestCase):
         with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), raw]):
             extras.update_china()
         self.assertEqual(extras.china_info()['sources'], manifest['sources'])
+        with patch.object(extras, '_fetch_china', side_effect=AssertionError('browser import fetched from router')):
+            extras.import_china(self.config, {'manifest': json.dumps(manifest), 'snapshot': base64.b64encode(raw).decode()})
+        self.assertTrue(extras.china_info()['available'])
+        with self.assertRaisesRegex(ValueError, 'encoding'):
+            extras.import_china(self.config, {'manifest': json.dumps(manifest), 'snapshot': 'not base64!'})
         with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), b'bad']):
             with self.assertRaisesRegex(ValueError, 'manifest'):
                 extras.update_china()

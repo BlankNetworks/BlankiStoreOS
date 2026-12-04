@@ -36,7 +36,24 @@ if ! echo "$archs" | grep -qxF "@ARCH@"; then
     exit 1
 fi
 umask 077
-bundle=$(mktemp -d "${TMPDIR:-/tmp}/blankvpn-install.XXXXXX")
+free_kib() { df -Pk "$1" | awk 'NR==2 {print $4}'; }
+installer_bytes=$(wc -c < "$0")
+installer_kib=$(( (installer_bytes + 1023) / 1024 ))
+staging_need=$(( installer_kib + 8192 ))
+staging_root=${TMPDIR:-/tmp}
+if [ "$(free_kib "$staging_root")" -lt "$staging_need" ]; then
+    if [ -d /overlay ] && [ "$(free_kib /overlay)" -ge "$(( staging_need + 65536 ))" ]; then
+        staging_root=/overlay
+    else
+        echo "Insufficient temporary space to unpack Blank VPN & Proxy (need ${staging_need} KiB)." >&2
+        exit 1
+    fi
+fi
+if [ -d /overlay ] && [ "$(free_kib /overlay)" -lt "$(( installer_kib * 3 + 32768 ))" ]; then
+    echo "Insufficient writable overlay space to install Blank VPN & Proxy and its cores." >&2
+    exit 1
+fi
+bundle=$(mktemp -d "$staging_root/blankvpn-install.XXXXXX")
 trap 'rm -rf "$bundle"' EXIT
 trap 'exit 1' INT TERM HUP
 tail -n +@LINE@ "$0" | tar -xf - -C "$bundle"

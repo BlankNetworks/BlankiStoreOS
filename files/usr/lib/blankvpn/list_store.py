@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import time
 
@@ -145,6 +146,8 @@ def compact(row, root):
     # A verified backup also repairs a damaged blob with this same digest.
     if not identical:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(path.parent).free < 4 * 1024 * 1024 + 2 * len(plain):
+            raise ValueError("Insufficient writable storage to save this Multi-Path list. Free space and retry; the previous list is intact.")
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
             try:
                 temp.write(gzip.compress(plain, compresslevel=6, mtime=0))

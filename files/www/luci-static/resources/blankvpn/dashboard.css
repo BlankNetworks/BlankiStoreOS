@@ -43,3 +43,73 @@
   .blankvpn th, .blankvpn td { padding:.45rem; }
   .blankvpn .bv-list-destination { flex-wrap:wrap; }
 }
+
+/* Match the OPNsense dashboard palette, cards, navigation, and form spacing. */
+.blankvpn {
+  color-scheme:light;
+  --bv-page:#f5f7fb; --bv-surface:#fff; --bv-raised:#f0f3f8;
+  --bv-ink:#18253b; --bv-muted:#506078; --bv-line:#d4dce8;
+  --bv-accent:#264b86; --bv-on-accent:#fff; --bv-alert:#edf3ff;
+  --bv-shadow:0 2px 10px #17273c0d;
+  margin:1rem auto 2rem; padding:clamp(.9rem,2.5vw,2.4rem);
+  border:1px solid var(--bv-line); border-radius:.9rem;
+  background:var(--bv-page); color:var(--bv-ink);
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+}
+.blankvpn[data-appearance=night] {
+  color-scheme:dark;
+  --bv-page:#101725; --bv-surface:#172132; --bv-raised:#202c40;
+  --bv-ink:#eef3fd; --bv-muted:#b1c0d6; --bv-line:#34425b;
+  --bv-accent:#adcbff; --bv-on-accent:#14243f; --bv-alert:#233450;
+  --bv-shadow:0 2px 10px #0003;
+}
+@media (prefers-color-scheme:dark) {
+  .blankvpn[data-appearance=system] {
+    color-scheme:dark;
+    --bv-page:#101725; --bv-surface:#172132; --bv-raised:#202c40;
+    --bv-ink:#eef3fd; --bv-muted:#b1c0d6; --bv-line:#34425b;
+    --bv-accent:#adcbff; --bv-on-accent:#14243f; --bv-alert:#233450;
+    --bv-shadow:0 2px 10px #0003;
+  }
+}
+.blankvpn h2,.blankvpn h3 { color:inherit; line-height:1.25; }
+.blankvpn h2 { margin:0; font-size:clamp(1.9rem,3vw,2.55rem); font-weight:720; letter-spacing:-.045em; }
+.blankvpn h3 { margin:0 0 .75rem; font-size:1.35em; font-weight:680; letter-spacing:-.02em; }
+.blankvpn .bv-head { min-height:3.25rem; padding:.15rem .15rem .35rem; }
+.blankvpn .bv-tabs { margin:.8rem 0 1.4rem; gap:.2rem .35rem; }
+.blankvpn .bv-tabs button { padding:.7rem clamp(.5rem,1.2vw,1rem); color:var(--bv-muted); font-weight:620; line-height:1.35; }
+.blankvpn .bv-tabs button:hover,.blankvpn .bv-tabs button:focus-visible { background:var(--bv-alert); color:var(--bv-accent); }
+.blankvpn .bv-tabs button[aria-current=page] { border-bottom-color:var(--bv-accent); background:var(--bv-alert); color:var(--bv-accent); }
+.blankvpn section {
+  min-width:0; border-color:var(--bv-line); border-radius:.75rem;
+  padding:clamp(1rem,2.2vw,1.6rem); margin:0 0 1.15rem;
+  background:var(--bv-surface); box-shadow:var(--bv-shadow);
+}
+.blankvpn section section { margin:1rem 0; border-radius:.55rem; background:var(--bv-raised); box-shadow:none; }
+.blankvpn .bv-provider-body { margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--bv-line); }
+.blankvpn .bv-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.75rem 1rem; margin:.85rem 0; }
+.blankvpn .bv-field { gap:.35rem; min-width:0; font-weight:560; }
+.blankvpn .bv-field input:not([type=checkbox]),.blankvpn .bv-field select,.blankvpn .bv-field textarea {
+  min-width:0; border:1px solid var(--bv-line); border-radius:.4rem;
+  padding:.5rem .6rem; background:var(--bv-surface); color:var(--bv-ink);
+}
+.blankvpn .bv-actions .cbi-button-apply { background:var(--bv-accent); border-color:var(--bv-accent); color:var(--bv-on-accent); }
+.blankvpn .bv-actions button:not(.cbi-button-apply) { background:var(--bv-surface); border-color:var(--bv-line); color:var(--bv-ink); }
+.blankvpn th,.blankvpn td { padding:.65rem .75rem; border-bottom-color:var(--bv-line); }
+.blankvpn th { background:var(--bv-raised); }
+.blankvpn tbody tr:hover { background:var(--bv-alert); }
+.blankvpn .bv-message:not(:empty) { background:var(--bv-alert); border-left-color:var(--bv-accent); }
+.blankvpn .bv-message[role=alert] { background:#fff0f1; border-left-color:#a84156; color:#8e273c; }
+.blankvpn .bv-help,.blankvpn .bv-list-meta { color:var(--bv-muted); line-height:1.5; }
+.blankvpn button:focus-visible,.blankvpn input:focus-visible,.blankvpn select:focus-visible { outline:2px solid var(--bv-accent); outline-offset:2px; }
+.blankvpn[data-appearance=night] .bv-on { color:#a6e6bc; }
+.blankvpn[data-appearance=night] .bv-message[role=alert] { background:#402632; border-left-color:#ed8aa1; color:#ffd3dd; }
+@media (prefers-color-scheme:dark) {
+  .blankvpn[data-appearance=system] .bv-on { color:#a6e6bc; }
+  .blankvpn[data-appearance=system] .bv-message[role=alert] { background:#402632; border-left-color:#ed8aa1; color:#ffd3dd; }
+}
+@media (max-width:700px) {
+  .blankvpn { padding:.8rem; }
+  .blankvpn section { padding:.75rem; }
+  .blankvpn th,.blankvpn td { padding:.45rem; }
+}

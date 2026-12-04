@@ -228,8 +228,8 @@ def edit(cfg, name, args):
             with state.lock("runtime"):
                 return proxies.action(cfg,name,args)
         return proxies.action(cfg,name,args)
-    elif name == "china_update":
-        china = extras.update_china(cfg)
+    elif name in ("china_update", "china_import"):
+        china = extras.update_china(cfg) if name == "china_update" else extras.import_china(cfg, args)
         row = find(list_store.displayed(cfg["lists"]), list_store.CHINA_ID)
         return {**china, "china":china, "list":list_summary(row, china)}
     elif name in extras.ACTIONS:
@@ -267,7 +267,7 @@ def dispatch(name,args):
             row["id"] == result["id"] and row.get("server") and row.get("enabled", True)
             for config in (old, cfg) for row in config["lists"])
         reload_change = dirty and (not list_change or assigned_change)
-        active_china = name == "china_update" and cfg.get("enabled") and any(
+        active_china = name in ("china_update", "china_import") and cfg.get("enabled") and any(
             row.get("builtin") == "china" and row.get("server") and row.get("enabled", True) for row in cfg["lists"])
         force = active_china or name in ("apply","disable","proxy_tor","relay_save") or (dirty and name=="network_save")
         if dirty or force:

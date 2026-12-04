@@ -227,12 +227,15 @@ def action(settings, verb, args):
         name = _name(args.get("name"), "Tor")
         country = tor_client.country(args.get("country"))
         lan_access = args.get("lan_socks", False)
+        enabled = args.get("enabled", row.get("enabled", True) if row else True)
         if type(lan_access) is not bool:
             raise ValueError("LAN SOCKS access must be on or off.")
+        if type(enabled) is not bool:
+            raise ValueError("Tor must be enabled or disabled.")
         if not row:
-            row = dict(id=sid, kind="tor", type="tor", core="tor", protocol="tor", enabled=True)
+            row = dict(id=sid, kind="tor", type="tor", core="tor", protocol="tor")
             rows.append(row)
-        row.update(name=name, country=country, lan_socks=lan_access)
+        row.update(name=name, country=country, lan_socks=lan_access, enabled=enabled)
         return {"id": sid, "count": 1}
     if verb in ("proxy_import", "proxy_manual"):
         is_manual = verb == "proxy_manual"

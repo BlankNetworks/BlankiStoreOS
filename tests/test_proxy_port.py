@@ -105,7 +105,7 @@ class ProxyPort(unittest.TestCase):
             self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
 
     def test_tor_rejects_invalid_public_options(self):
-        for args in ({"lan_socks": "yes"}, {"country": "us\nSocksPort 8888"}):
+        for args in ({"lan_socks": "yes"}, {"country": "us\nSocksPort 8888"}, {"enabled": "yes"}):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 proxies.action({}, "proxy_tor", args)
 
@@ -115,6 +115,10 @@ class ProxyPort(unittest.TestCase):
             proxies.action(s, "proxy_tor", {"name": "My Tor exit"})
         self.assertEqual(len(s["servers"]), 1)
         self.assertEqual(s["servers"][0]["core"], "tor")
+        proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": False})
+        self.assertFalse(s["servers"][0]["enabled"])
+        proxies.action(s, "proxy_tor", {"name": "My Tor exit", "enabled": True})
+        self.assertTrue(s["servers"][0]["enabled"])
 
 
 @unittest.skipUnless(any(shutil.which(p) for p in ("php8-cli", "php-cli", "php")), "PHP CLI required")

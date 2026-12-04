@@ -10,6 +10,7 @@ async function runChecks(source) {
 	let writable = true;
 	const calls = [];
 	let dropDestinationResponse = false;
+	let chinaRouterDnsFails = true;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
@@ -38,9 +39,20 @@ async function runChecks(source) {
 					installed: { tor: '0.4.9.13-r1', 'tor-geoip': '0.4.9.13-r1' }, packages: ['tor'] };
 				return state.tor_update;
 			}
-			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300,
+			if (name === 'china_update' && chinaRouterDnsFails) {
+				chinaRouterDnsFails = false;
+				throw Error('Router DNS cannot resolve raw.githubusercontent.com.');
+			}
+			if (name === 'china_update' || name === 'china_import') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300,
 				unsupportedGeoRules: 12, updated: 1796065093, nextUpdateAt: 1796623200,
 				sources: [{ url: 'https://example.com/china', entries: 45000 }] }; return { ok: true, ...state.china }; }
+			if (name === 'proxy_tor') {
+				const saved = state.servers.find(s => s.kind === 'tor');
+				if (saved) saved.enabled = args.enabled;
+				else state.servers.push({ id: 'tor', kind: 'tor', core: 'tor', name: args.name, enabled: args.enabled });
+				return { ok: true, id: 'tor' };
+			}
+			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false, local_host: '127.0.0.1', local_port: 45950 };
 			if (name === 'list_destination') {
 				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
 				if (dropDestinationResponse) {
@@ -82,11 +94,14 @@ async function runChecks(source) {
 	const tick = () => new Promise(r => setTimeout(r, 0));
 	const labeled = name => Array.from(root.querySelectorAll('label')).find(n => n.firstChild?.textContent === name)?.querySelector('input,select,textarea');
 	const choose = async key => {
-		const picker = labeled('Provider'); picker.value = key; picker.onchange(); await tick();
+		const picker = labeled('VPN service'); picker.value = key; picker.onchange(); await tick();
 	};
 	const services = ['AirVPN', 'AzireVPN', 'ExpressVPN', 'hide.me', 'IVPN', 'Mullvad', 'Mysterium VPN', 'NordVPN', 'OpenVPN', 'Other VPN', 'OVPN', 'Private Internet Access', 'Proton VPN', 'URnetwork', 'VyprVPN', 'Windscribe'];
-	const picker = labeled('Provider');
+	const picker = labeled('VPN service');
 	assert(picker.value === 'mullvad' && Array.from(picker.options, o => o.textContent).join('|') === services.join('|'), 'VPN services or order differ from OPNsense');
+	assert(root.querySelector('section h3')?.textContent === 'VPN Service' &&
+		!Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Mullvad'),
+		'Selected VPN service was repeated as a panel title');
 	await tick();
 	assert(button('Sign out'), 'Saved Mullvad login was not recovered');
 	for (const [provider, label] of [['azire','AzireVPN API token'], ['nord','NordVPN router login token'], ['pia','PIA password'], ['ivpn','IVPN account ID']]) {
@@ -110,6 +125,17 @@ async function runChecks(source) {
 	click('Load servers');
 	await new Promise(r => setTimeout(r, 0));
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
+	click('Tor');
+	let torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable Tor')?.querySelector('input');
+	assert(torToggle && !torToggle.checked && button('Test Status').disabled, 'Tor controls are not simple or start enabled without a saved exit');
+	torToggle.click(); await tick();
+	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
+	click('Test Status'); await tick();
+	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%'), 'Tor status check did not report bootstrap');
+	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable Tor')?.querySelector('input');
+	torToggle.click(); await tick();
+	assert(state.servers.find(s => s.kind === 'tor').enabled === false, 'Disabling Tor did not preserve the saved exit');
+	click('VPN Login');
 	click('Proxy Login');
 	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
 	assert(!root.querySelector('img'), 'Imported name became HTML');
@@ -126,6 +152,9 @@ async function runChecks(source) {
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.args.id === 'p1030' && root.textContent.includes('42 ms'), 'Test used the wrong server');
 	click('Multi-Path Settings');
+	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
+	assert(listHeadings.indexOf('Add Multi-Path list') < listHeadings.indexOf('Saved Multi-Path lists'),
+		'Saved Multi-Path lists are above the add section');
 	const row = title => Array.from(root.querySelectorAll('tbody tr')).find(n => n.querySelector('strong')?.textContent === title);
 	const rowAction = (title, name) => Array.from(row(title).querySelectorAll('button')).find(n => n.textContent === name);
 	const chooseDestination = (title, value) => {
@@ -142,7 +171,13 @@ async function runChecks(source) {
 	chooseDestination('China Rules', 'p1030');
 	rowAction('China Rules', 'Save').click();
 	assert(root.textContent.includes('Get China Rules before assigning'), 'Missing China snapshot was silently assigned');
+	const originalFetch = window.fetch;
+	window.fetch = async url => ({ ok: true, url, json: async () => url.includes('/commits/')
+		? { sha: 'a'.repeat(40) } : { encoding: 'base64', content: btoa(url.includes('manifest.json') ? '{}' : 'snapshot') } });
 	rowAction('China Rules', 'Get Rules').click(); await tick();
+	window.fetch = originalFetch;
+	assert(calls.at(-1)?.name === 'china_import' && calls.at(-1).args.manifest === '{}' &&
+		calls.at(-1).args.snapshot === btoa('snapshot'), 'Router DNS failure did not use the pinned browser snapshot');
 	assert(row('China Rules').querySelector('.bv-list-meta').textContent === '46.5K entries' &&
 		row('China Rules').querySelector('details').textContent.includes('45,000 domains') &&
 		row('China Rules').querySelector('details').textContent.includes('example.com') && rowAction('China Rules', 'Update'),
@@ -201,7 +236,7 @@ async function runChecks(source) {
 	click('Save and Enable VPN');
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.name === 'network_save' && calls.at(-1)?.args.enabled === true, 'Enable did not persist');
-	assert(root.textContent.includes('VPN routing enabled'), 'Missing enabled status');
+	assert(root.textContent.includes('Routing enabled.'), 'Missing enable confirmation');
 	// A confirmed edit must release the page even when a large status snapshot is still in flight.
 	const statusRPC = transport.status, replies = [];
 	transport.status = () => new Promise(resolve => replies.push(resolve));
