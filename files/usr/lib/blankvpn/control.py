@@ -8,6 +8,7 @@ import uuid
 
 import extras
 import inventory
+import list_store
 import proxies
 import providers
 import routing
@@ -31,6 +32,16 @@ def public_server(server):
             item["device"] = profile.get("device","")
     return item
 
+def list_summary(row, china):
+    dn, cn, _ = list_store.stats(row)
+    managed = row["id"] == list_store.CHINA_ID
+    if managed:
+        dn, cn = china["domains"], china["ipv4"] + china["ipv6"]
+    return {**{k: row[k] for k in ("id", "name", "builtin") if k in row},
+            "enabled": row.get("enabled", True), "server": row.get("server", ""),
+            "managed": managed, "domain_count": dn, "cidr_count": cn}
+
+
 def public(fast=False):
     cfg = state.load()
     snapshot = state.read(state.RUN / "inventory.json", {})
@@ -38,12 +49,11 @@ def public(fast=False):
         interfaces, discovered = inventory.collect()
         snapshot = dict(interfaces=interfaces, discovered=discovered, **extras.status(cfg))
         state.save(state.RUN / "inventory.json", snapshot)
-    return {**snapshot, "ok": True, "version": state.VERSION, "update":updater.status(),
+    china = extras.china_info()
+    return {**snapshot, "china":china, "ok": True, "version": state.VERSION, "update":updater.status(),
             **{k:cfg[k] for k in ("enabled","network","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
-            "lists":[{**{k:v for k,v in r.items() if k in ("id","name","server","enabled","builtin")},
-                      "domain_count":len(r.get("domains",[])), "cidr_count":len(r.get("cidrs",[]))}
-                     for r in cfg["lists"]],
+            "lists":[list_summary(row, china) for row in list_store.displayed(cfg["lists"])],
             "subscriptions":proxies.public_subscriptions(cfg),
             "runtime":state.read(state.RUN / "runtime.json", {"enabled":False,"exits":{},"errors":[]})}
 
@@ -91,9 +101,69 @@ def validate(cfg):
             raise ValueError("A routing assignment uses this exit. Change the assignment before removing it.")
         if target in exits and exits[target].get("kind")=="tor" and "mode" in policy and policy.get("mode") in ("full","combined") and not policy.get("kill_switch"):
             raise ValueError("Enable the Kill Switch for Tor routing.")
-    if sum(len(l.get("domains",[]))+len(l.get("cidrs",[])) for l in cfg["lists"]) > 250000:
-        raise ValueError("The combined destination list exceeds 250,000 entries")
-    routing.validate(extras.expand_lists(cfg))
+    counts = [list_store.stats(row) for row in cfg["lists"]]
+    if sum(dn + cn for dn, cn, _ in counts) > list_store.MAX_TOTAL:
+        raise ValueError("Custom Multi-Path lists exceed 250,000 total destinations.")
+    # Blobs were checked before storing, and managed data on download. Validate the
+    # identifiers of virtual and stored lists without expanding global snapshots.
+    routing.validate(dict(cfg, lists=list_store.displayed(cfg["lists"])))
+
+def edit_list(cfg, name, args, prepared=None):
+    rows = cfg["lists"]
+    ident = args.get("id")
+    if ident == list_store.CHINA_ID and name != "list_destination":
+        raise ValueError("China Rules entries are managed by the snapshot. Use its destination selector.")
+    if ident == list_store.CHINA_ID and not any(row["id"] == ident for row in rows):
+        rows.append(list_store.china_row())
+    if name == "list_delete":
+        row = find(rows, ident)
+        for policy in (cfg["network"], cfg["tailscale_network"], *cfg["devices"]):
+            if ident in policy.get("list_ids", []):
+                policy["list_ids"] = [key for key in policy["list_ids"] if key != ident]
+        rows.remove(row)
+        return {"id": ident}
+    if name == "list_get":
+        return {"list": list_store.content(find(rows, ident), state.ETC)}
+    prior_bytes = sum(list_store.stats(r)[2] for r in rows)
+    row = find(rows, ident) if ident else {}
+    if not ident and sum(r.get("id") != list_store.CHINA_ID for r in rows) >= 16:
+        raise ValueError("Remove a custom Multi-Path list before adding another (16 maximum).")
+    if name == "list_destination":
+        if not row or "server" not in args:
+            raise ValueError("Choose a saved Multi-Path list and destination.")
+        data = fields(args, {"server"})
+    else:
+        data = fields(args, LIST)
+        if not data.get("name", row.get("name")):
+            raise ValueError("Enter a name")
+        if "builtin" in data and data["builtin"] not in ("", "china"):
+            raise ValueError("Unknown managed source.")
+        if prepared is None and ("domains" in data or "cidrs" in data):
+            original = {} if "domains" in data and "cidrs" in data else list_store.content(row, state.ETC)
+            prepared = list_store.normalize(data.get("domains", original.get("domains", [])),
+                                            data.get("cidrs", original.get("cidrs", [])))
+        if prepared is not None:
+            for key in ("entries_ref", "entry_bytes", "domain_count", "cidr_count"):
+                row.pop(key, None)
+            data.update(prepared)
+    if not row:
+        row.update(id=uuid.uuid4().hex, enabled=True)
+        rows.append(row)
+    row.update(data)
+    if name == "list_save" and sum(list_store.stats(r)[2] for r in rows) > max(list_store.MAX_TOTAL_BYTES, prior_bytes):
+        raise ValueError("Custom Multi-Path lists exceed 32 MiB of total entries.")
+    china = extras.china_info()
+    if row.get("builtin") == "china" and row.get("server") and row.get("enabled", True) and not china["available"]:
+        raise ValueError("Download China Rules before assigning a destination.")
+    if not row.get("builtin") and not any(list_store.stats(row)[:2]):
+        raise ValueError("Add at least one domain, IP address or CIDR.")
+    if row.get("server") and row.get("enabled", True):
+        # Exclude unassigned lists before hydrating blobs and the managed snapshot.
+        competing = [r for r in rows if r.get("enabled", True) and r.get("server")]
+        if len(competing) > 1:
+            list_store.check_overlap(extras.expand_lists({"lists": competing})["lists"], row["id"])
+    return {"id": row["id"], "list": list_summary(row, china)}
+
 
 def edit(cfg, name, args):
     if name == "apply":
@@ -116,8 +186,10 @@ def edit(cfg, name, args):
             enabled = fields(args, {"enabled"})["enabled"]
             net["enabled"] = enabled
             cfg["enabled"] = cfg["network"].get("enabled",False) or cfg["tailscale_network"].get("enabled",False)
-    elif name in ("device_save","group_save","list_save"):
-        key, allowed = {"device_save":("devices",DEVICE), "list_save":("lists",LIST),
+    elif name in ("list_save","list_destination","list_get","list_delete"):
+        return edit_list(cfg, name, args)
+    elif name in ("device_save","group_save"):
+        key, allowed = {"device_save":("devices",DEVICE),
                         "group_save":("groups",GROUP)}[name]
         data = fields(args, allowed)
         if args.get("id"):
@@ -131,7 +203,7 @@ def edit(cfg, name, args):
         if row.get("list_ids") is None:
             row.pop("list_ids",None)
         return {"id":row["id"]}
-    elif name in ("device_delete","group_delete","server_delete","list_delete"):
+    elif name in ("device_delete","group_delete","server_delete"):
         rows = cfg[name.split("_")[0]+"s"]
         rows.remove(find(rows,args.get("id")))
     elif name == "inventory_refresh":
@@ -144,8 +216,6 @@ def edit(cfg, name, args):
         cfg["servers"] = [r for r in cfg["servers"] if r["id"] not in ids]
     elif name == "server_edit":
         find(cfg["servers"],args.get("id")).update(fields(args, {"name","enabled"}))
-    elif name == "list_get":
-        return {"list":find(cfg["lists"],args.get("id"))}
     elif name == "server_test":
         from supervisor import probe
         with state.lock("runtime"):
@@ -159,6 +229,10 @@ def edit(cfg, name, args):
         return proxies.action(cfg,name,args)
     elif name in ("update_check","update_install","update_status"):
         return updater.action(cfg,name,args)
+    elif name == "china_update":
+        china = extras.update_china(cfg)
+        row = find(list_store.displayed(cfg["lists"]), list_store.CHINA_ID)
+        return {**china, "china":china, "list":list_summary(row, china)}
     elif name in extras.ACTIONS:
         return extras.action(cfg,name,args)
     else:
@@ -168,22 +242,43 @@ def edit(cfg, name, args):
 def dispatch(name,args):
     if not isinstance(args,dict) or not isinstance(name,str):
         raise ValueError("Invalid action")
+    prepared = None
+    if name == "list_save" and "domains" in args and "cidrs" in args:
+        # Parsing large uploads does not need the router's settings lock. Reference
+        # and overlap checks below still run against the latest committed state.
+        prepared = list_store.normalize(strings(args["domains"]), strings(args["cidrs"]))
+        args = {key: value for key, value in args.items() if key not in ("domains", "cidrs")}
     with state.lock("settings"):
         cfg = state.load()
         extras.recover_private(cfg)
+        if name == "list_get":
+            return edit_list(cfg, name, args)
         old = copy.deepcopy(cfg)
-        result = edit(cfg,name,args) or {}
+        result = (edit_list(cfg, name, args, prepared) if prepared is not None else edit(cfg,name,args)) or {}
         dirty = old != cfg
-        force = name in ("apply","disable","china_update","proxy_tor","relay_save") or (dirty and name=="network_save")
+        # Saving an unassigned list is staging data. It must not rebuild the active
+        # firewall, wait for a new runtime revision, or start unrelated VPN exits.
+        list_change = name in ("list_save", "list_destination", "list_delete")
+        assigned_change = list_change and cfg["enabled"] and any(
+            row["id"] == result["id"] and row.get("server") and row.get("enabled", True)
+            for config in (old, cfg) for row in config["lists"])
+        reload_change = dirty and (not list_change or assigned_change)
+        active_china = name == "china_update" and cfg.get("enabled") and any(
+            row.get("builtin") == "china" and row.get("server") and row.get("enabled", True) for row in cfg["lists"])
+        force = active_china or name in ("apply","disable","proxy_tor","relay_save") or (dirty and name=="network_save")
         if dirty or force:
             validate(cfg)
-            rev = uuid.uuid4().hex
-            cfg["revision"] = rev
+            if reload_change or force:
+                rev = uuid.uuid4().hex
+                cfg["revision"] = rev
+            cfg["lists"] = [list_store.compact(row, state.ETC) for row in cfg["lists"]]
             state.save(state.ETC / "config.json",cfg)
+            list_store.prune(cfg["lists"], state.ETC)
             extras.recover_private(cfg)
-            (state.private(state.RUN)/"reload").touch()
+            if reload_change or force:
+                (state.private(state.RUN)/"reload").touch()
         state.save(state.RUN / "public.json", public(fast=True))
-    if force or (dirty and cfg["enabled"]):
+    if force or (reload_change and cfg["enabled"]):
         deadline = time.monotonic()+150
         while time.monotonic()<deadline:
             rt = state.read(state.RUN/"runtime.json", {})

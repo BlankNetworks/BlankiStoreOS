@@ -1,9 +1,12 @@
-"""Verify the real egress of assigned group members independently of local process health."""
+"""Verify actual egress and client DNS for assigned proxies and failover members."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import ipaddress
 import json
 import re
+import secrets
+import socket
+import struct
 import signal
 import subprocess
 import time
@@ -23,6 +26,8 @@ def records():
 def signature(server):
     # A rotated account/profile needs a new successful probe.
     values = [server.get(k) for k in ("id", "type", "core", "private", "config", "device", "interface")]
+    if server.get("kind") == "proxy":
+        values.append(proxy_runtime.FORMAT)
     return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -51,6 +56,59 @@ def _curl(options, url):
     return result.stdout if result.returncode == 0 else None
 
 
+_QUESTION = b"\x07example\x03com\x00\x00\x01\x00\x01"
+
+
+def _public_answer(reply, token):
+    if len(reply) < 12 or reply[:2] != token:
+        return False
+    flags, questions, answers = struct.unpack_from("!3H", reply, 2)
+    if flags & 0xFA0F != 0x8000 or questions != 1 or reply[12:12+len(_QUESTION)].lower() != _QUESTION:
+        return False
+    pos = 12 + len(_QUESTION)
+    for _ in range(answers):
+        # Skip a DNS name's labels, including a possible terminating compression pointer.
+        while pos < len(reply):
+            length = reply[pos]
+            pos += 1
+            if not length:
+                break
+            if length & 0xC0 == 0xC0:
+                if pos >= len(reply) or ((length & 0x3F) << 8 | reply[pos]) >= len(reply):
+                    return False
+                pos += 1
+                break
+            if length > 63:
+                return False
+            pos += length
+        if pos + 10 > len(reply):
+            return False
+        rtype, rclass, ttl, size = struct.unpack_from("!HHIH", reply, pos)
+        pos += 10
+        if pos + size > len(reply):
+            return False
+        if (rtype, rclass, size) == (1, 1, 4):
+            ip = ipaddress.IPv4Address(reply[pos:pos+4])
+            if ip.is_global and not ip.is_multicast:
+                return True
+        pos += size
+    return False
+
+
+def client_dns(port):
+    # The OS resolver would bypass the selected client path. Query its local UDP listener.
+    token = secrets.token_bytes(2)
+    query = token + struct.pack("!5H", 0x0100, 1, 0, 0, 0) + _QUESTION
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(3)
+            sock.connect(("127.0.0.1", port))
+            sock.send(query)
+            return _public_answer(sock.recv(4096), token)
+    except OSError:
+        return False
+
+
 def check(server):
     try:
         if server["kind"] == "vpn":
@@ -65,6 +123,8 @@ def check(server):
         if not proxy_runtime.status(server)["ready"]:
             return False
         record = proxy_runtime._load(proxy_runtime.BASE / proxy_runtime._key(server))
+        if server["kind"] == "proxy" and not client_dns(record["dns_port"]):
+            return False
         opts = ["--noproxy", "", "--proxy", "socks5h://127.0.0.1:%d" % record["socks_port"]]
         code = _curl([*opts, "--output", "/dev/null", "--write-out", "%{http_code}"],
                      "https://www.gstatic.com/generate_204")
@@ -88,7 +148,8 @@ def _wanted():
     targets = assignments(cfg)
     members = {sid for g in cfg["groups"] if g.get("enabled", True) and g["id"] in targets
                for sid in g["servers"]}
-    return {s["id"]: s for s in cfg["servers"] if s["id"] in members and s.get("enabled", True)}
+    return {s["id"]: s for s in cfg["servers"] if s.get("enabled", True) and
+            (s["id"] in members or (s["id"] in targets and s.get("kind") == "proxy"))}
 
 
 def monitor():

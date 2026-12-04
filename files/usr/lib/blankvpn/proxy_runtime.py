@@ -16,7 +16,8 @@ import time
 BASE = Path("/var/run/blankvpn/proxies")
 CORE_FLAGS = {"mihomo": "-v", "xray": "version", "sing-box": "version",
               "tun2socks": "--version", "tor": "--version"}
-FORMAT = 2
+FORMAT = 3
+TOR_FORMAT = 2
 
 
 def _bin(name):
@@ -52,7 +53,8 @@ def _key(server):
 
 
 def _fingerprint(server):
-    return _digest([FORMAT, server["id"], server["core"], server.get("config"), server.get("country"), server.get("lan_socks")])
+    format_id = TOR_FORMAT if server["core"] == "tor" else FORMAT
+    return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"), server.get("lan_socks")])
 
 
 def _ports():
@@ -115,7 +117,8 @@ def configurations(server, ports):
               "dns": {"enable": True, "listen": "127.0.0.1:%d" % dns, "ipv6": False,
                       "enhanced-mode": "redir-host", "default-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
                       "proxy-server-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
-                      "nameserver": ["https://1.1.1.1/dns-query#blankvpn-upstream"]}}
+                      "nameserver": ["https://9.9.9.9/dns-query#blankvpn-upstream",
+                                     "https://8.8.8.8/dns-query#blankvpn-upstream"]}}
     return native, mihomo
 
 

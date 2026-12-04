@@ -1,10 +1,14 @@
 from pathlib import Path
 import sys
+import struct
+import time
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
 import health
+import state
+import supervisor
 
 
 class GroupHealth(unittest.TestCase):
@@ -24,9 +28,46 @@ class GroupHealth(unittest.TestCase):
     def test_live_listener_with_dead_egress_fails(self):
         node = {"id": "one", "kind": "proxy", "core": "mihomo", "config": {}}
         with patch.object(health.proxy_runtime, "status", return_value={"ready": True}), \
-             patch.object(health.proxy_runtime, "_load", return_value={"socks_port": 30200}), \
+             patch.object(health.proxy_runtime, "_load", return_value={"socks_port": 30200, "dns_port": 30201}), \
+             patch.object(health, "client_dns", return_value=True), \
              patch.object(health, "_curl", side_effect=[None, b"<html>error</html>", b"{}"]):
             self.assertFalse(health.check(node))
+
+    def test_unusable_client_dns_never_passes_just_because_https_works(self):
+        node = {"id": "one", "kind": "proxy", "core": "mihomo"}
+        with patch.object(health.proxy_runtime, "status", return_value={"ready": True}), \
+             patch.object(health.proxy_runtime, "_load", return_value={"dns_port": 30201, "socks_port": 30200}), \
+             patch.object(health, "client_dns", return_value=False) as dns, patch.object(health, "_curl") as curl:
+            self.assertFalse(health.check(node))
+            dns.assert_called_once_with(30201)
+            curl.assert_not_called()
+
+    def test_dns_reply_requires_a_matching_public_a_answer(self):
+        token = b"BU"
+        header = token + struct.pack("!5H", 0x8180, 1, 1, 0, 0)
+        answer = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 20, 4)
+        prefix = header + health._QUESTION + answer
+        reply = prefix + bytes([93, 184, 216, 34])
+        self.assertTrue(health._public_answer(reply, token))
+        for invalid in [reply[:-1], prefix + bytes([192,168,0,1]), b"xx" + reply[2:],
+                        reply.replace(b"example", b"invalid"), reply[:2] + b"\x83" + reply[3:],
+                        header + health._QUESTION + b"\xff\xff" + answer[2:] + reply[-4:]]:
+            self.assertFalse(health._public_answer(invalid, token))
+
+    def test_assigned_proxy_requires_health_even_with_no_groups(self):
+        node = {"id":"proxy1", "kind":"proxy", "core":"mihomo"}
+        cfg = state.defaults()
+        cfg["enabled"] = True
+        cfg["network"].update(enabled=True, coverage="whole", mode="full", server=node["id"])
+        cfg["servers"] = [node, {"id":"unused", "kind":"proxy"}]
+        with patch.object(state, "load", return_value=cfg):
+            self.assertEqual(health._wanted(), {"proxy1":node})
+        local = {"proxy1":{"ready":True, "dns_port":30201}}
+        with patch.object(health, "records", return_value={}):
+            self.assertFalse(supervisor.group_exits(cfg, {"proxy1"}, local)["proxy1"]["ready"])
+        proof = health.observe(None, node, True, time.time())
+        with patch.object(health, "records", return_value={"proxy1":proof}):
+            self.assertTrue(supervisor.group_exits(cfg, {"proxy1"}, local)["proxy1"]["ready"])
 
 
 if __name__ == "__main__":

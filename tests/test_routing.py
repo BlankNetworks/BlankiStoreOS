@@ -36,7 +36,11 @@ class Routing(unittest.TestCase):
     def test_match_order_lifecycle(self):
         first, _, dns = self.render()
         self.assertLess(first.index("ip daddr @n4_"), first.index("ip daddr @d4_"))
-        self.assertIn("server=/example.com/127.0.0.1#45555", next(iter(dns)))
+        front = next(iter(dns))
+        self.assertIn(f"server=/example.com/127.0.0.1#{r.EXIT_DNS_BASE + 2}", front)
+        self.assertNotIn("#45555", front)
+        self.assertIn("cache-size=0", front)
+        self.assertIn("server=127.0.0.1#45555", next(conf for conf, port in dns.items() if port == r.EXIT_DNS_BASE + 2))
         name = r.list_data(self.cfg["lists"])[0]["key"]
         old = {"chain": {"p_old", "classify"}, "set": {"oldset", "d4_" + name}}
         second, _, _ = self.render(old)
@@ -72,6 +76,41 @@ class Routing(unittest.TestCase):
         nft, _, dns = self.render()
         self.assertIn("server=/example.com/127.0.0.1#53\n", next(iter(dns)))
         self.assertRegex(nft, r"ip daddr @n4_[0-9a-f]+ return")
+
+    def test_scoped_native_and_proxy_dns(self):
+        self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=True, interfaces=["tailscale0"])
+        self.cfg["lists"].append(dict(id="native", domains=["british.tv"], cidrs=[], server="west"))
+        nft, _, dns = self.render()
+        by_port = {port: conf for conf, port in dns.items()}
+        for i, iface in enumerate(("br-lan", "tailscale0")):
+            self.assertIn(f'iifname "{iface}" udp dport 53 redirect to :{r.DNS_BASE + i}', nft)
+            for slot, domain, target in ((1, "british.tv", "1.1.1.1@wg0"), (2, "example.com", "127.0.0.1#45555")):
+                child = r.EXIT_DNS_BASE + slot + i * 256
+                self.assertIn(f"server=/{domain}/127.0.0.1#{child}\n", by_port[r.DNS_BASE + i])
+                self.assertIn("listen-address=127.0.0.1\n", by_port[child])
+                self.assertIn("no-resolv\n", by_port[child])
+                self.assertEqual([row for row in by_port[child].splitlines() if row.startswith("server=")],
+                                 ["server=" + target])
+        self.exits["east"].update(member="different-healthy-member")
+        _, _, changed = self.render()
+        self.assertNotIn(by_port[r.DNS_BASE], changed)
+
+    def test_bypass_parent_covers_subdomains_only_when_kill_switch_is_off(self):
+        self.cfg["lists"].append(dict(id="bypass", server="direct", domains=["example.com"], cidrs=[]))
+        self.cfg["lists"][0]["domains"] = ["uk.example.com", "video.test"]
+        self.cfg["network"]["kill_switch"] = False
+        _, _, dns = self.render()
+        conf = next(iter(dns))
+        self.assertIn("server=/example.com/127.0.0.1#53", conf)
+        self.assertNotIn("uk.example.com", conf)
+        self.assertIn("video.test", conf)
+        self.cfg["network"]["mode"] = "full"
+        _, _, dns = self.render()
+        self.assertIn("server=/example.com/127.0.0.1#53", next(iter(dns)))
+        self.assertNotIn("video.test", next(iter(dns)))
+        self.cfg["network"]["kill_switch"] = True
+        _, _, dns = self.render()
+        self.assertNotIn("example.com", next(iter(dns)))
 
     def test_reject_invalid_or_conflicting_input(self):
         self.cfg["lists"].append(dict(self.cfg["lists"][0], id="duplicate", server="west"))

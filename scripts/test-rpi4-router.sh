@@ -38,6 +38,14 @@ if [ -z "$app$cores" ]; then
     printf 'PASS release installer returned success\n'
 elif [ "$app" = "$target" ] && [ "$cores" = "$target" ]; then
     echo "Testing the existing installation ($target)."
+elif [ -n "$app" ] && [ -n "$cores" ] && PYTHONPATH=/usr/lib/blankvpn python3 -B -c '
+import sys
+from updater import _version
+a, c, target = map(_version, sys.argv[1:])
+sys.exit(0 if a <= target and c <= target else 1)' "$app" "$cores" "$target"; then
+    echo "Upgrading Blank VPN app $app and cores $cores to $target."
+    sh scripts/install.sh || die "The release upgrade failed. See the package manager output above."
+    echo "PASS release upgrade returned success"
 else
     die "Existing packages differ from this test release. App=${app:-absent} cores=${cores:-absent} expected=$target"
 fi

@@ -98,7 +98,11 @@ for role in ("ca", "server", "client"):
     cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
-            .add_extension(x509.BasicConstraints(ca=role == "ca", path_length=None), critical=True))
+            .add_extension(x509.BasicConstraints(ca=role == "ca", path_length=None), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()), critical=False))
+    if role == "ca":
+        cert = cert.add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), critical=True)
     if role != "ca":
         usage = ExtendedKeyUsageOID.SERVER_AUTH if role == "server" else ExtendedKeyUsageOID.CLIENT_AUTH
         cert = cert.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
@@ -108,11 +112,32 @@ for role in ("ca", "server", "client"):
         serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
 PYKEYS
 ip netns exec "$peer" openvpn --server 10.66.0.0 255.255.255.0 --topology subnet \
-    --dev tun --proto udp --port 1194 --dh none --ca "$work/ca.crt" --cert "$work/server.crt" \
+    --dev tun --disable-dco --proto udp4 --port 1194 --dh none --ca "$work/ca.crt" --cert "$work/server.crt" \
     --key "$work/server.pem" --push 'redirect-gateway def1' --push 'dhcp-option DNS 10.66.0.1' \
-    --log "$work/server.log" &
+    --verb 3 --log "$work/server.log" >"$work/server-stderr.log" 2>&1 &
 server_pid=$!
-trap 'kill "$server_pid" 2>/dev/null || :; wait "$server_pid" 2>/dev/null || :; cleanup' EXIT
+server_cleanup() {
+    code=$?
+    # Only the temporary test server, never the system OpenVPN service.
+    kill "$server_pid" 2>/dev/null || :
+    wait "$server_pid" 2>/dev/null || :
+    if [ "$code" -ne 0 ]; then
+        for log in "$work/server-stderr.log" "$work/server.log" "$work/client.log"; do
+            if [ -s "$log" ]; then echo "Fixture ${log##*/}:"; tail -n 32 "$log"; fi
+        done
+    fi
+    cleanup
+}
+trap server_cleanup EXIT
+for attempt in $(seq 1 12); do
+    if grep -q 'Initialization Sequence Completed' "$work/server.log" 2>/dev/null; then break; fi
+    if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+    sleep 1
+done
+if ! grep -q 'Initialization Sequence Completed' "$work/server.log" 2>/dev/null; then
+    echo "The test's OpenVPN server did not reach its UDP listener." >&2
+    exit 1
+fi
 ip netns exec "$client" python3 - "$work" <<'PY'
 from pathlib import Path
 import json
@@ -130,8 +155,19 @@ cfg = {}
 providers.action(cfg, "vpn_import", {"type": "openvpn", "provider": "other", "config": profile, "name": "Test TLS"})
 row = cfg["servers"][0]
 dev = providers.device(row)
+# The Pi fixture has no syslog daemon in its private PID and mount namespaces.
+# Redirect only this synthetic client's messages, preserving its generated config and process.
+from unittest.mock import patch
+popen = subprocess.Popen
+
+def fixture_log(args, *rest, **kwargs):
+    if args[:2] == ["openvpn", "--config"] and args[-2] == "--syslog":
+        args = [*args[:-2], "--log", str(work / "client.log")]
+    return popen(args, *rest, **kwargs)
+
 try:
-    providers.start(row)
+    with patch.object(subprocess, "Popen", fixture_log):
+        providers.start(row)
     for _ in range(80):
         if providers.status(row)["ready"]:
             break

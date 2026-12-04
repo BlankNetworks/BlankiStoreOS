@@ -13,7 +13,7 @@ report=$(mktemp "$root/dist/hardware-reports/pi4.XXXXXX")
 echo "Hardware test report: $report"
 # BSD tar on macOS can otherwise include Apple metadata alongside the test files.
 export COPYFILE_DISABLE=1
-tar -czf - packaging/version scripts/install.sh scripts/test-rpi4-router.sh \
+tar --format=ustar -czf - packaging/version scripts/install.sh scripts/test-rpi4-router.sh \
     tests/pi4_smoke.py tests/proxy_core_smoke.py tests/tor-client-linux.py \
     tests/pi4_isolated.py tests/test-wireguard-linux.sh tests/routing_linux.py |
     ssh -T -o ConnectTimeout=10 -o ServerAliveInterval=30 -- "$1" '

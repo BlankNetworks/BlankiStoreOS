@@ -59,11 +59,14 @@ def assignments(cfg):
 
 def group_exits(cfg, targets, records):
     answer = dict(records)
-    if not cfg["groups"]:
-        return answer
     import health
     proof = health.records()
     servers = {r["id"]:r for r in cfg["servers"]}
+    for ident in targets:
+        server = servers.get(ident, {})
+        item = records.get(ident, {})
+        if server.get("kind") == "proxy" and item.get("ready") and not health.eligible(server, proof.get(ident)):
+            answer[ident] = dict(item, ready=False)
     for group in cfg["groups"]:
         if group["id"] not in targets or not group.get("enabled",True):
             continue
@@ -100,7 +103,7 @@ def reconcile(cfg, force=False):
             except (ValueError,RuntimeError,OSError) as err:
                 errors.append("Tor: "+str(err)[:200])
         return {"enabled":False,"revision":revision,"exits":exits,"errors":errors}
-    cfg = extras.expand_lists(cfg)
+    expanded = None
     targets = assignments(cfg)
     wanted = set(targets)
     for group in cfg["groups"]:
@@ -115,7 +118,8 @@ def reconcile(cfg, force=False):
     first = signature(cfg,initial)
     if force or first != old.get("signature") or not routing.intact():
         # Apply selectors before waiting on providers or cores. Offline exits have no WAN route for strict rules.
-        routing.apply(cfg,initial)
+        expanded = extras.expand_lists(cfg)
+        routing.apply(expanded,initial)
     # Journal intent before starting an external process so a restarted supervisor owns its cleanup.
     state.save(state.RUN/"managed.json",{**ledger,**rows})
     for ident,row in rows.items():
@@ -127,7 +131,7 @@ def reconcile(cfg, force=False):
     exits = group_exits(cfg,targets,current)
     final = signature(cfg,exits)
     if final!=first:
-        routing.apply(cfg,exits)
+        routing.apply(expanded if expanded is not None else extras.expand_lists(cfg),exits)
     for ident,row in ledger.items():
         if ident not in rows:
             backend(row).stop(row)

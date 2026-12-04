@@ -22,11 +22,33 @@ async function runChecks(source) {
 		devices: [], lists: [], tailscale: { installed: true, running: true, peers: [], ips: [] },
 		relay: { enabled: false }, runtime: { enabled: false, exits: {}, errors: [] }
 	};
+	state.china = { available: false };
+	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
+	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
+	state.lists.push(china, custom);
+	const listEntries = new Map([[custom.id, { domains: ['channel4.com', 'bbc.co.uk'], cidrs: [] }]]);
 	const transport = {
 		status: async () => state,
 		action: async (name, args) => {
 			calls.push({ name, args });
+			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300 }; return { ok: true, ...state.china }; }
+			if (name === 'list_destination') {
+				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
+				return { ok: true, id: list.id, list: { ...list } };
+			}
+			if (name === 'list_get') return { ok: true, list: { ...state.lists.find(l => l.id === args.id), ...listEntries.get(args.id) } };
+			if (name === 'list_save') {
+				const list = { id: args.id || 'fixture-list', name: args.name, server: args.server, enabled: true, domain_count: args.domains.length, cidr_count: args.cidrs.length };
+				listEntries.set(list.id, { domains: args.domains, cidrs: args.cidrs });
+				state.lists = [...state.lists.filter(l => l.id !== list.id), list];
+				return { ok: true, id: list.id, list };
+			}
 			if (name === 'network_save') { state.enabled = args.enabled; state.network.enabled = args.enabled; state.runtime.enabled = args.enabled; }
+			if (name === 'provider_status') return { ok: true, authenticated: args.provider === 'mullvad' };
+			if (name === 'provider_login') {
+				if (args.provider === 'mysterium') return { ok: true, pending: true, url: 'https://app.mysteriumvpn.com/oauth/authorize?id=fixture' };
+				return { ok: true, authenticated: true };
+			}
 			if (name === 'provider_servers') return { ok: true, servers: [{ id: 'm1', name: 'Montréal', country: 'Canada', city: 'Montréal' }] };
 			if (name === 'server_delete_many') return { ok: true };
 			return { ok: true, latency_ms: 42 };
@@ -43,6 +65,30 @@ async function runChecks(source) {
 		return match;
 	};
 	const click = name => button(name).click();
+	const tick = () => new Promise(r => setTimeout(r, 0));
+	const labeled = name => Array.from(root.querySelectorAll('label')).find(n => n.firstChild?.textContent === name)?.querySelector('input,select,textarea');
+	const choose = async key => {
+		const picker = labeled('Provider'); picker.value = key; picker.onchange(); await tick();
+	};
+	const services = ['AirVPN', 'AzireVPN', 'ExpressVPN', 'hide.me', 'IVPN', 'Mullvad', 'Mysterium VPN', 'NordVPN', 'OpenVPN', 'Other VPN', 'OVPN', 'Private Internet Access', 'Proton VPN', 'URnetwork', 'VyprVPN', 'Windscribe'];
+	const picker = labeled('Provider');
+	assert(picker.value === 'mullvad' && Array.from(picker.options, o => o.textContent).join('|') === services.join('|'), 'VPN services or order differ from OPNsense');
+	await tick();
+	assert(button('Sign out'), 'Saved Mullvad login was not recovered');
+	for (const [provider, label] of [['azire','AzireVPN API token'], ['nord','NordVPN router login token'], ['pia','PIA password'], ['ivpn','IVPN account ID']]) {
+		await choose(provider);
+		assert(labeled(label)?.type === 'password', 'Missing credential field for ' + provider);
+		assert(!buttons().some(b => b.textContent === 'Load servers'), 'Unsigned account can choose servers');
+	}
+	await choose('mysterium'); click('Start router approval'); await tick();
+	assert(root.querySelector('a[href^="https://app.mysteriumvpn.com/oauth/authorize?"]'), 'Missing browser approval link');
+	await choose('proton');
+	assert(!buttons().some(b => b.textContent === 'Sign in') && !!root.querySelector('a[href*="account.protonvpn.com"]'), 'Proton profile flow missing');
+	await choose('urnetwork');
+	assert(root.querySelector('a[href="https://ur.io/app/proxies"]'), 'Missing URnetwork hosted proxy setup');
+	await choose('openvpn');
+	assert(labeled('Type').value === 'openvpn' && labeled('Profile provider').value === 'openvpn', 'Dedicated OpenVPN form unavailable');
+	await choose('mullvad');
 	click('Load servers');
 	await new Promise(r => setTimeout(r, 0));
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
@@ -61,6 +107,48 @@ async function runChecks(source) {
 	click('Test');
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.args.id === 'p1030' && root.textContent.includes('42 ms'), 'Test used the wrong server');
+	click('Multi-Path Settings');
+	const row = title => Array.from(root.querySelectorAll('tbody tr')).find(n => n.querySelector('strong')?.textContent === title);
+	const rowAction = (title, name) => Array.from(row(title).querySelectorAll('button')).find(n => n.textContent === name);
+	const chooseDestination = (title, value) => {
+		const dropdown = row(title).querySelector('select');
+		dropdown.focus();
+		dropdown.value = value;
+		dropdown.dispatchEvent(new Event('change'));
+		assert(dropdown.value === value, title + ' destination unavailable: ' + value);
+	};
+	assert(row('China Rules') && rowAction('China Rules', 'Save').disabled, 'Built-in China assignment is missing');
+	assert(!rowAction('China Rules', 'Edit') && !rowAction('China Rules', 'Remove'), 'Managed China row content can be overwritten');
+	chooseDestination('China Rules', 'p1030');
+	rowAction('China Rules', 'Save').click();
+	assert(root.textContent.includes('Get China Rules before assigning'), 'Missing China snapshot was silently assigned');
+	rowAction('China Rules', 'Get Rules').click(); await tick();
+	assert(row('China Rules').textContent.includes('45,000') && rowAction('China Rules', 'Update'), 'Snapshot counts or update control missing');
+	assert(row('China Rules').querySelector('select').value === 'p1030', 'Downloading China rules lost the pending exit');
+	rowAction('China Rules', 'Save').click(); await tick();
+	assert(calls.some(c => c.name === 'list_destination' && c.args.id === china.id && c.args.server === 'p1030'), 'China exit was not saved');
+	assert(rowAction('China Rules', 'Save').disabled, 'Saved destination still looks pending');
+	rowAction('China Rules', 'Ping').click(); await tick();
+	assert(calls.at(-1)?.name === 'server_test' && calls.at(-1)?.args.id === 'p1030' && row('China Rules').textContent.includes('42 ms'), 'China ping used wrong exit');
+	chooseDestination('China Rules', 'direct'); rowAction('China Rules', 'Save').click(); await tick();
+	assert(rowAction('China Rules', 'Ping').disabled, 'Bypass should have no upstream ping target');
+	chooseDestination('China Rules', ''); rowAction('China Rules', 'Save').click(); await tick();
+	assert(china.server === '', 'Could not unassign China');
+	const reads = calls.filter(c => c.name === 'list_get').length;
+	chooseDestination('British TV', 'blocked'); rowAction('British TV', 'Save').click(); await tick();
+	assert(custom.server === 'blocked' && calls.filter(c => c.name === 'list_get').length === reads, 'Changing a destination fetched the full list');
+	rowAction('British TV', 'Edit').click(); await tick();
+	assert(root.querySelector('textarea').value.includes('channel4.com'), 'Saved list entries unavailable');
+	click('Cancel edit');
+	const presets = Array.from(root.querySelectorAll('select')).find(select => Array.from(select.options).some(option => option.value === 'Netflix'));
+	assert(Array.from(presets.options).map(option => option.textContent).join('|') === 'Custom list|Netflix|Hulu|WeChat|YouTube', 'Multi-Path presets differ from upstream');
+	presets.value = 'YouTube'; presets.onchange();
+	const contents = root.querySelector('textarea');
+	assert(contents.value.includes('googlevideo.com'), 'Preset domains missing');
+	contents.value += '\n203.0.113.5, .cn';
+	click('Save list'); await tick();
+	const savedList = calls.filter(c => c.name === 'list_save').at(-1)?.args;
+	assert(savedList?.name === 'YouTube' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
 	for (const name of ['Tor', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
@@ -75,6 +163,21 @@ async function runChecks(source) {
 	await new Promise(r => setTimeout(r, 0));
 	assert(calls.at(-1)?.name === 'network_save' && calls.at(-1)?.args.enabled === true, 'Enable did not persist');
 	assert(root.textContent.includes('VPN routing enabled'), 'Missing enabled status');
+	// A confirmed edit must release the page even when a large status snapshot is still in flight.
+	const statusRPC = transport.status, replies = [];
+	transport.status = () => new Promise(resolve => replies.push(resolve));
+	await page.mutate('server_edit', { id:'p1030', name:'Renamed A' }, 'Server renamed.');
+	assert(replies.length === 1 && !root.inert && page.data.servers.find(s => s.id === 'p1030').name === 'Renamed A',
+		'Confirmed name was hidden behind the status refresh');
+	const firstStatus = page.data;
+	await page.mutate('server_edit', { id:'p1030', name:'Renamed B' }, 'Server renamed.');
+	assert(replies.length === 2, 'Second edit waited for background status');
+	const latestStatus = page.data;
+	replies[1](latestStatus);
+	replies[0](firstStatus);
+	await new Promise(resolve => setTimeout(resolve, 0));
+	assert(page.data === latestStatus, 'Earlier status overwrote the last confirmed edit');
+	transport.status = statusRPC;
 	writable = false;
 	root.remove();
 	const readOnly = page.render(await page.load());

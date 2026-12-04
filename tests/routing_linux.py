@@ -13,23 +13,44 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get("BLANKVPN_TEST_LIB", str(ROOT / "files/usr/lib/blankvpn")))
 import routing as r
 
-roles = ("router", "client", "wan", "west", "east")
+roles = ("router", "client", "wan", "west", "east", "tailscale0")
 service_ip = ("203.0.113.31", "203.0.113.32", "203.0.113.33")
-fake_http = """from http.server import BaseHTTPRequestHandler, HTTPServer
+dns_answers = dict(zip(("wan", "west", "east"), service_ip))
+# A numeric-only listener avoids HTTPServer.server_bind() performing a reverse
+# DNS lookup before listen(), which can stall for minutes on an offline peer.
+fake_http = """import socket
 import sys
-class Identity(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(sys.argv[1].encode())
-    def log_message(self, *args): pass
-HTTPServer(('0.0.0.0',8080),Identity).serve_forever()
+body = sys.argv[1].encode()
+with socket.socket() as server:
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(('0.0.0.0', 8080))
+    server.listen(16)
+    while True:
+        conn, _ = server.accept()
+        with conn:
+            conn.settimeout(2)
+            try:
+                if conn.recv(1024).startswith(b'GET '):
+                    conn.sendall(b'HTTP/1.0 200 OK\\r\\nContent-Length: ' + str(len(body)).encode() + b'\\r\\n\\r\\n' + body)
+            except OSError:
+                pass
 """
 lookup = """import socket
-pkt=bytes.fromhex('123401000001000000000000')+b'\\x05video\\x04test\\x00\\x00\\x01\\x00\\x01'
-s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(3)
-s.sendto(pkt,('8.8.8.8',53))
-reply=s.recv(2048)
+import sys
+name = (sys.argv[2] if len(sys.argv) > 2 else 'video.test').split('.')
+qname = b''.join(bytes([len(label)]) + label.encode() for label in name)
+pkt = bytes.fromhex('123401000001000000000000') + qname + bytes.fromhex('0000010001')
+dest = (sys.argv[1] if len(sys.argv) > 1 else '8.8.8.8', 53)
+if len(sys.argv) > 3 and sys.argv[3] == 'tcp':
+    with socket.create_connection(dest, timeout=3) as s:
+        s.sendall(len(pkt).to_bytes(2,'big') + pkt)
+        with s.makefile('rb') as stream:
+            reply = stream.read(int.from_bytes(stream.read(2),'big'))
+else:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(3)
+        s.sendto(pkt,dest)
+        reply=s.recv(2048)
 assert int.from_bytes(reply[6:8],'big')>0
 print(socket.inet_ntoa(reply[-4:]))
 """
@@ -51,6 +72,7 @@ def fixture(tmp):
     os.environ["BLANKVPN_TEST_NS"] = f"bv-{os.getpid()}"
     procs = []
     added = []
+    peers = {}
     try:
         for role in roles:
             sh("ip", "netns", "add", ns(role))
@@ -63,14 +85,29 @@ def fixture(tmp):
                 sh("ip", "-n", ns(end), "addr", "add", addr + suffix + "/24", "dev", dev)
                 sh("ip", "-n", ns(end), "link", "set", dev, "up")
             sh("ip", "-n", ns(role), "route", "add", "default", "via", addr + "1")
-            if role == "client":
+            if role in ("client", "tailscale0"):
                 continue
             for ip in service_ip:
                 sh("ip", "-n", ns(role), "addr", "add", ip + "/32", "dev", "lo")
             procs.append(subprocess.Popen(at(role, sys.executable, "-c", fake_http, role)))
             procs.append(subprocess.Popen(at(role, "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null",
                                               "--no-resolv", "--no-hosts", "--pid-file=",
-                                              "--host-record=video.test," + service_ip[2])))
+                                              "--host-record=video.test,base.test," + dns_answers[role])))
+            peers[role] = procs[-2:]
+        for role, daemons in peers.items():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if any(proc.poll() is not None for proc in daemons):
+                    raise RuntimeError(f"{role} fixture HTTP or DNS daemon exited during startup")
+                probe = sh(*at(role, "curl", "-fsS", "--noproxy", "*", "--max-time", "1",
+                               "http://127.0.0.1:8080/"), check=False)
+                if probe.stdout == role and not probe.returncode:
+                    dns = sh(*at(role, sys.executable, "-c", lookup, "127.0.0.1"), check=False)
+                    if not dns.returncode and dns.stdout.strip() == dns_answers[role]:
+                        break
+                time.sleep(.1)
+            else:
+                raise RuntimeError(f"{role} fixture HTTP and DNS did not become ready on loopback")
         sh("ip", "-n", ns("router"), "route", "add", "default", "via", "10.211.2.2")
         sh(*at("router", "sysctl", "-qw", "net.ipv4.ip_forward=1"))
         # Multihomed test peers return the same public addresses. Linux strict
@@ -137,11 +174,19 @@ type filter hook input priority filter; policy accept;
             "cidrs": [service_ip[1]], "server": "b"}]}
     exits = {"a": {"ready": True, "device": "west", "gateway": "10.211.3.2", "dns": "10.211.3.2"},
              "b": {"ready": True, "device": "east", "gateway": "10.211.4.2", "dns": "10.211.4.2"}}
+    def dns_answer(role, name, proto="udp"):
+        return sh(*at(role, sys.executable, "-c", lookup, "8.8.8.8", name, proto)).stdout.strip()
+
     with patch.object(r, "command", platform):
         platform(["fw4", "reload"])
         try:
             expect(service_ip[0], "wan")
+            cfg["tailscale_network"] = dict(cfg["network"], enabled=True, interfaces=["tailscale0"])
             r.apply(cfg, exits)
+            for scope in ("client", "tailscale0"):
+                for proto in ("udp", "tcp"):
+                    assert dns_answer(scope, "base.test", proto) == dns_answers["west"]
+                    assert dns_answer(scope, "video.test", proto) == dns_answers["east"]
             expect(service_ip[0], "west")
             expect(service_ip[1], "east")
             assert sh(*at("client", sys.executable, "-c", lookup)).stdout.strip() == service_ip[2]
@@ -185,6 +230,8 @@ type filter hook input priority filter; policy accept;
             expect(service_ip[0], "wan")
             exits["b"]["ready"] = False
             r.apply(cfg, exits)
+            for scope in ("client", "tailscale0"):
+                assert sh(*at(scope, sys.executable, "-c", lookup), check=False).returncode != 0
             expect(service_ip[1], None)
             cfg["network"]["mode"] = "blocked"
             r.apply(cfg, exits)

@@ -5,12 +5,14 @@ import gzip
 import hashlib
 import hmac
 import io
+from functools import lru_cache
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import list_store
 import relay
 import shutil
 import subprocess
@@ -22,6 +24,8 @@ POLICY = ('network', 'tailscale_network', 'devices', 'lists', 'groups')
 PRIVATE = ('servers', 'subscriptions', 'providers')
 SESSION_NAME = re.compile(r'(?:mullvad-account-binding|(?:mullvad-login|mullvad-registration|mysterium|ivpn|azire-registration|vpn-login-(?:azire|nord|pia))-[a-f0-9]{64})\.json\Z')
 MAX_BACKUP = 32 * 1024 * 1024
+# A full 32 MiB of destinations gains JSON delimiters and the signed routing envelope.
+MAX_ROUTING_BACKUP = 40 * 1024 * 1024
 KDF_ROUNDS = 600000
 CHINA_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/china-rules/'
 DOMAIN = re.compile(r'(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
@@ -187,31 +191,76 @@ def _check_china(manifest, raw):
     return {'domains': len(domains), 'ipv4': counts[4], 'ipv6': counts[6]}
 
 
-def update_china():
+@lru_cache(maxsize=1)
+def _china_info(path, inode, stamp, size):
+    # Older installations contain only the verified gzip. Derive their metadata once.
+    raw = path.read_bytes()
+    try:
+        info = json.loads((path.parent / 'china-rules-info.json').read_bytes())
+        if info['digest'] == hashlib.sha256(raw).hexdigest():
+            return {key: info[key] for key in ('available', 'domains', 'ipv4', 'ipv6', 'updated')}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    snapshot = json.loads(_bounded_gzip(raw, 24 * 1024 * 1024))
+    nets = snapshot['networks']
+    ipv6 = sum(':' in value for value in nets)
+    return {'available': True, 'domains': len(snapshot['domains']), 'ipv4': len(nets) - ipv6, 'ipv6': ipv6,
+            'updated': int(stamp / 1_000_000_000)}
+
+
+def china_info():
+    path = STATE / 'china-rules.json.gz'
+    try:
+        st = path.stat()
+        return dict(_china_info(path, st.st_ino, st.st_mtime_ns, st.st_size))
+    except FileNotFoundError:
+        return {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0}
+    except (ValueError, OSError, TypeError, KeyError):
+        return {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0,
+                'error': 'The stored China snapshot is unreadable. Download it again.'}
+
+
+def update_china(config=None):
     manifest = json.loads(_fetch_china('manifest.json', 65536))
     raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
     counts = _check_china(manifest, raw)
-    # Replace only after validation. Failed downloads cannot truncate an active list.
+    if config is not None:
+        assigned = [row for row in config.get('lists', []) if row.get('enabled', True) and row.get('server')]
+        managed = [row for row in assigned if row.get('builtin') == 'china']
+        if managed and len(assigned) > 1:
+            snapshot = json.loads(_bounded_gzip(raw, 24 * 1024 * 1024))
+            rows = expand_lists({'lists': assigned}, snapshot)['lists']
+            for row in managed:
+                list_store.check_overlap(rows, row['id'])
+    info = {'available': True, **counts, 'updated': int(manifest.get('updated', 0))}
+    # The snapshot is the commit point. Old snapshots ignore sidecars with a different digest.
+    _install(STATE / 'china-rules-info.json', _encode(dict(info, digest=manifest['artifactSha256'])))
     _install(STATE / 'china-rules.json.gz', raw)
-    return {'available': True, **counts}
+    return info
 
 
-def expand_lists(config):
+def expand_lists(config, snapshot=None):
     rows = config.get('lists', [])
-    if not any(row.get('builtin') == 'china' for row in rows):
-        return config
-    path = STATE / 'china-rules.json.gz'
-    if not path.is_file():
-        raise ValueError('Download China Rules before assigning this managed list.')
-    snapshot = json.loads(_bounded_gzip(path.read_bytes(), 24 * 1024 * 1024))
-    return {**config, 'lists': [
-        {**row, 'domains': snapshot['domains'], 'cidrs': snapshot['networks']}
-        if row.get('builtin') == 'china' else row for row in rows
-    ]}
+    expanded = []
+    for stored in rows:
+        row = list_store.content(stored, STATE)
+        if row.get('builtin') == 'china':
+            if snapshot is None:
+                path = STATE / 'china-rules.json.gz'
+                if not path.is_file():
+                    if row.get('server') and row.get('enabled', True):
+                        raise ValueError('Download China Rules before assigning this managed list.')
+                    expanded.append(row)
+                    continue
+                snapshot = json.loads(_bounded_gzip(path.read_bytes(), 24 * 1024 * 1024))
+            row = dict(row, domains=list(dict.fromkeys([*row.get('domains', []), *snapshot['domains']])),
+                       cidrs=list(dict.fromkeys([*row.get('cidrs', []), *snapshot['networks']])))
+        expanded.append(row)
+    return {**config, 'lists': expanded}
 
 
 def status(config):
-    return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': {'available': (STATE / 'china-rules.json.gz').is_file()}}
+    return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': china_info()}
 
 
 def _selected(config, keys):
@@ -378,9 +427,11 @@ def _export(config, private, args):
         backup = _seal(_signed(key, 'private', private_data), args.get('password'))
     else:
         policy = _selected(config, POLICY)
+        if "lists" in policy:
+            policy["lists"] = [list_store.content(row, STATE) for row in policy["lists"]]
         backup = _signed(key, 'routing', {'settings': policy, 'routes': _route_fingerprints(policy, config, key),
                                           'interfaces': _interfaces(policy)})
-    if len(_encode(backup)) > MAX_BACKUP:
+    if len(_encode(backup)) > (MAX_BACKUP if private else MAX_ROUTING_BACKUP):
         raise ValueError('Backup exceeds the size limit.')
     return {'backup': backup}
 
@@ -390,7 +441,7 @@ def _restore(config, private, args, preview):
         raise ValueError('Disable routing before previewing or restoring a backup.')
     key = _key()
     envelope = args.get('backup')
-    if len(_encode(envelope)) > MAX_BACKUP:
+    if len(_encode(envelope)) > (MAX_BACKUP if private else MAX_ROUTING_BACKUP):
         raise ValueError('Backup exceeds the size limit.')
     if private:
         data = _verified(key, _open(envelope, args.get('password')), 'private')
@@ -447,7 +498,7 @@ def action(config, name, args):
     if name == 'tailscale_advertise':
         return _advertise(args.get('enabled'))
     if name == 'china_update':
-        return update_china()
+        return update_china(config)
     if name not in ACTIONS:
         raise ValueError('Unknown extra action.')
     private = name.startswith('private_')

@@ -31,3 +31,7 @@
 .blankvpn button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 
 .blankvpn [hidden] { display:none !important; }
+.blankvpn .bv-list-destination { display:flex; align-items:center; gap:.35rem; margin:0; }
+.blankvpn .bv-list-destination select { min-width:8rem; max-width:20rem; }
+.blankvpn .bv-list-meta { font-size:.9em; }
+.blankvpn td details { margin:.3rem 0; }

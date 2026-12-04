@@ -20,12 +20,19 @@ def main():
     ip = "10.188.1.1"
     subnet = "10.188.1.0/24"
     subprocess.run(["ip", "addr", "add", ip + "/24", "dev", "lo"], check=True)
-    for user in ("tor", "debian-tor"):
+    for user in (tor_client.USER, "debian-tor"):
         try:
-            pwd.getpwnam(user)
+            account = pwd.getpwnam(user)
             break
         except KeyError:
             continue
+    else:
+        raise RuntimeError("The native Tor service account is missing.")
+    if not account.pw_uid or not account.pw_gid:
+        raise RuntimeError("The Tor service account has root privileges.")
+    for name in ("geoip", "geoip6"):
+        if not (Path("/usr/share/tor") / name).is_file():
+            raise RuntimeError("The installed tor-geoip package is missing " + name)
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         base.chmod(0o711)

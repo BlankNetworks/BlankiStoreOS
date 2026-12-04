@@ -4,14 +4,20 @@
 
 const modes = [['off', 'Off'], ['full', 'Whole-Network'], ['multipath', 'Multi-Path'],
 ['combined', 'Whole-Network + Multi-Path'], ['blocked', 'Blocked']];
-const apiProviders = {
-	mullvad: 'Mullvad', ivpn: 'IVPN', nord: 'NordVPN', pia: 'Private Internet Access',
-	azire: 'AzireVPN', mysterium: 'Mysterium VPN'
+const vpnServices = {
+	airvpn: 'AirVPN', azire: 'AzireVPN', express: 'ExpressVPN', hide: 'hide.me', ivpn: 'IVPN',
+	mullvad: 'Mullvad', mysterium: 'Mysterium VPN', nord: 'NordVPN', openvpn: 'OpenVPN',
+	other: 'Other VPN', ovpn: 'OVPN', pia: 'Private Internet Access', proton: 'Proton VPN',
+	urnetwork: 'URnetwork', vypr: 'VyprVPN', windscribe: 'Windscribe'
 };
-const importProviders = Object.assign({}, apiProviders, {
-	proton: 'Proton VPN', airvpn: 'AirVPN', express: 'ExpressVPN', hide: 'hide.me', ovpn: 'OVPN',
-	urnetwork: 'URnetwork', vypr: 'VyprVPN', windscribe: 'Windscribe', other: 'Custom provider'
-});
+const loginFields = {
+	azire: 'AzireVPN API token', ivpn: 'IVPN account ID', mullvad: 'Mullvad account number',
+	mysterium: 'Browser approval', nord: 'NordVPN router login token', pia: 'PIA password'
+};
+function vpnChoices() {
+	const order = new Intl.Collator(document.documentElement.lang || undefined, { sensitivity: 'base', numeric: true });
+	return Object.entries(vpnServices).sort((a, b) => order.compare(a[1], b[1]));
+}
 const pageNames = {
 	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'Tor', groups: 'Group Lists',
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
@@ -130,11 +136,13 @@ return view.extend({
 
 	render: function(status) {
 		this.data = status;
+		this.statusGeneration = (this.statusGeneration || 0) + 1;
 		this.write = L.hasViewPermission() === true;
 		this.page = 'vpn';
 		this.provider = 'mullvad';
 		this.catalogs = {};
 		this.accounts = {};
+		this.accountReads = new Map();
 		this.tests = {};
 		this.testLatency = {};
 		this.bulk = null;
@@ -158,13 +166,7 @@ return view.extend({
 		this.labels = new Map([['', 'Unassigned'], ['direct', 'Direct'], ['blocked', 'Blocked']]);
 		for (const server of d.servers || []) this.labels.set(server.id, server.name || server.id);
 		for (const group of d.groups || []) this.labels.set(group.id, 'Group · ' + (group.name || group.id));
-		const runtime = d.runtime || {};
-		const errors = runtime.errors || [];
-		if (errors.length) this.routeState.textContent = 'Routing needs attention · ' + errors[0];
-		else if (d.enabled && runtime.enabled) this.routeState.textContent = 'VPN routing enabled';
-		else if (d.enabled) this.routeState.textContent = 'VPN routing requested · waiting for service';
-		else this.routeState.textContent = 'VPN routing off';
-		this.routeState.className = d.enabled && runtime.enabled && !errors.length ? 'bv-on' : '';
+		this.updateRouteStatus();
 		const tabs = [];
 		for (const [key, name] of Object.entries(pageNames)) {
 			if (key === 'tailscale' && !d.tailscale) continue;
@@ -181,20 +183,42 @@ return view.extend({
 		};
 		this.content.replaceChildren(pages[this.page].call(this));
 	},
+	updateRouteStatus: function() {
+		const d = this.data;
+		const runtime = d.runtime || {};
+		const errors = runtime.errors || [];
+		if (errors.length) this.routeState.textContent = 'Routing needs attention · ' + errors[0];
+		else if (d.enabled && runtime.enabled) this.routeState.textContent = 'VPN routing enabled';
+		else if (d.enabled) this.routeState.textContent = 'VPN routing requested · waiting for service';
+		else this.routeState.textContent = 'VPN routing off';
+		this.routeState.className = d.enabled && runtime.enabled && !errors.length ? 'bv-on' : '';
+	},
 	notice: function(message, error) {
 		this.banner.setAttribute('role', error ? 'alert' : 'status');
 		this.banner.textContent = message;
 	},
 	api: function(name, args) { return transport.action(name, args || {}).then(checked); },
-	work: async function(fn, refresh, success) {
+	work: async function(fn, refresh, success, applyConfirmed) {
 		if (this.working) return;
+		const generation = ++this.statusGeneration;
 		this.working = true;
 		this.base.setAttribute('aria-busy', 'true');
 		this.base.inert = true;
 		this.notice('Working…');
 		try {
 			const result = await fn();
-			if (refresh) {
+			if (applyConfirmed && applyConfirmed(result)) {
+				this.working = false;
+				this.redraw();
+				// Keep the saved row usable while the larger status snapshot loads.
+				// Leave active form fields intact and discard replies predating another action.
+				transport.status().then(checked).then(data => {
+					if (this.statusGeneration === generation) {
+						this.data = data;
+						this.updateRouteStatus();
+					}
+				}).catch(() => {}); // The router already confirmed the change.
+			} else if (refresh) {
 				this.data = checked(await transport.status());
 				this.working = false;
 				this.redraw();
@@ -217,7 +241,38 @@ return view.extend({
 		}
 	},
 	mutate: function(action, args, message) {
-		return this.work(() => this.api(action, typeof args === 'function' ? args() : args), true, message);
+		let sent;
+		return this.work(() => {
+			sent = typeof args === 'function' ? args() : args;
+			return this.api(action, sent);
+		}, true, message, result => this.applyConfirmedEdit(action, sent, result));
+	},
+	applyConfirmedEdit: function(action, sent, result) {
+		let key, row, id = sent.id;
+		if (action === 'server_edit') {
+			key = 'servers';
+			const existing = (this.data.servers || []).find(s => s.id === id);
+			if (!existing) return false;
+			row = Object.assign({}, existing, sent);
+		} else if (action === 'group_save') {
+			key = 'groups';
+			id = result.id;
+			if (!id) return false;
+			const existing = (this.data.groups || []).find(g => g.id === id);
+			row = Object.assign({ enabled: true }, existing, sent, { id: id });
+		} else if (action === 'list_save' || action === 'list_destination' || action === 'china_update') {
+			key = 'lists';
+			row = result.list;
+			if (!row || !row.id || (action === 'china_update' && !result.china)) return false;
+			id = row.id;
+		} else if (action === 'list_delete' || action === 'group_delete') {
+			key = action === 'list_delete' ? 'lists' : 'groups';
+		} else return false;
+		const rows = [...(this.data[key] || [])], at = rows.findIndex(r => r.id === id);
+		if (at >= 0) rows.splice(at, 1, ...(row ? [row] : []));
+		else if (row) rows.push(row);
+		this.data = Object.assign({}, this.data, { [key]: rows }, action === 'china_update' ? { china: result.china } : {});
+		return true;
 	},
 	refresh: function() {
 		return this.work(() => this.write ? this.api('inventory_refresh', {}) : Promise.resolve(), true, 'Status refreshed.');
@@ -227,32 +282,63 @@ return view.extend({
 			this.mutate(action, { id: item.id }, 'Removed.');
 	},
 	choices: function(current, optional, targets) {
-		const choices = optional ? [['', optional]] : [];
-		for (const s of this.data.servers || []) if (s.enabled !== false || s.id === current)
-			choices.push([s.id, s.name || s.id]);
-		for (const g of this.data.groups || []) if (g.enabled !== false || g.id === current)
-			choices.push([g.id, 'Group · ' + (g.name || g.id)]);
+		const {servers, groups} = this.data;
+		let cache = this.exitChoices;
+		if (!cache || cache.servers !== servers || cache.groups !== groups) {
+			const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+			const exits = [];
+			for (const s of servers || []) {
+				exits.push({ id:s.id, name:s.name || s.id, group:s.provider || s.core || s.kind || '', enabled:s.enabled });
+			}
+			for (const g of groups || []) {
+				exits.push({ id:g.id, name:'Group · ' + (g.name || g.id), group:'Server groups', enabled:g.enabled });
+			}
+			exits.sort((a, b) => order.compare(a.group, b.group) || order.compare(a.name, b.name));
+			const available = [], disabled = new Map();
+			for (const exit of exits) {
+				if (exit.enabled === false) disabled.set(exit.id, exit.name);
+				else available.push([exit.id, exit.name]);
+			}
+			cache = this.exitChoices = { servers, groups, available, disabled, ids:new Set(available.map(pair => pair[0])) };
+		}
+		const choices = optional ? [['', optional], ...cache.available] : [...cache.available];
 		if (targets) choices.push(['direct', 'Direct'], ['blocked', 'Blocked']);
-		if (current && !choices.some(p => p[0] === current)) choices.push([current, current + ' (unavailable)']);
+		if (current && !cache.ids.has(current) && !(targets && (current === 'direct' || current === 'blocked'))) {
+			choices.push([current, cache.disabled.get(current) || current + ' (unavailable)']);
+		}
 		return choices;
 	},
 	labelFor: function(id) {
 		return this.labels.get(id || '') || id;
 	},
 	vpnPage: function() {
-		const provider = select(Object.entries(importProviders), this.provider);
+		const provider = select(vpnChoices(), this.provider);
 		provider.onchange = () => { this.provider = provider.value; this.redraw(); };
 		const key = this.provider;
 		const parts = [];
 		if (this.write) {
 			parts.push(section('VPN service', field('Provider', provider)));
-			if (apiProviders[key]) parts.push(this.providerPanel(key));
+			if (loginFields[key]) parts.push(this.providerAccount(key));
 			parts.push(this.importVPN(key));
 			parts.push(this.manualOpenVPN(key));
-			parts.push(this.attachVPN());
+			parts.push(this.attachVPN(key));
 		}
 		parts.push(this.serverTable('vpn'));
 		return el('div', {}, parts);
+	},
+	providerAccount: function(key) {
+		if (Object.prototype.hasOwnProperty.call(this.accounts, key)) return this.providerPanel(key);
+		const slot = section(vpnServices[key], el('p', { role: 'status' }, 'Checking saved login…'));
+		if (!this.accountReads.has(key)) {
+			const read = this.api('provider_status', { provider: key }).then(reply => {
+				this.accounts[key] = reply;
+			}, () => { this.accounts[key] = {}; }).finally(() => this.accountReads.delete(key));
+			this.accountReads.set(key, read);
+		}
+		this.accountReads.get(key).then(() => {
+			if (slot.isConnected) slot.replaceWith(this.providerPanel(key));
+		});
+		return slot;
 	},
 	providerPanel: function(key) {
 		const secret = input('', { type: 'password', required: true });
@@ -260,6 +346,13 @@ return view.extend({
 		const otp = input('', { inputmode: 'numeric', autocomplete: 'one-time-code' });
 		const auth = this.accounts[key] || {};
 		const parts = [];
+		const secure = window.location.protocol !== 'http:';
+		if (!secure) {
+			const url = new URL(window.location.href); url.protocol = 'https:';
+			return section(vpnServices[key], el('p', {}, 'Sign in to your VPN account over HTTPS. ',
+				el('a', { href: url.href }, 'Open LuCI over HTTPS')));
+		}
+		if (auth.message) parts.push(el('p', { role: 'status' }, auth.message));
 		const login = () => this.work(async () => {
 			const args = { provider: key };
 			if (key !== 'mysterium') args.secret = nonempty(secret, 'Enter the provider credential.');
@@ -268,23 +361,28 @@ return view.extend({
 			const r = await this.api('provider_login', args).finally(() => { secret.value = ''; otp.value = ''; });
 			this.accounts[key] = r;
 			return r;
-		}, true, r => r.authenticated ? 'Signed in.' : 'Provider sign-in started.');
+		}, true, r => r.authenticated ? 'Signed in.' : r.message || 'Provider sign-in started.');
 		if (auth.authenticated) {
-			parts.push(el('p', {}, 'Signed in to ' + apiProviders[key] + '.'),
+			parts.push(el('p', {}, 'Signed in to ' + vpnServices[key] + '.'),
 				button('Sign out', () => this.work(async () => {
-					await this.api('provider_logout', { provider: key }); delete this.accounts[key]; delete this.catalogs[key];
+					await this.api('provider_logout', { provider: key }); this.accounts[key] = { authenticated: false }; delete this.catalogs[key];
 				}, true, 'Signed out.')));
 		} else {
 			const inputs = [];
 			if (key === 'pia') inputs.push(field('PIA username', user));
-			if (key !== 'mysterium') inputs.push(field(key === 'pia' ? 'Password' :
-				['mullvad', 'ivpn'].includes(key) ? 'Account ID' : 'Access token', secret));
-			if (key === 'ivpn') inputs.push(field('Authenticator code (if enabled)', otp));
-			parts.push(form(login, 'Sign in', grid(inputs)));
-			if (auth.url && key === 'mysterium') {
+			if (key !== 'mysterium') inputs.push(field(loginFields[key], secret));
+			if (key === 'ivpn' && auth.challenge === 'totp') {
+				otp.required = true; otp.pattern = '[0-9]{6}';
+				inputs.push(field('Six-digit authenticator code', otp));
+			}
+			if (key === 'mysterium') parts.push(el('p', {},
+				el('a', { href: 'https://app.mysteriumvpn.com/login', target: '_blank', rel: 'noopener noreferrer' },
+					'Sign in to Mysterium'), ' in your browser, then approve this router in that browser.'));
+			if (!auth.pending) parts.push(form(login, key === 'mysterium' ? 'Start router approval' : 'Sign in', grid(inputs)));
+			if (auth.pending && auth.url && key === 'mysterium') {
 				try {
 					const target = new URL(auth.url);
-					if (target.protocol === 'https:') parts.push(el('a', { href: target.href, target: '_blank', rel: 'noreferrer noopener' }, 'Approve sign-in'));
+					if (target.origin === 'https://app.mysteriumvpn.com' && target.pathname === '/oauth/authorize') parts.push(el('a', { href: target.href, target: '_blank', rel: 'noreferrer noopener' }, 'Approve router access'));
 				} catch (_) { /* Provider returned an unusable approval URL. */ }
 				parts.push(button('Check approval', () => this.work(async () => {
 					this.accounts[key] = await this.api('provider_poll', { provider: key });
@@ -294,12 +392,13 @@ return view.extend({
 				this.accounts[key] = await this.api('provider_status', { provider: key });
 			}, true, () => this.accounts[key].authenticated ? 'Saved login available.' : 'No active login.'))));
 		}
+		if (!auth.authenticated) return section(vpnServices[key], parts);
 		const country = input('', { maxlength: 2, placeholder: 'Optional country code, e.g. CA' });
 		const ipType = select([['hosting', 'Hosting'], ['residential', 'Residential']], 'hosting');
 		const catalog = this.catalogs[key] || {};
 		country.value = catalog.country || '';
 		ipType.value = catalog.ipType || 'hosting';
-		parts.push(grid(field('Country filter', country), key === 'mysterium' && field('IP type', ipType)),
+		parts.push(grid(['mullvad', 'ivpn', 'nord'].includes(key) && field('Country filter', country), key === 'mysterium' && field('IP type', ipType)),
 			actions(button('Load servers', () => this.work(async () => {
 				const args = { provider: key, country: country.value.trim().toUpperCase(), ipType: ipType.value, refresh: true };
 				const reply = await this.api('provider_servers', args);
@@ -349,40 +448,47 @@ return view.extend({
 				field('Tunnel name (optional)', name), key === 'mullvad' && field('WireGuard port', port))));
 			if (key === 'mullvad') parts.push(actions(addMatches));
 		}
-		return section(apiProviders[key], parts);
+		return section(vpnServices[key], parts);
 	},
 	importVPN: function(provider) {
-		const type = select([['wireguard', 'WireGuard'], ['openvpn', 'OpenVPN']], 'wireguard');
+		const ovpn = ['openvpn', 'express', 'vypr'].includes(provider);
+		const type = select(ovpn ? [['openvpn', 'OpenVPN']] : [['wireguard', 'WireGuard'], ['openvpn', 'OpenVPN']], ovpn ? 'openvpn' : 'wireguard');
+		const account = provider === 'openvpn' ? select(vpnChoices(), 'openvpn') : null;
+		const selectedProvider = () => account ? account.value : provider;
 		const name = input('', { required: true, maxlength: 80 });
 		const destination = select([['', 'Add a new tunnel']], '');
 		const config = area('', 6); config.required = true;
 		const username = input(''), password = input('', { type: 'password' }), dns = input('');
 		const ov = grid(field('OpenVPN username (if required)', username), field('OpenVPN password', password));
 		const update = () => {
-			const imports = (this.data.servers || []).filter(s => s.kind === 'vpn' && s.provider === provider && s.type === type.value && !s.location);
+			const imports = (this.data.servers || []).filter(s => s.kind === 'vpn' && s.provider === selectedProvider() && s.type === type.value && !s.location);
 			destination.replaceChildren(el('option', { value: '' }, 'Add a new tunnel'), ...imports.map(s => el('option', { value: s.id }, 'Replace ' + s.name)));
 			ov.hidden = type.value !== 'openvpn';
 			name.required = true;
 		};
 		type.onchange = update;
+		if (account) account.onchange = update;
 		destination.onchange = () => { name.required = !destination.value; };
 		update();
 		const upload = fileToArea(config, '.conf,.ovpn,.txt', 1024 * 1024, err => this.notice(err.message, true));
 		return section('Import a VPN configuration',
-			provider === 'proton' && el('p', {}, 'Generate a separate WireGuard configuration in your Proton VPN account for each tunnel. ',
+			provider === 'urnetwork' && el('p', {}, el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' },
+				'Open URnetwork Proxies'), ' and create a UR Pro WireGuard proxy. Download its configuration and import it below.'),
+			provider === 'proton' && el('p', {}, 'Sign in on the Proton website and generate a separate WireGuard configuration for each server. To change a saved tunnel, choose it under Import into. ',
 				el('a', { href: 'https://account.protonvpn.com/downloads', rel: 'noreferrer noopener', target: '_blank' }, 'Open Proton downloads')),
 			form(() => this.mutate('vpn_import', () => {
 				const args = {
-					provider, name: destination.value ? name.value.trim() : nonempty(name, 'Enter a tunnel name.'), type: type.value,
+					provider: selectedProvider(), name: destination.value ? name.value.trim() : nonempty(name, 'Enter a tunnel name.'), type: type.value,
 					config: nonempty(config, 'Choose a file or paste a configuration.'), dns: dns.value.trim()
 				};
 				if (destination.value) args.id = destination.value;
 				if (type.value === 'openvpn') { args.username = username.value; args.password = password.value; }
 				return args;
-			}, 'VPN configuration imported.'), 'Import VPN', grid(field('Type', type), field('Import into', destination), field('Tunnel name', name),
+			}, 'VPN configuration imported.'), 'Import VPN', grid(account && field('Profile provider', account), field('Type', type), field('Import into', destination), field('Tunnel name', name),
 				field('DNS override (optional)', dns), field('Configuration file', upload), field('Configuration', config, true)), ov));
 	},
 	manualOpenVPN: function(provider) {
+		const account = provider === 'openvpn' ? select(vpnChoices(), 'openvpn') : null;
 		const name = input('', { required: true }), host = input('', { required: true }), port = input(1194, { required: true, type: 'number', min: 1, max: 65535 });
 		const proto = select([['udp', 'UDP'], ['tcp', 'TCP']], 'udp'), dns = input('', { required: true });
 		const username = input(''), password = input('', { type: 'password' }), ca = area(''), cert = area(''), key = area('');
@@ -390,23 +496,23 @@ return view.extend({
 		const tlsKey = area(''), tlsMode = select([['', 'None'], ['auth', 'tls-auth'], ['crypt', 'tls-crypt'], ['crypt-v2', 'tls-crypt-v2']], '');
 		const verify = input(''), auth = input(''), cipher = input(''), dataCiphers = input('');
 		return detail('Set up OpenVPN manually', form(() => this.mutate('vpn_import', () => ({
-			name: name.value.trim(), provider, type: 'openvpn', manual: {
+			name: name.value.trim(), provider: account ? account.value : provider, type: 'openvpn', manual: {
 				host: host.value.trim(), port: Number(port.value),
 				proto: proto.value, dns: dns.value.trim(), ca: ca.value.trim(), username: username.value, password: password.value,
 				cert: cert.value.trim(), key: key.value.trim(), tlsKey: tlsKey.value.trim(), tlsMode: tlsMode.value,
 				verify: verify.value.trim(), auth: auth.value.trim(), cipher: cipher.value.trim(), dataCiphers: dataCiphers.value.trim()
 			}
-		}), 'OpenVPN server saved.'), 'Add OpenVPN server', grid(field('Tunnel name', name), field('Hostname or IP', host),
+		}), 'OpenVPN server saved.'), 'Add OpenVPN server', grid(account && field('Profile provider', account), field('Tunnel name', name), field('Hostname or IP', host),
 			field('Port', port), field('Transport', proto), field('VPN DNS resolver (IPv4)', dns),
 			field('CA certificate (PEM)', ca, true), field('Username', username), field('Password', password)),
 			detail('Certificates and advanced options', grid(field('Client certificate (PEM)', cert, true),
 				field('Client private key (PEM)', key, true), field('TLS key mode', tlsMode), field('TLS key', tlsKey, true),
 				field('Server certificate name', verify), field('Digest', auth), field('Fallback cipher', cipher), field('Data ciphers', dataCiphers)))));
 	},
-	attachVPN: function() {
+	attachVPN: function(provider) {
 		const name = input('', { required: true }), device = input('', { required: true, placeholder: 'wg0 or tun0' }), dns = input('', { required: true });
 		return detail('Use an existing VPN interface', form(() => this.mutate('vpn_attach', () =>
-			({ name: name.value.trim(), device: device.value.trim(), dns: dns.value.trim() }), 'VPN interface added.'),
+			({ provider, name: name.value.trim(), device: device.value.trim(), dns: dns.value.trim() }), 'VPN interface added.'),
 			'Add interface', grid(field('Tunnel name', name), field('Linux interface', device), field('VPN DNS resolver (IPv4)', dns))));
 	},
 	proxyPage: function() {
@@ -636,43 +742,139 @@ return view.extend({
 				button('Remove', () => this.remove('group', g, 'group_delete')))]), 'No saved groups.')), edit);
 		return container;
 	},
+	listDestinationSelect: function(current, label, lazy) {
+		const saved = current || '';
+		const choices = () => [['', 'Leave unassigned'], ['direct', 'Bypass (direct internet)'],
+			['blocked', 'Blocked'], ...this.choices(saved, null, false).filter(([id]) => id !== 'direct' && id !== 'blocked')];
+		const node = select(lazy ? [[saved, saved === 'direct' ? 'Bypass (direct internet)' : saved ? this.labelFor(saved) : 'Leave unassigned']] : choices(), saved);
+		node.setAttribute('aria-label', label);
+		if (lazy) {
+			// A subscription can contain thousands of exits. Populate the opened selector only.
+			const populate = () => {
+				node.removeEventListener('focus', populate);
+				node.removeEventListener('pointerdown', populate);
+				node.replaceChildren(...choices().map(([value, title]) => el('option', { value }, title)));
+				node.value = saved;
+			};
+			node.addEventListener('focus', populate);
+			node.addEventListener('pointerdown', populate);
+		}
+		return node;
+	},
 	listsPage: function() {
-		const lists = this.data.lists || [], edit = el('div', {});
-		const editor = item => {
-			const name = input(item.name || '', { required: true }), exit = select(this.choices(item.server, 'Assign later', true), item.server || '');
-			const enabled = check(item.enabled !== false), china = check(item.builtin === 'china');
-			const text = area([...(item.domains || []), ...(item.cidrs || [])].join('\n'), 8);
-			const load = fileToArea(text, '.txt,.list,.conf,.csv', 8 * 1024 * 1024, err => this.notice(err.message, true));
-			return section(item.id ? 'Edit destination list' : 'Add destination list',
-				form(() => this.mutate('list_save', () => {
-					const domains = [], cidrs = [];
-					for (const line of lines(text.value)) {
-						if (line.startsWith('#')) continue;
-						if (line.includes('/') || /^(?:\d+\.){3}\d+$/.test(line) || line.includes(':')) cidrs.push(line);
-						else domains.push(line);
-					}
-					return {
-						id: item.id, name: name.value.trim(), server: exit.value, enabled: enabled.checked,
-						domains, cidrs, builtin: china.checked ? 'china' : ''
-					};
-				}, 'Destination list saved.'), 'Save list', grid(field('List name', name), field('Destination', exit),
-					field('Import text file', load), field('Domains, wildcard domains and IP ranges (one per line)', text, true)),
-					actions(checkLabel('Enabled', enabled), checkLabel('Include China domain and IP snapshot', china))));
+		const lists = this.data.lists || [], china = this.data.china || {};
+		const draft = this.listDestinations || (this.listDestinations = new Map());
+		const edit = el('div', {});
+		const get = async id => (await this.api('list_get', { id })).list;
+		const entries = value => value.split(/\r?\n/).filter(line => !line.trim().startsWith('#'))
+			.flatMap(line => line.split(',')).map(token => token.trim()).filter(Boolean);
+		const exportList = (name, values) => download((name.trim().replace(/[^a-z0-9_.-]+/gi, '-') || 'multi-path') + '.txt',
+			values.join('\n') + '\n', 'text/plain');
+		const presets = {
+			Netflix: ['netflix.com', 'netflix.net', 'nflxext.com', 'nflximg.com', 'nflximg.net', 'nflxsearch.net', 'nflxso.net', 'nflxvideo.net'],
+			Hulu: ['hulu.com', 'hulustream.com', 'huluim.com'], WeChat: ['wechat.com', 'weixin.qq.com'],
+			YouTube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com', 'youtube.googleapis.com', 'yt3.ggpht.com']
 		};
-		const get = async id => { const reply = await this.api('list_get', { id }); return reply.list || reply; };
-		const stored = section('Saved destination lists', table(['List', 'Destination', 'Status', 'Actions'],
-			lists.map(item => [item.name, this.labelFor(item.server), item.enabled === false ? 'Disabled' : 'Enabled',
-			this.write && actions(button('Edit', () => this.work(async () => {
-				edit.replaceChildren(editor(await get(item.id))); edit.scrollIntoView({ block: 'nearest' });
-			}, false, 'List loaded.')), button('Download', () => this.work(async () => {
-				const r = await get(item.id);
-				download('blankvpn-list.txt', [...(r.domains || []), ...(r.cidrs || [])].join('\n') + '\n', 'text/plain');
-			}, false, 'List downloaded.')), button('Remove', () => this.remove('list', item, 'list_delete')))]),
-			'No saved destination lists.'));
-		return el('div', {}, el('p', {}, 'Domain lists use DNS answers observed by the router. Domain routing requires dnsmasq-full with nftset support. Clients using an independent encrypted DNS resolver may need IP ranges as well.'),
-			this.write && editor({}), stored, edit, this.write && section('China destinations',
-				el('p', {}, (this.data.china || {}).available ? 'The China snapshot is available.' : 'Download the China snapshot before assigning it to a list.'),
-				button('Refresh China snapshot', () => this.mutate('china_update', {}, 'China snapshot updated.'))));
+		const editor = item => {
+			const name = input(item.name || '', { required: true }), enabled = check(item.enabled !== false);
+			const exit = this.listDestinationSelect(item.server, 'List destination');
+			const includeChina = item.builtin === 'china' ? check(true) : null;
+			const preset = select([['', 'Custom list'], ...Object.keys(presets).map(key => [key, key])], '');
+			const text = area([...(item.domains || []), ...(item.cidrs || [])].join('\n'), 7);
+			text.placeholder = 'example.com\n*.example.net\n203.0.113.42\n198.51.100.0/24';
+			text.maxLength = 8 * 1024 * 1024;
+			const load = fileToArea(text, '.txt,.csv,.list,.conf,text/plain,text/csv', 8 * 1024 * 1024, err => this.notice(err.message, true));
+			const exportButton = button('Download list', () => exportList(name.value, entries(text.value)));
+			const updateExport = () => { exportButton.disabled = !text.value.trim(); };
+			text.addEventListener('input', updateExport); updateExport();
+			preset.onchange = () => {
+				if (presets[preset.value]) {
+					name.value = preset.value;
+					text.value = presets[preset.value].join('\n');
+					updateExport();
+				}
+			};
+			const node = form(() => this.mutate('list_save', () => {
+				const domains = [], cidrs = [];
+				for (const entry of entries(text.value)) {
+					if (entry.includes('/') || /^(?:\d+\.){3}\d+$/.test(entry) || entry.includes(':')) cidrs.push(entry);
+					else domains.push(entry.startsWith('.') ? '*' + entry : entry);
+				}
+				if (!domains.length && !cidrs.length && !(includeChina && includeChina.checked)) throw Error('Enter at least one domain, IP address or CIDR.');
+				return { id: item.id, name: nonempty(name, 'Enter a list name.'), server: exit.value, enabled: enabled.checked,
+					domains, cidrs, builtin: includeChina && includeChina.checked ? 'china' : '' };
+			}, 'Multi-Path list saved.'), 'Save list', grid(field('Start from a preset', preset), field('List name', name),
+				field('Destination', exit), field('Domains, IP addresses and CIDRs', text, true)),
+				el('p', {}, 'Separate entries with commas or new lines. Domains include their subdomains. IP addresses and CIDRs match without DNS.'),
+				actions(field('Import or replace from file', load), exportButton, checkLabel('Enabled', enabled),
+					includeChina && checkLabel('Include China rules', includeChina)));
+			if (item.id) node.lastElementChild.append(button('Cancel edit', () => edit.replaceChildren(editor({}))));
+			return section(item.id ? 'Edit Multi-Path list' : 'Add Multi-Path list', node);
+		};
+		if (this.write) edit.append(editor({}));
+		const many = lists.length * ((this.data.servers || []).length + (this.data.groups || []).length) > 2000;
+		const rows = lists.map(item => {
+			const saved = item.server || '', title = item.name, managed = item.managed === true;
+			const sum = (Number(item.domain_count) || 0) + (Number(item.cidr_count) || 0);
+			const count = sum.toLocaleString() + (sum === 1 ? ' entry' : ' entries');
+			const heading = el('div', {}, el('strong', {}, title), el('div', { class: 'bv-list-meta' },
+				managed ? china.error || (china.available ? 'China rules ready' : 'Download required') : count));
+			if (managed && china.available) {
+				const stats = [['domains', 'domains'], ['ipv4', 'IPv4 ranges'], ['ipv6', 'IPv6 ranges']]
+					.filter(([key]) => typeof china[key] === 'number').map(([key, label]) => china[key].toLocaleString() + ' ' + label);
+				if (china.updated) stats.push('Updated ' + new Date(china.updated * 1000).toLocaleString());
+				heading.append(detail('Rule details', el('p', {}, stats.length ? stats.join(' · ') : 'The China domain and IP snapshot is installed.')));
+			}
+			let destination = this.labelFor(saved);
+			const controls = [];
+			if (this.write) {
+				const select = this.listDestinationSelect(draft.has(item.id) ? draft.get(item.id) : saved, 'Destination for ' + title, many);
+				const save = el('button', { type: 'submit', class: 'btn cbi-button', 'aria-label': 'Save destination for ' + title }, 'Save');
+				const changed = () => {
+					save.disabled = select.value === saved;
+					if (save.disabled) draft.delete(item.id); else draft.set(item.id, select.value);
+				};
+				select.addEventListener('change', changed); changed();
+				destination = el('form', { class: 'bv-list-destination' }, select, save);
+				destination.addEventListener('submit', event => {
+					event.preventDefault();
+					if (select.value !== saved) {
+						if (managed && select.value && !china.available) { this.notice('Get China Rules before assigning a destination.', true); return; }
+						this.mutate('list_destination', { id: item.id, server: select.value },
+							'Destination saved. Open a new connection to use the updated route.');
+					}
+				});
+				const ping = button('Ping', () => this.work(async () => {
+					const result = this.testResult(await this.api('server_test', { id: saved }));
+					this.tests[saved] = result;
+					pingResult.textContent = result;
+				}, false, 'Destination test complete.'));
+				ping.disabled = !saved || saved === 'direct' || saved === 'blocked';
+				ping.setAttribute('aria-label', 'Ping destination for ' + title);
+				controls.push(ping);
+				if (managed) {
+					controls.push(button(china.available ? 'Update' : 'Get Rules', () => this.mutate('china_update', {}, 'China Rules updated.')));
+				} else {
+					controls.push(button('Edit', () => this.work(async () => {
+						edit.replaceChildren(editor(await get(item.id))); edit.scrollIntoView({ block: 'nearest' });
+						edit.querySelector('input[type=text]').focus();
+					}, false, 'List loaded.')));
+					const exportButton = button('Download', () => this.work(async () => {
+						exportButton.textContent = 'Preparing…';
+						try {
+							const full = await get(item.id);
+							exportList(title, [...(full.domains || []), ...(full.cidrs || [])]);
+						} finally { exportButton.textContent = 'Download'; }
+					}, false, 'List downloaded.'));
+					controls.push(exportButton, button('Remove', () => this.remove('list', item, 'list_delete')));
+				}
+			}
+			const pingResult = el('span', { role: 'status' }, this.tests[saved] || '—');
+			const status = item.enabled === false ? 'Disabled' : !saved ? 'Unassigned' : this.data.enabled ? 'Assigned' : 'Assigned · routing off';
+			return [heading, destination, status, pingResult, this.write && actions(...controls)];
+		});
+		return el('div', {}, section('Saved Multi-Path lists', table(['List', 'Destination', 'Routing', 'Ping', 'Actions'], rows,
+			'No saved lists.')), edit);
 	},
 	ruleFields: function(rule) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');

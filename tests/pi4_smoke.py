@@ -83,12 +83,15 @@ def dashboard_status():
     require(status.get("ok") is True and status.get("version") and isinstance(status.get("enabled"), bool)
             and isinstance(status.get("runtime"), dict) and isinstance(status.get("devices"), list)
             and isinstance(status.get("lists"), list), "incomplete dashboard status")
+    from list_store import CHINA_ID
+    require(any(row.get("id") == CHINA_ID and row.get("name") == "China Rules" and row.get("managed")
+                for row in status["lists"]), "the live dashboard is missing its managed China Rules row")
 
 
-def action(rpc, name, args):
+def action(rpc, name, args, wait_seconds=35):
     result = rpc("action", {"name": name, "args": args})
     require(result.get("ok") is True and "job" in result, name + " was not queued")
-    until = time.monotonic() + 35
+    until = time.monotonic() + wait_seconds
     while time.monotonic() < until:
         reply = rpc("action", {"name": "_poll", "args": {"job": result["job"], "offset": 0}})
         require(reply.get("ok") is True, name + " could not be polled")
@@ -155,6 +158,22 @@ def fixture_crud():
             saved = state.load()
             require(saved["enabled"] is False and not saved["devices"] and not saved["lists"],
                     "deleted entries still present")
+            # This worker writes to temporary state and has no supervisor.
+            action(rpc, "proxy_manual", {"name": "Hardware test", "protocol": "socks5",
+                                         "host": "192.0.2.1", "port": 1080})
+            saved_proxy = state.load()["servers"][0]["id"]
+            managed = action(rpc, "china_update", {}, wait_seconds=120)["list"]
+            require(managed["managed"] and managed["domain_count"] and managed["cidr_count"],
+                    "empty China Rules snapshot")
+            for destination in (saved_proxy, "direct", ""):
+                changed = action(rpc, "list_destination", {"id": managed["id"], "server": destination})
+                require(changed["list"]["server"] == destination, "incorrect saved China Rules destination")
+                saved = state.load()
+                stored = next(row for row in saved["lists"] if row["id"] == managed["id"])
+                require(stored["server"] == destination and not saved["enabled"],
+                        "China Rules assignment was not persisted safely")
+            print(f"  China Rules: {managed['domain_count']} domains, {managed['cidr_count']} IP ranges; "
+                  "assigned saved proxy, ISP and unassigned", flush=True)
         finally:
             try:
                 os.kill(worker, signal.SIGTERM)
@@ -180,11 +199,44 @@ def netns():
     if add.returncode:
         raise Skip("router cannot create a temporary network namespace")
     try:
-        prefix = ["ip", "netns", "exec", name]
-        subprocess.run([*prefix, "ip", "link", "set", "dev", "lo", "up"], check=True, timeout=10)
-        yield prefix
+        yield name
     finally:
         subprocess.run(["ip", "netns", "del", name], check=True, timeout=10)
+
+
+def verify_isolation():
+    current = os.readlink("/proc/self/ns/net")
+    expected = Path("/var/run/netns") / os.environ["BLANKVPN_FIXTURE_NAMESPACE"]
+    if (current in {os.environ["BLANKVPN_OUTER_NETNS"], os.readlink("/proc/1/ns/net")}
+            or not os.path.samefile("/proc/self/ns/net", expected)):
+        raise Skip("process did not enter the newly created network namespace")
+
+    # OpenWrt tunnel modules can create a disabled fallback device per namespace,
+    # e.g. tunl0, gre0, or ip6tnl0. Check whether any interface can carry traffic.
+    def ip_json(*args):
+        return json.loads(subprocess.check_output(["ip", "-j", *args], timeout=8))
+
+    addresses = ip_json("-d", "address", "show")
+    links = {row["ifname"]: row["ifindex"] for row in addresses}
+    sysfs = {p.name: int((p / "ifindex").read_text()) for p in Path("/sys/class/net").iterdir() if p.is_dir()}
+    if not links.get("lo") or links != sysfs or links != {name: i for i, name in socket.if_nameindex()}:
+        raise Skip("sysfs and netlink do not describe the same isolated interfaces")
+    tunnels = {"ipip", "sit", "gre", "gretap", "erspan", "ip6gre", "ip6gretap", "ip6erspan",
+               "ip6tnl", "vti", "vti6"}
+    for row in addresses:
+        if row["ifname"] == "lo":
+            if "LOOPBACK" not in row["flags"]:
+                raise Skip("lo is not a loopback interface")
+        elif ("UP" in row["flags"] or row.get("addr_info")
+              or row.get("linkinfo", {}).get("info_kind") not in tunnels):
+            raise Skip("namespace contains an active, addressed or non-tunnel interface: " + row["ifname"])
+    for family in ("-4", "-6"):
+        for route in ip_json(family, "route", "show", "table", "all"):
+            if route.get("type") in {"unreachable", "blackhole", "prohibit", "throw"}:
+                continue
+            if route.get("dst", "default") in {"default", "0.0.0.0/0", "::/0"} or route.get("dev") != "lo":
+                raise Skip("namespace contains a forwarding route outside loopback")
+    subprocess.run(["ip", "link", "set", "dev", "lo", "up"], check=True, timeout=8)
 
 
 def fixture_process(mode):
@@ -196,11 +248,10 @@ def fixture_process(mode):
     require(Path(proxy_runtime.__file__).resolve().parent == Path(LIB)
             and Path(tor_client.__file__).resolve().parent == Path(LIB), "unexpected runtime module path")
     if mode in ("tun", "tor"):
-        current = os.readlink("/proc/self/ns/net")
-        require(current not in {os.environ["BLANKVPN_OUTER_NETNS"], os.readlink("/proc/1/ns/net")}
-                and {name for _, name in socket.if_nameindex()} == {"lo"}, "could not verify loopback-only isolation")
-        if {item.name for item in Path("/sys/class/net").iterdir()} != {"lo"}:
-            print("isolated network sysfs unavailable", flush=True)
+        try:
+            verify_isolation()
+        except (Skip, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            print("Isolation check skipped: " + str(error), flush=True)
             return 77
     if mode == "tun":
         import fcntl
@@ -242,11 +293,12 @@ def core_fixture(mode):
         except ValueError:
             raise Skip("optional native Tor client is unavailable") from None
     with ExitStack() as scope:
-        prefix = scope.enter_context(netns()) if mode in ("tun", "tor") else []
+        name = scope.enter_context(netns()) if mode in ("tun", "tor") else ""
+        prefix = ["ip", "netns", "exec", name] if name else []
         tmp = Path(scope.enter_context(tempfile.TemporaryDirectory(prefix="blankvpn-core-", dir="/tmp")))
         # Tor drops privileges before accessing its cookie/cache. Its children have private directories.
         tmp.chmod(0o711 if mode == "tor" else 0o700)
-        env = dict(os.environ, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1",
+        env = dict(os.environ, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1", BLANKVPN_FIXTURE_NAMESPACE=name,
                    BLANKVPN_OUTER_NETNS=os.readlink("/proc/self/ns/net"))
         with subprocess.Popen([*prefix, sys.executable, "-B", str(Path(__file__).resolve()), "--fixture", mode],
                               env=env) as child:
@@ -285,7 +337,7 @@ def main():
     passed = skipped = failures = 0
     for name, check in (("procd service and boot registration", services), ("LuCI view and rpcd guest ACL", acl),
                         ("live LuCI status over ubus", dashboard_status), ("live read-only action queue", live_queue),
-                        ("installed worker CRUD, temporary disabled device and DNS list", fixture_crud),
+                        ("installed worker, temporary device and list CRUD, managed China destination changes", fixture_crud),
                         ("installed core executables", versions),
                         ("loopback HTTP through Mihomo, Xray and sing-box SOCKS", lambda: core_fixture("loopback")),
                         ("tun2socks HTTP through all three cores in isolated network", lambda: core_fixture("tun")),

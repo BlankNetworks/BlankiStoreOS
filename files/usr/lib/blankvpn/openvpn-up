@@ -6,6 +6,9 @@ import subprocess
 import sys
 from vpn_address import set_address
 
+# OpenVPN supplies a restricted hook environment. On iStoreOS ip-full lives in /sbin.
+os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+
 dev = os.environ.get("dev", "")
 if not re.fullmatch(r"bv[0-9a-f]{12}", dev):
     sys.exit("Invalid managed OpenVPN device.")

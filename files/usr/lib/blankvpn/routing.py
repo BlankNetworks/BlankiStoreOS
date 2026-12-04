@@ -19,6 +19,7 @@ TAG = 0xb6000000
 PREF = 4100
 TABLE_BASE = 36000
 PROTO = "243"
+EXIT_DNS_BASE = 30000  # One loopback-only listener per active exit slot and network scope.
 DNS_BASE = 39300
 MAX_RESOLVERS = 128
 IFNAME = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}\Z")
@@ -184,6 +185,8 @@ def policies(cfg, devs):
             if whole and not (r.get("bypass") and not net.get("kill_switch") and net.get("mode") != "blocked"):
                 continue
             rule = dict(r, mode="off") if whole else r
+            if ts:
+                rule = dict(rule, dns_scope="tailscale")
             selector = f'iifname "{devs[name]}"'
             if r.get("mac") and not ts:
                 result.append((selector + " ether saddr " + r["mac"].lower(), rule))
@@ -194,7 +197,8 @@ def policies(cfg, devs):
                         fam = "ip" if addr.version == 4 else "ip6"
                         result.append((f"{selector} {fam} saddr {addr}", rule))
         if whole:
-            result.extend((f'iifname "{devs[n]}"', net) for n in names)
+            rule = dict(net, dns_scope="tailscale") if ts else net
+            result.extend((f'iifname "{devs[n]}"', rule) for n in names)
         else:
             for name in names:
                 unknown6 = any(r.get("interface", "lan") == name and
@@ -206,11 +210,18 @@ def policies(cfg, devs):
     return result
 
 
+def uses_list(rule, group):
+    if "list_ids" in rule and group["id"] not in rule["list_ids"]:
+        return False
+    mode = rule.get("mode")
+    if group["server"] == "direct":
+        return mode in ("full", "combined", "multipath") and not rule.get("kill_switch")
+    return mode in ("combined", "multipath")
+
+
 def relevant_lists(cfg, selectors):
-    active = [r for _, r in selectors if r.get("mode") in ("multipath", "combined")]
-    return [g for g in cfg.get("lists", []) if g.get("server") and g.get("enabled", True) and
-            any((g["server"] != "direct" or not r.get("kill_switch")) and
-                ("list_ids" not in r or g["id"] in r["list_ids"]) for r in active)]
+    return [g for g in cfg.get("lists", []) if g.get("server") and g.get("enabled", True)
+            and any(uses_list(r, g) for _, r in selectors)]
 
 
 def list_data(items):
@@ -218,17 +229,13 @@ def list_data(items):
     for g in items:
         if g.get("enabled", True) and g.get("server"):
             domains = sorted(set(suffix(x) for x in g.get("domains", [])))
-            key = digest(g["id"] + "\0" + "\0".join(domains))
+            key = digest(g["id"] + "\0" + g["server"] + "\0" + "\0".join(domains))
             groups.append(dict(g, key=key, domains=domains, nets=networks(g.get("cidrs", []))))
     return groups
 
 
 def selected(rule, groups):
-    if rule.get("mode") not in ("multipath", "combined"):
-        return []
-    ids = rule.get("list_ids")
-    choices = [g for g in groups if (ids is None or g["id"] in ids)
-               and (g["server"] != "direct" or not rule.get("kill_switch"))]
+    choices = [g for g in groups if uses_list(rule, g)]
     choices.sort(key=lambda g: g["server"] != "direct")
     for i, a in enumerate(choices):
         for b in choices[i+1:]:
@@ -273,7 +280,7 @@ def dns_upstream(server, exits, fallback=False):
     return f"{address}@{iface(end['device'])}"
 
 
-def dns_config(rule, choices, exits):
+def dns_config(rule, choices, exits, slots, exit_resolvers):
     mode = rule.get("mode", "off")
     kill = rule.get("kill_switch", False)
     if mode in ("off", "blocked"):
@@ -283,14 +290,33 @@ def dns_config(rule, choices, exits):
         base = dns_upstream(rule.get("server"), exits, fallback=not kill)
     elif not kill:
         base = dns_upstream("direct", exits)
-    lines = ["no-resolv", "no-poll", "no-hosts", "cache-size=256", "domain-needed",
+    # A cached policy reply would skip re-learning its addresses after the
+    # firewall has rebuilt or expired an nft set. Query the scoped exit again.
+    cache_size = 0 if any(g["domains"] for g in choices) else 256
+    lines = ["no-resolv", "no-poll", "no-hosts", f"cache-size={cache_size}", "domain-needed",
              "filter-rr=64,65", "local=/localhost/", "local=/invalid/",
              "server=/lan/home.arpa/127.0.0.1#53"]
     if base:
         lines.append("server=" + base)
     seen = set()
+    bypass = {domain for group in choices if group["server"] == "direct" for domain in group["domains"]}
     for group in choices:
-        target = dns_upstream(group["server"], exits)
+        server = group["server"]
+        if not group["domains"]:
+            continue
+        target = dns_upstream(server, exits)
+        if target and server != "direct":
+            # On Linux the tunnel's outbound interface and oif policy rule bind
+            # native DNS to that exit. A proxy has its own core DNS socket.
+            port = EXIT_DNS_BASE + slots[server] + (256 if rule.get("dns_scope") == "tailscale" else 0)
+            identity = digest(json.dumps([server, target, exits[server].get("member")]))
+            exit_conf = ("no-resolv\nno-poll\nno-hosts\ncache-size=0\n"
+                         "bind-interfaces\nlisten-address=127.0.0.1\n"
+                         f"# exit {identity} port {port}\nserver={target}\n")
+            exit_resolvers[exit_conf] = port
+            # Retire outstanding policy DNS queries when a group changes members.
+            lines.append("# upstream " + identity)
+            target = f"127.0.0.1#{port}"
         key = group["key"]
         # Batch suffixes to limit the router's RAM and flash I/O with the
         # China snapshot. dnsmasq accepts a slash-separated domain selector.
@@ -304,6 +330,12 @@ def dns_config(rule, choices, exits):
         for domain in group["domains"]:
             if domain in seen:
                 continue
+            if server != "direct" and bypass:
+                parent = domain
+                while parent and parent not in bypass:
+                    parent = parent.partition(".")[2]
+                if parent:
+                    continue
             seen.add(domain)
             if length + len(domain) + 1 > 440:
                 flush()
@@ -360,15 +392,17 @@ def render(cfg, exits, slots, devs, local, old_objects):
         if local[family]:
             add("classify", f"{ip} daddr @local{family} return")
     resolvers = {}
+    exit_resolvers = {}
     rules = {}
     for selector, r in selectors:
-        raw = json.dumps([r.get("mode", "off"), r.get("server"), r.get("kill_switch", False), r.get("list_ids")])
+        raw = json.dumps([r.get("mode", "off"), r.get("server"), r.get("kill_switch", False),
+                          r.get("list_ids"), r.get("dns_scope")])
         name = "p_" + digest(raw)
         if name not in rules:
             choices = selected(r, groups)
             mode = r.get("mode", "off")
             kill = r.get("kill_switch", False)
-            conf = dns_config(r, choices, exits)
+            conf = dns_config(r, choices, exits, slots, exit_resolvers)
             port = None
             if conf is not None:
                 if conf not in resolvers:
@@ -414,7 +448,12 @@ def render(cfg, exits, slots, devs, local, old_objects):
             if r.get("mode", "off") == "off":
                 add("ingress_guard", f"{original} {proto} dport 53 return")
             add("ingress_guard", original + " drop")
+    exit_ports = ", ".join(str(port) for port in sorted(exit_resolvers.values()))
     for proto in ("udp", "tcp"):
+        if exit_ports:
+            # Some routers permit route_localnet. Keep these private upstream
+            # sockets local even if a LAN packet can target 127.0.0.1.
+            add("ingress_guard", f'iifname != "lo" ip daddr 127.0.0.1 {proto} dport {{ {exit_ports} }} drop')
         p = f"{DNS_BASE}-{DNS_BASE + MAX_RESOLVERS - 1}"
         add("ingress_guard", f'{proto} dport {p} iifname != "lo" drop')
     forwards = []
@@ -429,6 +468,9 @@ def render(cfg, exits, slots, devs, local, old_objects):
         add("egress_nat", f'meta nfproto ipv4 {check} oifname "{dev}" masquerade')
         if ingress:
             forwards.append(f'iifname {{ {ingress} }} oifname "{dev}" {check} accept comment "blankvpn egress"')
+    if len(resolvers) + len(exit_resolvers) > MAX_RESOLVERS:
+        raise ValueError("Too many active DNS policy and exit listeners")
+    resolvers.update(exit_resolvers)
     return "\n".join(lines) + "\n", "\n".join(forwards) + "\n", resolvers
 
 
