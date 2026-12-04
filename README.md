@@ -97,6 +97,8 @@ apk del luci-app-blankvpn blankvpn-cores
 
 ## Verified installations
 
+Version 0.2.0-2 passed a clean APK installation, RPC registration, device-rule save and removal in the official Raspberry Pi 4 firmware userspace, **iStoreOS 25.12.6 (2026110611)**. [Firmware test log](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47262160831/job/144803972341)
+
 Version 0.1.0-2 installed on a physical **Raspberry Pi 4 Model B Rev 1.2**, iStoreOS **25.12.6 (2026110611)**. Its LuCI backend, worker, loopback SOCKS forwarding through Mihomo, Xray and sing-box, WireGuard tunnel traffic, per-device blocking, Multi-Path, and kill-switch behavior were exercised on the board. The OpenVPN hook on this version failed to locate `ip` after TLS negotiation. The [matching firmware userspace job](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47254655522/job/144778772254) also verified a fresh install and removal.
 
 Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rule save/delete, and removal in the official **iStoreOS 25.12.6 (2026102312)** userspaces for [NanoPi R5S, aarch64_generic](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47141051229/job/144376341531) and [x86-64 EFI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47140163572/job/144373149031). These tests extracted the vendor filesystems and ran them on native CPU runners. Physical board, NIC, tailnet and paid-provider tests remain separate.

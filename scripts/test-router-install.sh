@@ -82,6 +82,10 @@ for link in /etc/rc.d/*blankvpn-relay; do
     [ ! -L "$link" ] || { echo "Unexpected Tor relay boot link: $link" >&2; exit 1; }
 done
 ubus call service list '{"name":"blankvpn-relay"}' | python3 -c 'import json,sys; assert not any(i.get("running") for i in json.load(sys.stdin).get("blankvpn-relay", {}).get("instances", {}).values())'
+if [ -f /blankvpn-tests/pi4_smoke.py ]; then
+    # Exercise the same installed worker, account status and list destinations as on the physical Pi.
+    PYTHONDONTWRITEBYTECODE=1 python3 -B /blankvpn-tests/pi4_smoke.py
+fi
 if [ "$series" = 24.10 ]; then
     opkg remove luci-app-blankvpn blankvpn-cores
 else

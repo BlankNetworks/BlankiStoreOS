@@ -142,7 +142,11 @@ sudo tar -C "$work/rootfs" --numeric-owner -cpf "$work/rootfs.tar" .
 image_id=$(docker import "$work/rootfs.tar")
 echo "Validating installation, LuCI RPC, dependency loading, and removal on $board userspace"
 test_userspace() {
-    docker run --rm --cap-add NET_ADMIN -v "$dist:/input:ro" \
+    set --
+    if [ "$board" = rpi4 ]; then
+        set -- -v "$script_dir/../tests:/blankvpn-tests:ro"
+    fi
+    docker run --rm --cap-add NET_ADMIN "$@" -v "$dist:/input:ro" \
         -v "$script_dir/test-router-install.sh:/test-router-install.sh:ro" \
         "$image_id" /bin/sh /test-router-install.sh 25.12
 }
