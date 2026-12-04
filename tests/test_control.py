@@ -52,21 +52,29 @@ class ControlTests(unittest.TestCase):
         legacy = {"ok": True, "version": "0.1.0", "lists": []}
         state.save(state.RUN / "public.json", legacy)
         state.save(state.RUN / "public-0.1.0.json", legacy)
+        cfg = state.defaults()
+        cfg["servers"] = [{"id": str(n), "name": "saved VPN " + str(n), "kind": "vpn"} for n in range(480)]
+        state.save(state.ETC / "config.json", cfg)
+
+        def read_reply(reply):
+            token = reply["token"]
+            body = bytearray()
+            while True:
+                body.extend(base64.b64decode(reply["data"]))
+                if reply["next"] == -1:
+                    return json.loads(body)
+                reply = transport.rpc("read_part", {"token": token, "offset": reply["next"]})
+
         reply = transport.rpc("status", {})
-        token = reply["token"]
-        body = bytearray()
-        while True:
-            body.extend(base64.b64decode(reply["data"]))
-            if reply["next"] == -1:
-                break
-            reply = transport.rpc("read_part", {"token": token, "offset": reply["next"]})
-        result = json.loads(body)
+        self.assertGreater(reply["next"], 0)
+        result = read_reply(reply)
         self.assertEqual(result["version"], state.VERSION)
         self.assertTrue(any(row.get("managed") and row["name"] == "China Rules" for row in result["lists"]))
         self.assertFalse((state.RUN / state.PUBLIC_STATUS).exists())
         state.save(state.RUN / state.PUBLIC_STATUS, dict(result, cached=True))
         cached = transport.rpc("status", {})
-        self.assertTrue(json.loads(base64.b64decode(cached["data"]))["cached"])
+        (state.RUN / state.PUBLIC_STATUS).unlink()
+        self.assertTrue(read_reply(cached)["cached"])
 
     def test_disabled_scope_never_starts_catalogue(self):
         c = state.defaults()

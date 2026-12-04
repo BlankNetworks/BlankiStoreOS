@@ -99,6 +99,10 @@ apk del luci-app-blankvpn blankvpn-cores
 
 ## Verified installations
 
+**Physical Raspberry Pi 4 Model B Rev 1.2** running **iStoreOS 25.12.6 (2026110611)** passed the upgrade to **0.2.0-3**. The first live LuCI status returned the managed China Rules row. In temporary settings the installed worker assigned its 110,288 domains and 9,778 IP ranges to a saved proxy, switched them to the local ISP, and cleared the assignment. All six VPN account status handlers responded.
+
+All ten service and core checks passed. The Pi passed traffic through WireGuard, OpenVPN, Mihomo, Xray, sing-box and tun2socks using isolated peers. It also passed local Tor listener and control checks, per-device routing and blocking, Multi-Path DNS and CIDR routing, and kill-switch tests. Live provider sign-ins, Tailscale exit traffic and public Tor connectivity were outside the hardware run. [Release](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-3) · [Firmware validation](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47264477836/job/144811640348)
+
 Version 0.2.0-2 passed a clean APK installation, RPC registration, device-rule save and removal in the official Raspberry Pi 4 firmware userspace, **iStoreOS 25.12.6 (2026110611)**. The installed worker also assigned and cleared the downloaded China Rules snapshot and returned status for all six VPN account providers. [Firmware test log](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47262889012/job/144806431837)
 
 Version 0.1.0-2 installed on a physical **Raspberry Pi 4 Model B Rev 1.2**, iStoreOS **25.12.6 (2026110611)**. Its LuCI backend, worker, loopback SOCKS forwarding through Mihomo, Xray and sing-box, WireGuard tunnel traffic, per-device blocking, Multi-Path, and kill-switch behavior were exercised on the board. The OpenVPN hook on this version failed to locate `ip` after TLS negotiation. The [matching firmware userspace job](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47254655522/job/144778772254) also verified a fresh install and removal.
