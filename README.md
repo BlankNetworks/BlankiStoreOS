@@ -42,6 +42,16 @@ Run this from your computer, replacing `ROUTER` with the router's LAN address. T
 ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.1.0-2/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
+### Test a Raspberry Pi 4 over SSH
+
+From a local checkout on your Mac or Linux computer, run the command below with the Pi’s address. It verifies the board and package architecture, installs the checksum-verified release if needed, and keeps the app installed. The command prints each result and saves the report under `dist/hardware-reports/`.
+
+```sh
+bash scripts/test-rpi4.sh root@ROUTER
+```
+
+The checks exercise LuCI’s backend, the installed worker, device and domain-list edits on temporary settings, and local proxy traffic. WireGuard, OpenVPN, Tor listeners, Multi-Path and kill-switch traffic tests use isolated networks when the router kernel supports them. Read each `SKIP` line for coverage. Verifying a paid VPN exit or a Tailscale exit node requires a configured account and a client.
+
 ## Set up one device
 
 1. In **VPN Login**, sign in to a supported provider or import a WireGuard or OpenVPN profile. Alternatively, add a server in **Proxy Login** or configure the **Tor** client.

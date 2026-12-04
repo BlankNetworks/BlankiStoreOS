@@ -24,7 +24,17 @@ case "$board" in
         expected_target=rockchip/armv8
         expected_arch=aarch64_generic
         ;;
-    *) echo "Expected x86_64 or r5s" >&2; exit 2 ;;
+    rpi4)
+        build=25.12.6-2026110611
+        directory=rpi4
+        file="istoreos-$build-raspberrypi-rpi4-squashfs.img.gz"
+        # SHA-256 shown by the publisher's SourceForge project on this image's /download page.
+        md5=
+        sha256=f3a732a9eedc0ae821802515c6f5db88cdbcc4898a4e65ca5b7a0d5a31ce0194
+        expected_target=bcm27xx/bcm2711
+        expected_arch=aarch64_cortex-a72
+        ;;
+    *) echo "Expected x86_64, r5s, or rpi4" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 image_id=
@@ -40,7 +50,9 @@ mirror="https://downloads.sourceforge.net/project/istoreos/iStoreOS/$directory/$
 cache="${ISTOREOS_IMAGE_CACHE:-$PWD/.cache/firmware/$board}"
 mkdir -p "$cache"
 check_image() {
-    printf '%s  %s\n' "$md5" "$1" | md5sum --check --status || return 1
+    if [ -n "$md5" ]; then
+        printf '%s  %s\n' "$md5" "$1" | md5sum --check --status || return 1
+    fi
     printf '%s  %s\n' "$sha256" "$1" | sha256sum --check --status
 }
 receive() {
@@ -65,7 +77,6 @@ receive() {
 if [ -f "$cache/$file" ] && check_image "$cache/$file"; then
     echo "Verified the cached device image."
 else
-    # The digests for both exact images were measured on publisher-checksummed copies.
     # An unavailable publisher host can fall back to its SourceForge distribution.
     pa=0
     receive publisher "$primary" 600 || pa=$?
@@ -96,7 +107,7 @@ with open(sys.argv[1], 'rb') as src, open(sys.argv[2], 'wb') as dst:
             block = decoder.unconsumed_tail
     dst.write(decoder.flush())
 PYTHON
-# Both devices use combined images, but the RK3568 and x86 partition layouts differ. Inspect
+# These devices use combined images with different partition layouts. Inspect
 # sector-aligned squashfs v4 superblocks, then select only the actual iStoreOS root filesystem.
 python3 - "$work/disk.img" >"$work/offsets" <<'PY'
 import mmap

@@ -9,7 +9,8 @@ import tempfile
 import time
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, os.environ.get("BLANKVPN_TEST_LIB", str(ROOT / "files/usr/lib/blankvpn")))
 import routing as r
 
 roles = ("router", "client", "wan", "west", "east")
@@ -98,7 +99,7 @@ def inside(tmp):
         if args[:2] == ["fw4", "network"]:
             return subprocess.CompletedProcess(args, 0, "lan\n", "")
         if args[:2] == ["fw4", "reload"]:
-            upstream = Path(__file__).resolve().parents[1] / "files/usr/share/nftables.d"
+            upstream = Path(os.environ.get("BLANKVPN_TEST_NFT", str(ROOT / "files/usr/share/nftables.d")))
             def snippet(name):
                 return ((upstream / name / "72-blankvpn.nft").read_text()
                         .replace("/etc/blankvpn/", str(r.ETC) + "/")
@@ -123,9 +124,9 @@ type filter hook input priority filter; policy accept;
             return original(["nft", "-f", "-"], data=ruleset)
         return original(args, **kwargs)
 
-    def expect(ip, wanted):
+    def expect(ip, wanted, source=None):
         proc = sh(*at("client", "curl", "-fsS", "--noproxy", "*", "--connect-timeout", "1",
-                      "--max-time", "2", f"http://{ip}:8080"), check=False)
+                      "--max-time", "2", *(["--interface", source] if source else []), f"http://{ip}:8080"), check=False)
         if wanted is None:
             assert proc.returncode != 0, f"Unexpected egress {proc.stdout}"
         else:
@@ -155,6 +156,22 @@ type filter hook input priority filter; policy accept;
             r.apply(cfg, exits)
             assert r.intact()
             expect(service_ip[0], "west")
+            # Two source addresses on the isolated client link model a selected and an unassigned device.
+            second = "10.211.1.3"
+            sh(*at("client", "ip", "addr", "add", second + "/24", "dev", "edge"))
+            cfg["network"]["coverage"] = "devices"
+            cfg["devices"] = [{"interface": "lan", "ip": "10.211.1.2", "mode": "full",
+                               "server": "a", "kill_switch": True}]
+            r.apply(cfg, exits)
+            expect(service_ip[0], "west", "10.211.1.2")
+            expect(service_ip[0], "wan", second)
+            cfg["devices"][0]["mode"] = "blocked"
+            r.apply(cfg, exits)
+            expect(service_ip[0], None, "10.211.1.2")
+            expect(service_ip[0], "wan", second)
+            cfg["network"]["coverage"] = "whole"
+            cfg["devices"] = []
+            r.apply(cfg, exits)
             # The ip rule's unreachable default prevents a WAN fallthrough even
             # before the supervisor has noticed the disappearance of the link.
             sh("ip", "link", "del", "west")
@@ -180,7 +197,7 @@ type filter hook input priority filter; policy accept;
         expect(service_ip[0], "wan")
         assert not r.table_objects()
         assert not any(4100 < row.get("priority", 0) < 4355 for row in r.ip_json("-4", "rule"))
-        print("Verified direct, base, CIDR and DNS-learned overrides, both kill-switch outcomes, and cleanup")
+        print("Verified direct and per-device routing, device blocking, CIDR and DNS overrides, both kill-switch outcomes, and cleanup")
 
 
 if __name__ == "__main__":

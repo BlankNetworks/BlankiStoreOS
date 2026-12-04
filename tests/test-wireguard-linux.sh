@@ -3,18 +3,26 @@
 set -eu
 cd "$(dirname "$0")/.."
 test "$(id -u)" = 0
+scenario=${1:-both}
+case "$scenario" in both|wireguard|openvpn) ;; *) exit 2 ;; esac
+export PYTHONPATH="${BLANKVPN_TEST_LIB:-$PWD/files/usr/lib/blankvpn}"
+export PYTHONDONTWRITEBYTECODE=1
 umask 077
 work=$(mktemp -d)
 client="bvc-$$"
 peer="bvp-$$"
+own_client=0
+own_peer=0
 cleanup() {
-    ip netns del "$client" 2>/dev/null || :
-    ip netns del "$peer" 2>/dev/null || :
+    if [ "$own_client" = 1 ]; then ip netns del "$client" 2>/dev/null || :; fi
+    if [ "$own_peer" = 1 ]; then ip netns del "$peer" 2>/dev/null || :; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
 ip netns add "$client"
+own_client=1
 ip netns add "$peer"
+own_peer=1
 ip -n "$client" link add lan type veth peer name uplink
 ip -n "$client" link set uplink netns "$peer"
 ip -n "$client" address add 192.0.2.1/24 dev lan
@@ -23,6 +31,7 @@ ip -n "$client" link set lan up
 ip -n "$peer" link set uplink up
 ip -n "$client" link set lo up
 ip -n "$peer" link set lo up
+if [ "$scenario" != openvpn ]; then
 wg genkey > "$work/client.key"
 wg genkey > "$work/peer.key"
 wg pubkey < "$work/peer.key" > "$work/peer.pub"
@@ -31,7 +40,7 @@ ip -n "$peer" link add tunnel type wireguard
 ip netns exec "$peer" wg set tunnel private-key "$work/peer.key" listen-port 51820 peer "$client_pub" allowed-ips 10.65.0.2/32
 ip -n "$peer" address add 10.65.0.1/24 dev tunnel
 ip -n "$peer" link set tunnel up
-ip netns exec "$client" env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=files/usr/lib/blankvpn python3 - "$work" <<'PY'
+ip netns exec "$client" python3 - "$work" <<'PY'
 from pathlib import Path
 import subprocess
 import sys
@@ -65,26 +74,46 @@ finally:
 assert not (providers.SYS / dev).exists()
 PY
 
+fi
+[ "$scenario" != wireguard ] || exit 0
+
 # A local TLS server pushes a default route and DNS. The imported client must
 # accept its assigned tunnel address while keeping routing and system DNS private.
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=Blank-Test-CA \
-    -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
-for side in server client; do
-    if [ "$side" = server ]; then purpose=serverAuth; else purpose=clientAuth; fi
-    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=Blank-$side" \
-        -keyout "$work/$side.pem" -out "$work/$side.req" 2>/dev/null
-    printf '%s\n' 'basicConstraints = CA:FALSE' 'keyUsage = digitalSignature,keyEncipherment' \
-        "extendedKeyUsage = $purpose" > "$work/$side.ext"
-    openssl x509 -req -in "$work/$side.req" -CA "$work/ca.crt" -CAkey "$work/ca.key" \
-        -CAcreateserial -out "$work/$side.crt" -days 1 -extfile "$work/$side.ext" 2>/dev/null
-done
+/usr/bin/python3 - "$work" <<'PYKEYS'
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+work = Path(sys.argv[1])
+now = datetime.now(timezone.utc)
+for role in ("ca", "server", "client"):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Blank-Test-" + role)])
+    if role == "ca":
+        issuer, signer = subject, key
+    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=role == "ca", path_length=None), critical=True))
+    if role != "ca":
+        usage = ExtendedKeyUsageOID.SERVER_AUTH if role == "server" else ExtendedKeyUsageOID.CLIENT_AUTH
+        cert = cert.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
+        cert = cert.add_extension(x509.KeyUsage(True, False, True, False, False, False, False, False, False), critical=True)
+    (work / (role + ".crt")).write_bytes(cert.sign(signer, hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+    (work / (role + ".pem")).write_bytes(key.private_bytes(serialization.Encoding.PEM,
+        serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+PYKEYS
 ip netns exec "$peer" openvpn --server 10.66.0.0 255.255.255.0 --topology subnet \
     --dev tun --proto udp --port 1194 --dh none --ca "$work/ca.crt" --cert "$work/server.crt" \
     --key "$work/server.pem" --push 'redirect-gateway def1' --push 'dhcp-option DNS 10.66.0.1' \
     --log "$work/server.log" &
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || :; wait "$server_pid" 2>/dev/null || :; cleanup' EXIT
-ip netns exec "$client" env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=files/usr/lib/blankvpn python3 - "$work" <<'PY'
+ip netns exec "$client" python3 - "$work" <<'PY'
 from pathlib import Path
 import json
 import subprocess

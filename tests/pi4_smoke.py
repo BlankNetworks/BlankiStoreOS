@@ -1,0 +1,308 @@
+"""Exercise installed Blank VPN services and local data paths on a running router."""
+import base64
+from contextlib import contextmanager, ExitStack
+import importlib.util
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+
+LIB = "/usr/lib/blankvpn"
+CORES = "/usr/libexec/blankvpn"
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, LIB)
+sys.dont_write_bytecode = True
+
+
+class Skip(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def ubus(obj, method, args):
+    output = subprocess.check_output(
+        ["ubus", "-t", "8", "call", obj, method, json.dumps(args)], timeout=10,
+    )
+    return json.loads(output)
+
+
+def services():
+    subprocess.run(["/etc/init.d/blankvpn", "enabled"], check=True, timeout=8)
+    for attempt in range(12):
+        instances = ubus("service", "list", {"name": "blankvpn"}).get("blankvpn", {}).get("instances", {})
+        if all(instances.get(name, {}).get("running") is True for name in ("supervisor", "worker", "health")):
+            return
+        if attempt < 11:
+            time.sleep(1)
+    raise RuntimeError("procd did not report all three Blank VPN services running")
+
+
+def acl():
+    key = "luci-app-blankvpn"
+    acl = json.loads(Path("/usr/share/rpcd/acl.d/luci-app-blankvpn.json").read_text())[key]
+    require(set(acl["read"]["ubus"]["blankvpn"]) == {"status", "read_part"}
+            and set(acl["read"]) == {"ubus"} and set(acl["read"]["ubus"]) == {"blankvpn"}
+            and acl["write"] == {"ubus": {"blankvpn": ["action"]}}, "unexpected rpcd permissions")
+    menu = json.loads(Path("/usr/share/luci/menu.d/luci-app-blankvpn.json").read_text())["admin/services/blankvpn"]
+    require(menu["depends"]["acl"] == [key] and menu["action"] == {"type": "view", "path": "blankvpn/dashboard"},
+            "LuCI menu or access control is missing")
+    require(Path("/www/luci-static/resources/view/blankvpn/dashboard.js").is_file(), "LuCI view is missing")
+    for method in ("status", "action"):
+        access = ubus("session", "access", {"ubus_rpc_session": "0" * 32, "scope": "ubus",
+                                            "object": "blankvpn", "function": method})
+        require(access.get("access") is False, "anonymous rpcd session has access to " + method)
+
+
+def dashboard_status():
+    reply = ubus("blankvpn", "status", {})
+    token = reply["token"]
+    raw = bytearray()
+    while True:
+        require(reply.get("ok") is True, "rpcd rejected the status read")
+        raw.extend(base64.b64decode(reply["data"], validate=True))
+        if len(raw) > 1024 * 1024:
+            raise Skip("dashboard snapshot exceeds the 1 MiB on-router test budget")
+        if reply["next"] == -1:
+            break
+        require(reply["next"] == len(raw) and reply["data"], "invalid chunk offset")
+        reply = ubus("blankvpn", "read_part", {"token": token, "offset": len(raw)})
+    status = json.loads(raw)
+    require(status.get("ok") is True and status.get("version") and isinstance(status.get("enabled"), bool)
+            and isinstance(status.get("runtime"), dict) and isinstance(status.get("devices"), list)
+            and isinstance(status.get("lists"), list), "incomplete dashboard status")
+
+
+def action(rpc, name, args):
+    result = rpc("action", {"name": name, "args": args})
+    require(result.get("ok") is True and "job" in result, name + " was not queued")
+    until = time.monotonic() + 35
+    while time.monotonic() < until:
+        reply = rpc("action", {"name": "_poll", "args": {"job": result["job"], "offset": 0}})
+        require(reply.get("ok") is True, name + " could not be polled")
+        if reply.get("pending"):
+            time.sleep(.3)
+            continue
+        require(reply.get("next") == -1, "unexpected size of " + name + " reply")
+        data = json.loads(base64.b64decode(reply["data"], validate=True))
+        require(data.get("ok") is True, name + " failed on the worker")
+        return data
+    raise RuntimeError(name + " timed out waiting for the worker")
+
+
+def live_queue():
+    def rpc(method, args):
+        return ubus("blankvpn", method, args)
+
+    import state
+
+    config = state.ETC / "config.json"
+    if config.is_file() and config.stat().st_size > 1024 * 1024:
+        raise Skip("large active configuration; avoiding the worker's configuration copy")
+    if (state.ETC / "private-restore-pending.json").exists():
+        raise Skip("router has a private settings restore in progress")
+    # update_status reads the cached updater state without downloading anything.
+    require(isinstance(action(rpc, "update_status", {}).get("stage"), str), "invalid updater status")
+
+
+def fixture_crud():
+    import extras
+    import state
+    import transport
+    import updater
+
+    # A live save sets the supervisor's reload marker, even for a disabled row.
+    # Exercise the installed worker and durable save path on tmpfs without a supervisor.
+    with tempfile.TemporaryDirectory(prefix="blankvpn-crud-", dir="/tmp") as tmp, ExitStack() as paths:
+        root = Path(tmp)
+        for module, attr, path in ((state, "ETC", "etc"), (state, "RUN", "run"), (transport, "RUN", "run"),
+                                   (extras, "STATE", "etc"), (updater, "ROOT", "update")):
+            paths.callback(setattr, module, attr, getattr(module, attr))
+            setattr(module, attr, root / path)
+        worker = os.fork()
+        if not worker:
+            try:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                transport.worker()
+            finally:
+                os._exit(1)
+        try:
+            rpc = transport.rpc
+            dns = action(rpc, "list_save", {"name": "Pi smoke DNS", "enabled": False,
+                                           "domains": ["first.invalid"], "cidrs": []})["id"]
+            dev = action(rpc, "device_save", {"name": "Pi smoke device", "enabled": False, "interface": "lan",
+                                             "ip": "192.0.2.10", "mode": "off", "kill_switch": False})["id"]
+            action(rpc, "list_save", {"id": dns, "domains": ["second.invalid"]})
+            row = action(rpc, "list_get", {"id": dns})["list"]
+            require(row["enabled"] is False and row["domains"] == ["second.invalid"], "DNS list edit was lost")
+            saved = state.load()
+            require(saved["enabled"] is False and len(saved["devices"]) == 1 and saved["devices"][0]["id"] == dev
+                    and saved["devices"][0]["enabled"] is False, "disabled device was not saved")
+            action(rpc, "device_delete", {"id": dev})
+            action(rpc, "list_delete", {"id": dns})
+            saved = state.load()
+            require(saved["enabled"] is False and not saved["devices"] and not saved["lists"],
+                    "deleted entries still present")
+        finally:
+            try:
+                os.kill(worker, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            os.waitpid(worker, 0)
+
+
+def versions():
+    import proxy_runtime
+
+    for item in proxy_runtime.cores():
+        require(item["installed"], item["name"] + " binary did not start")
+        print("  " + item["name"] + "  " + item["version"], flush=True)
+
+
+@contextmanager
+def netns():
+    if not shutil.which("ip"):
+        raise Skip("ip is unavailable")
+    name = "blankvpn-test-" + uuid.uuid4().hex
+    add = subprocess.run(["ip", "netns", "add", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if add.returncode:
+        raise Skip("router cannot create a temporary network namespace")
+    try:
+        prefix = ["ip", "netns", "exec", name]
+        subprocess.run([*prefix, "ip", "link", "set", "dev", "lo", "up"], check=True, timeout=10)
+        yield prefix
+    finally:
+        subprocess.run(["ip", "netns", "del", name], check=True, timeout=10)
+
+
+def fixture_process(mode):
+    # Executed in a separate Python process, inside the namespace for TUN and Tor.
+    # Preload the installed modules before the adjacent fixtures add their source path.
+    import proxy_runtime
+    import tor_client
+
+    require(Path(proxy_runtime.__file__).resolve().parent == Path(LIB)
+            and Path(tor_client.__file__).resolve().parent == Path(LIB), "unexpected runtime module path")
+    if mode in ("tun", "tor"):
+        current = os.readlink("/proc/self/ns/net")
+        require(current not in {os.environ["BLANKVPN_OUTER_NETNS"], os.readlink("/proc/1/ns/net")}
+                and {name for _, name in socket.if_nameindex()} == {"lo"}, "could not verify loopback-only isolation")
+        if {item.name for item in Path("/sys/class/net").iterdir()} != {"lo"}:
+            print("isolated network sysfs unavailable", flush=True)
+            return 77
+    if mode == "tun":
+        import fcntl
+        import struct
+
+        # TUNSETIFF without TUNSETPERSIST creates a device just until the fd closes.
+        try:
+            with open("/dev/net/tun", "rb+", buffering=0) as tun:
+                fcntl.ioctl(tun, 0x400454CA, struct.pack("16sH22x", b"bvpcheck%d", 0x1001))
+        except OSError:
+            print("kernel TUN unavailable in the temporary namespace", flush=True)
+            return 77
+    if mode == "tor":
+        sys.argv = [str(TESTS / "tor-client-linux.py")]
+    else:
+        os.environ["BLANKVPN_TEST_TUN"] = "1" if mode == "tun" else "0"
+        sys.argv = [str(TESTS / "proxy_core_smoke.py"), CORES]
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    runpy.run_path(sys.argv[0], run_name="__main__")
+    return 0
+
+
+def core_fixture(mode):
+    import proxy_runtime
+
+    memory = Path("/proc/meminfo").read_text().splitlines()
+    available = next((int(row.split()[1]) for row in memory if row.startswith("MemAvailable:")), 0)
+    if available < 128 * 1024:
+        raise Skip("less than 128 MiB available RAM")
+    try:
+        has_mock = importlib.util.find_spec("unittest.mock") is not None
+    except ModuleNotFoundError:
+        has_mock = False
+    if not has_mock:
+        raise Skip("Python unittest.mock is unavailable for the fixture")
+    if mode == "tor":
+        try:
+            proxy_runtime._bin("tor")
+        except ValueError:
+            raise Skip("optional native Tor client is unavailable") from None
+    with ExitStack() as scope:
+        prefix = scope.enter_context(netns()) if mode in ("tun", "tor") else []
+        tmp = Path(scope.enter_context(tempfile.TemporaryDirectory(prefix="blankvpn-core-", dir="/tmp")))
+        # Tor drops privileges before accessing its cookie/cache. Its children have private directories.
+        tmp.chmod(0o711 if mode == "tor" else 0o700)
+        env = dict(os.environ, TMPDIR=str(tmp), PYTHONDONTWRITEBYTECODE="1",
+                   BLANKVPN_OUTER_NETNS=os.readlink("/proc/self/ns/net"))
+        with subprocess.Popen([*prefix, sys.executable, "-B", str(Path(__file__).resolve()), "--fixture", mode],
+                              env=env) as child:
+            try:
+                result = child.wait(timeout=140)
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait()
+                # Retire only process IDs recorded by this invocation (runtime checks PID start times).
+                for statefile in tmp.glob("*/" + ("runtime" if mode == "tor" else "core") + "/state.json"):
+                    proxy_runtime._clean(statefile.parent)
+        if result == 77:
+            raise Skip("kernel isolation or TUN support unavailable; see probe above")
+        require(result == 0, "fixture exited with status %d" % result)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--fixture" and sys.argv[2] in ("loopback", "tun", "tor"):
+        return fixture_process(sys.argv[2])
+    require(len(sys.argv) == 1 and os.geteuid() == 0, "run python3 -B tests/pi4_smoke.py as root")
+    # Ensure the tests cannot be silently optimized away through the SSH environment.
+    require(__debug__, "run without Python optimization")
+    os.environ.pop("PYTHONOPTIMIZE", None)
+    os.umask(0o077)
+
+    def stop(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, stop)
+    passed = skipped = failures = 0
+    for name, check in (("procd service and boot registration", services), ("LuCI view and rpcd guest ACL", acl),
+                        ("live LuCI status over ubus", dashboard_status), ("live read-only action queue", live_queue),
+                        ("installed worker CRUD, temporary disabled device and DNS list", fixture_crud),
+                        ("installed core executables", versions),
+                        ("loopback HTTP through Mihomo, Xray and sing-box SOCKS", lambda: core_fixture("loopback")),
+                        ("tun2socks HTTP through all three cores in isolated network", lambda: core_fixture("tun")),
+                        ("local Tor control and SOCKS listeners in isolated network", lambda: core_fixture("tor"))):
+        try:
+            check()
+            print("PASS " + name, flush=True)
+            passed += 1
+        except Skip as reason:
+            print("SKIP " + name + " — " + str(reason), flush=True)
+            skipped += 1
+        except Exception as error:
+            print("FAIL " + name + " — " + str(error), flush=True)
+            failures += 1
+    print(f"Installed service and core checks: {passed} passed, {skipped} skipped, {failures} failed.", flush=True)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
