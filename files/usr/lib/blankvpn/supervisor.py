@@ -57,8 +57,20 @@ def assignments(cfg):
                                and (selected is None or l["id"] in selected))
     return targets-{None,"","direct","blocked"}
 
-def group_exits(cfg, targets, records):
+def next_group_member(members, current, ready):
+    """Keep a healthy member, then wrap through the saved failover order."""
+    if not members:
+        return None
+    start = members.index(current) if current in members else 0
+    for offset in range(len(members)):
+        member = members[(start + offset) % len(members)]
+        if member in ready:
+            return member
+    return None
+
+def group_exits(cfg, targets, records, selected=None):
     answer = dict(records)
+    selected = selected if selected is not None else {}
     import health
     proof = health.records()
     servers = {r["id"]:r for r in cfg["servers"]}
@@ -70,11 +82,15 @@ def group_exits(cfg, targets, records):
     for group in cfg["groups"]:
         if group["id"] not in targets or not group.get("enabled",True):
             continue
+        ready = set()
         for ident in group["servers"]:
             item = records.get(ident,{})
             if item.get("ready") and health.eligible(servers[ident],proof.get(ident)):
-                answer[group["id"]] = dict(item,member=ident)
-                break
+                ready.add(ident)
+        ident = next_group_member(group["servers"], selected.get(group["id"]), ready)
+        if ident is not None:
+            selected[group["id"]] = ident
+            answer[group["id"]] = dict(records[ident],member=ident)
     return answer
 
 def signature(cfg, exits):
@@ -114,7 +130,11 @@ def reconcile(cfg, force=False):
     current = {}
     for ident,row in rows.items():
         current[ident] = backend(row).status(row)
-    initial = group_exits(cfg,targets,current)
+    selected = state.read(state.RUN/"group-selection.json", {})
+    if not isinstance(selected, dict):
+        selected = {}
+    previous_selection = dict(selected)
+    initial = group_exits(cfg,targets,current,selected)
     first = signature(cfg,initial)
     if force or first != old.get("signature") or not routing.intact():
         # Apply selectors before waiting on providers or cores. Offline exits have no WAN route for strict rules.
@@ -128,7 +148,7 @@ def reconcile(cfg, force=False):
         except (OSError,RuntimeError,ValueError) as error:
             current[ident] = {"ready":False}
             errors.append(row["name"] + ": " + str(error)[:200])
-    exits = group_exits(cfg,targets,current)
+    exits = group_exits(cfg,targets,current,selected)
     final = signature(cfg,exits)
     if final!=first:
         routing.apply(expanded if expanded is not None else extras.expand_lists(cfg),exits)
@@ -136,6 +156,8 @@ def reconcile(cfg, force=False):
         if ident not in rows:
             backend(row).stop(row)
     state.save(state.RUN/"managed.json",rows)
+    if selected != previous_selection:
+        state.save(state.RUN/"group-selection.json",selected)
     return {"enabled":True,"revision":revision,"exits":exits,"errors":errors,"signature":final}
 
 running = True

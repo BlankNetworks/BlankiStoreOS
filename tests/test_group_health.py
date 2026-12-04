@@ -12,6 +12,27 @@ import supervisor
 
 
 class GroupHealth(unittest.TestCase):
+    def test_group_stays_on_healthy_member_then_wraps_in_saved_order(self):
+        members = ["one", "two", "three"]
+        self.assertEqual(supervisor.next_group_member(members, "two", {"one", "two", "three"}), "two")
+        self.assertEqual(supervisor.next_group_member(members, "two", {"one", "three"}), "three")
+        self.assertEqual(supervisor.next_group_member(members, "three", {"one", "two"}), "one")
+        self.assertIsNone(supervisor.next_group_member(members, "three", set()))
+
+    def test_group_keeps_selection_while_all_members_fail(self):
+        nodes = [{"id": name, "kind": "vpn"} for name in ("one", "two", "three")]
+        cfg = state.defaults()
+        cfg["servers"] = nodes
+        cfg["groups"] = [{"id": "group", "servers": [n["id"] for n in nodes]}]
+        selected = {"group": "two"}
+        records = {n["id"]: {"ready": False} for n in nodes}
+        proof = {n["id"]: health.observe(None, n, True, time.time()) for n in nodes}
+        with patch.object(health, "records", return_value=proof):
+            self.assertNotIn("group", supervisor.group_exits(cfg, {"group"}, records, selected))
+            self.assertEqual(selected["group"], "two")
+            records["three"] = {"ready": True}
+            self.assertEqual(supervisor.group_exits(cfg, {"group"}, records, selected)["group"]["member"], "three")
+
     def test_selection_requires_fresh_evidence_for_current_profile(self):
         node = {"id": "one", "core": "mihomo", "config": {"password": "demo"}}
         self.assertFalse(health.eligible(node, None, 100))

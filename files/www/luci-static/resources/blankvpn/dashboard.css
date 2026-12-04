@@ -101,6 +101,9 @@
 .blankvpn .bv-message:not(:empty) { background:var(--bv-alert); border-left-color:var(--bv-accent); }
 .blankvpn .bv-message[role=alert] { background:#fff0f1; border-left-color:#a84156; color:#8e273c; }
 .blankvpn .bv-help,.blankvpn .bv-list-meta { color:var(--bv-muted); line-height:1.5; }
+.blankvpn .bv-interface-group { margin:.8rem 0; padding:.65rem .85rem; border:1px solid var(--bv-line); border-radius:.5rem; }
+.blankvpn .bv-interface-group legend { color:var(--bv-ink); font-weight:650; padding:0 .35rem; }
+.blankvpn .bv-interface-group .bv-checks { gap:.55rem 1.2rem; }
 .blankvpn button:focus-visible,.blankvpn input:focus-visible,.blankvpn select:focus-visible { outline:2px solid var(--bv-accent); outline-offset:2px; }
 .blankvpn[data-appearance=night] .bv-on { color:#a6e6bc; }
 .blankvpn[data-appearance=night] .bv-message[role=alert] { background:#402632; border-left-color:#ed8aa1; color:#ffd3dd; }

@@ -226,6 +226,15 @@ async function runChecks(source) {
 	for (const name of ['Tor', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
+	assert(Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Devices and routing rules') &&
+		!root.textContent.includes('Saved device rules') && !root.textContent.includes('Devices seen on the LAN'),
+		'Local Network still splits discovery and saved rules');
+	state.devices.push({ id: 'phone-rule', name: 'Phone', interface: 'lan', ip: '192.168.1.9',
+		mac: '02:00:00:00:00:01', mode: 'full', server: 'p1030', kill_switch: true });
+	page.data = state; page.redraw();
+	assert(Array.from(root.querySelectorAll('tbody tr')).filter(tr => tr.textContent.includes('Phone')).length === 1 &&
+		root.textContent.includes('Server 1030'), 'Saved device and discovery appear as duplicate rows');
+	state.devices.pop(); page.data = state; page.redraw();
 	click('Assign');
 	assert(root.textContent.includes('Add device rule'), 'Device editor failed to open');
 	const modeField = Array.from(root.querySelectorAll('label')).find(n => n.textContent.startsWith('Routing mode'));

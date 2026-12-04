@@ -997,7 +997,7 @@ return view.extend({
 	networkPanel: function(tail) {
 		const policy = (tail ? this.data.tailscale_network : this.data.network) || {};
 		const enabled = Boolean(policy.enabled);
-		const coverage = select([['devices', 'Selected devices only'], ['whole', 'Every device on selected LANs']], policy.coverage || 'devices');
+		const coverage = select([['devices', 'Only Devices I choose'], ['whole', 'Whole-Network coverage']], policy.coverage || 'devices');
 		const rules = this.ruleFields(policy);
 		const interfaces = (this.data.interfaces || []).filter(i => !['wan', 'wan6', 'lo', 'loopback', 'tailscale0'].includes(i.name)).map(i => [i, check((policy.interfaces || ['lan']).includes(i.name))]);
 		const ifacePanel = el('div', { class: 'bv-checks' }, interfaces.map(([i, node]) =>
@@ -1021,8 +1021,8 @@ return view.extend({
 			rules.nodes.hidden = coverage.value !== 'whole';
 		};
 		coverage.onchange = explain; explain();
-		return section(tail ? 'Tailscale routing' : 'Local routing', field('Apply routing to', coverage), help,
-			!tail && el('div', {}, el('strong', {}, 'LANs and VLANs'), ifacePanel), rules.nodes,
+		return section(tail ? 'Tailscale routing' : 'Local routing', field('Who should use these routing rules?', coverage), help,
+			!tail && el('fieldset', { class: 'bv-interface-group' }, el('legend', {}, 'Interface'), ifacePanel), rules.nodes,
 			actions(button('Save', () => save(undefined)), button(enabled ? 'Disable VPN' : 'Save and Enable VPN', () => save(!enabled), !enabled)));
 	},
 	devicePanel: function(tail) {
@@ -1055,20 +1055,26 @@ return view.extend({
 			edit.scrollIntoView({ block: 'nearest' });
 		};
 		const mname = id => { const m = modes.find(p => p[0] === id); return m ? m[1] : id; };
-		return el('div', {}, section('Saved device rules', el('p', { class: 'bv-help' },
-			'Choose a routing mode and destination for each device. These rules can override whole-network routing.'),
-			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))),
-			table(['Device', 'Interface', 'IP address', 'MAC', 'Routing mode', 'Server', 'Status', 'Actions'],
-				rules.map(d => [d.name || '—', d.interface, d.ip, d.mac || '—', mname(d.mode), d.server ? this.labelFor(d.server) : '—',
-				d.enabled === false ? 'Disabled' : d.kill_switch ? 'Enabled · Kill Switch' : 'Enabled', this.write && actions(
-					button('Edit', () => open(d)), button('Remove', () => this.remove('device rule', d, 'device_delete')))]), 'No saved device rules.')),
-			edit, section(tail ? 'Tailnet peers' : 'Devices seen on the LAN', table(['Name', 'Interface', 'IP address', 'MAC', 'Rule'],
-				discovered.map(d => {
-					const rule = rules.find(r => r.interface === d.interface && ((d.mac && r.mac &&
-						d.mac.toLowerCase() === r.mac.toLowerCase()) || (d.ip && d.ip === r.ip)));
-					return [d.name || '—', d.interface || '—', d.ip || '—', d.mac || '—', this.write ?
-						button(rule ? 'Edit rule' : 'Assign', () => open(rule || d)) : rule ? 'Assigned' : '—'];
-				}), 'No devices reported.')));
+		const matches = (rule, device) => rule.interface === device.interface && ((device.mac && rule.mac &&
+			device.mac.toLowerCase() === rule.mac.toLowerCase()) || (device.ip && device.ip === rule.ip));
+		const seen = new Set();
+		const row = (device, rule, online) => {
+			if (rule) seen.add(rule.id);
+			return [device.name || rule?.name || '—',
+				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
+				online ? 'On network' : 'Saved',
+				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
+				rule ? (rule.kill_switch ? 'On' : 'Off') : '—',
+				this.write && actions(rule ? button('Edit', () => open(rule)) : button('Assign', () => open(device)),
+					rule && button('Remove', () => this.remove('device rule', rule, 'device_delete')))];
+		};
+		const rows = discovered.map(device => row(device, rules.find(rule => matches(rule, device)), true));
+		for (const rule of rules) if (!seen.has(rule.id)) rows.push(row(rule, rule, false));
+		return section('Devices and routing rules', el('p', { class: 'bv-help' },
+			'Choose a device and set its server. Edit opens its routing options.'),
+			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))), edit,
+			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Kill Switch', 'Actions'], rows,
+				'No devices or saved rules.'));
 	},
 	networkPage: function() {
 		const errors = (this.data.runtime || {}).errors || [];
