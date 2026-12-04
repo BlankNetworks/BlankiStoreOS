@@ -856,13 +856,34 @@ return view.extend({
 			const saved = item.server || '', title = item.name, managed = item.managed === true;
 			const sum = (Number(item.domain_count) || 0) + (Number(item.cidr_count) || 0);
 			const count = sum.toLocaleString() + (sum === 1 ? ' entry' : ' entries');
+			const chinaTotal = (Number(china.domains) || 0) + (Number(china.ipv4) || 0) + (Number(china.ipv6) || 0);
+			const compact = new Intl.NumberFormat((document.documentElement.lang || 'en').replace('_', '-'),
+				{ notation: 'compact', maximumFractionDigits: 1 }).format(chinaTotal);
+			const managedSummary = china.available ? compact + ' entries' + (china.error ? ' · Update failed' : '')
+				: china.error ? 'Update failed' : 'Update required';
 			const heading = el('div', {}, el('strong', {}, title), el('div', { class: 'bv-list-meta' },
-				managed ? china.error || (china.available ? 'China rules ready' : 'Download required') : count));
-			if (managed && china.available) {
+				managed ? managedSummary : count));
+			if (managed) {
 				const stats = [['domains', 'domains'], ['ipv4', 'IPv4 ranges'], ['ipv6', 'IPv6 ranges']]
 					.filter(([key]) => typeof china[key] === 'number').map(([key, label]) => china[key].toLocaleString() + ' ' + label);
-				if (china.updated) stats.push('Updated ' + new Date(china.updated * 1000).toLocaleString());
-				heading.append(detail('Rule details', el('p', {}, stats.length ? stats.join(' · ') : 'The China domain and IP snapshot is installed.')));
+				const lines = [];
+				if (china.error) lines.push(china.available ? 'Last update failed; previous rules kept: ' + china.error
+					: 'Last update failed: ' + china.error);
+				if (china.available) {
+					lines.push('Entries: ' + stats.join(' · ') + '.');
+					lines.push('Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
+					if (typeof china.regexSuffixDomains === 'number') lines.push(china.regexSuffixDomains.toLocaleString() + ' regex rules were converted to suffix rules.');
+					if (typeof china.unsupportedGeoRules === 'number') lines.push(china.unsupportedGeoRules.toLocaleString() + ' exact-name, keyword or regex hostname patterns require host matching.');
+					if (Array.isArray(china.sources) && china.sources.length) {
+						lines.push('Sources: ' + china.sources.map(source => {
+							try { return new URL(source.url).hostname + ' · ' + Number(source.entries || 0).toLocaleString() + ' entries'; }
+							catch (_) { return Number(source.entries || 0).toLocaleString() + ' entries'; }
+						}).join('; ') + '.');
+					}
+					if (china.updated) lines.push('Last repository update: ' + new Date(china.updated * 1000).toLocaleString() + '.');
+					if (china.nextUpdateAt) lines.push('Next scheduled pull: ' + new Date(china.nextUpdateAt * 1000).toLocaleString() + ' UTC (GitHub Actions may start later).');
+				} else lines.push('Download the validated China Rules snapshot before assigning this list. The list starts unassigned.');
+				heading.append(detail('Rule details', el('p', {}, lines.join(' '))));
 			}
 			let destination = this.labelFor(saved);
 			const controls = [];

@@ -1,24 +1,26 @@
-.blankvpn { --bv-line: rgba(128,128,128,.35); }
+.blankvpn { --bv-line: rgba(128,128,128,.35); max-width:1380px; }
 .blankvpn .bv-head, .blankvpn .bv-actions, .blankvpn .bv-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
-.blankvpn .bv-head { justify-content:space-between; margin-bottom:.6rem; }
+.blankvpn .bv-head { justify-content:space-between; margin-bottom:.9rem; }
 .blankvpn .bv-head h2, .blankvpn .bv-head p { margin:.2rem 0; }
 .blankvpn .bv-tabs { border-bottom:1px solid var(--bv-line); margin:1.1rem 0; gap:.25rem; }
-.blankvpn .bv-tabs button { background:transparent; color:inherit; border:0; border-bottom:3px solid transparent; border-radius:0; cursor:pointer; font:inherit; padding:.55rem .7rem; }
-.blankvpn .bv-tabs button[aria-current=page] { font-weight:700; border-bottom-color:currentColor; }
+.blankvpn .bv-tabs button { background:transparent; color:inherit; border:0; border-bottom:3px solid transparent; border-radius:.4rem .4rem 0 0; cursor:pointer; font:inherit; padding:.65rem .8rem; }
+.blankvpn .bv-tabs button:hover { background:rgba(128,128,128,.1); }
+.blankvpn .bv-tabs button[aria-current=page] { font-weight:700; border-bottom-color:currentColor; background:rgba(128,128,128,.1); }
 .blankvpn .bv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.65rem 1rem; align-items:end; }
 .blankvpn .bv-field { display:flex; flex-direction:column; gap:.25rem; margin:0; }
 .blankvpn .bv-field input:not([type=checkbox]), .blankvpn .bv-field select, .blankvpn .bv-field textarea { width:100%; max-width:100%; box-sizing:border-box; }
 .blankvpn .bv-field textarea { font-family:monospace; }
 .blankvpn .bv-actions { margin:.65rem 0 0; }
 .blankvpn section, .blankvpn details { margin:.8rem 0 1.15rem; }
-.blankvpn section { border-bottom:1px solid var(--bv-line); padding-bottom:1rem; }
+.blankvpn section { border:1px solid var(--bv-line); border-radius:.55rem; padding:1rem; background:rgba(128,128,128,.035); }
 .blankvpn section h3 { margin-bottom:.65rem; }
 .blankvpn summary { cursor:pointer; font-weight:600; }
 .blankvpn details[open] > summary { margin-bottom:.6rem; }
 .blankvpn .bv-scroll { overflow-x:auto; }
 .blankvpn table { width:100%; border-collapse:collapse; }
-.blankvpn th, .blankvpn td { padding:.35rem .45rem; text-align:left; vertical-align:middle; border-bottom:1px solid var(--bv-line); }
+.blankvpn th, .blankvpn td { padding:.5rem .6rem; text-align:left; vertical-align:middle; border-bottom:1px solid var(--bv-line); }
 .blankvpn th { white-space:nowrap; }
+.blankvpn tbody tr:hover { background:rgba(128,128,128,.065); }
 .blankvpn table .bv-actions { margin:0; }
 .blankvpn .bv-message:not(:empty) { padding:.6rem .8rem; border-left:4px solid currentColor; overflow-wrap:anywhere; margin:.6rem 0; }
 .blankvpn .bv-checks { display:flex; gap:.3rem 1rem; flex-wrap:wrap; padding:.25rem 0; }
@@ -34,4 +36,10 @@
 .blankvpn .bv-list-destination { display:flex; align-items:center; gap:.35rem; margin:0; }
 .blankvpn .bv-list-destination select { min-width:8rem; max-width:20rem; }
 .blankvpn .bv-list-meta { font-size:.9em; }
-.blankvpn td details { margin:.3rem 0; }
+.blankvpn td details { margin:.25rem 0; max-width:45rem; font-size:.9em; }
+.blankvpn td details p { margin:.45rem 0 0; line-height:1.5; overflow-wrap:anywhere; }
+@media (max-width:700px) {
+  .blankvpn section { padding:.75rem; }
+  .blankvpn th, .blankvpn td { padding:.45rem; }
+  .blankvpn .bv-list-destination { flex-wrap:wrap; }
+}

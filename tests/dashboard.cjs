@@ -38,7 +38,9 @@ async function runChecks(source) {
 					installed: { tor: '0.4.9.13-r1', 'tor-geoip': '0.4.9.13-r1' }, packages: ['tor'] };
 				return state.tor_update;
 			}
-			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300 }; return { ok: true, ...state.china }; }
+			if (name === 'china_update') { state.china = { available: true, domains: 45000, ipv4: 1200, ipv6: 300,
+				unsupportedGeoRules: 12, updated: 1796065093, nextUpdateAt: 1796623200,
+				sources: [{ url: 'https://example.com/china', entries: 45000 }] }; return { ok: true, ...state.china }; }
 			if (name === 'list_destination') {
 				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
 				if (dropDestinationResponse) {
@@ -141,7 +143,15 @@ async function runChecks(source) {
 	rowAction('China Rules', 'Save').click();
 	assert(root.textContent.includes('Get China Rules before assigning'), 'Missing China snapshot was silently assigned');
 	rowAction('China Rules', 'Get Rules').click(); await tick();
-	assert(row('China Rules').textContent.includes('45,000') && rowAction('China Rules', 'Update'), 'Snapshot counts or update control missing');
+	assert(row('China Rules').querySelector('.bv-list-meta').textContent === '46.5K entries' &&
+		row('China Rules').querySelector('details').textContent.includes('45,000 domains') &&
+		row('China Rules').querySelector('details').textContent.includes('example.com') && rowAction('China Rules', 'Update'),
+		'Compact China count, source details or update control missing');
+	state.china.error = 'Snapshot download timed out'; page.data = state; page.redraw();
+	assert(row('China Rules').querySelector('.bv-list-meta').textContent === '46.5K entries · Update failed' &&
+		row('China Rules').querySelector('details').textContent.includes('previous rules kept: Snapshot download timed out'),
+		'Failed update hid the retained China snapshot or its error');
+	delete state.china.error; page.data = state; page.redraw();
 	assert(row('China Rules').querySelector('select').value === 'p1030', 'Downloading China rules lost the pending exit');
 	rowAction('China Rules', 'Save').click(); await tick();
 	assert(calls.some(c => c.name === 'list_destination' && c.args.id === china.id && c.args.server === 'p1030'), 'China exit was not saved');

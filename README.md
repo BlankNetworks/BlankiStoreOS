@@ -6,10 +6,10 @@ Choose the row that matches your installed iStoreOS version.
 
 | iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) | Raspberry Pi 4 (`aarch64_cortex-a72`) |
 | --- | --- | --- | --- |
-| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_cortex-a72.run) |
-| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_cortex-a72.run) |
+| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-25.12-aarch64_cortex-a72.run) |
+| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-24.10-aarch64_cortex-a72.run) |
 
-If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-5/blankvpn-0.2.0-5-istoreos-24.10-aarch64_cortex-a53.run).
+If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-6/blankvpn-0.2.0-6-istoreos-24.10-aarch64_cortex-a53.run).
 
 Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
 
@@ -39,7 +39,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-5/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-6/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -69,7 +69,7 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 | Proxy Login | Add a single URI or manual server, import supported Clash YAML or base64 lists, subscribe to an HTTPS feed, and test saved exits. Package bundles contain Mihomo, sing-box, Xray and tun2socks. |
 | Tor | Configure Tor client routing and exit-country preference, inspect bootstrap, verify the connection and optionally expose a LAN-restricted SOCKS listener. Public exit hosting is a separate opt-in with a contact, bandwidth limit and relay port. Tor client routes carry TCP. Public exit hosting requires the full `tor` package. Existing `tor-basic` installations support client use. |
 | Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. Each enabled member of an assigned group starts a tunnel and consumes router memory. |
-| Multi-Path Settings | In each list’s destination menu, choose a saved exit, group or the local ISP, then save. China Rules has a permanent row. Use Get Rules on first use or Update to refresh it. Custom lists accept domains and IP ranges, with presets for Netflix, Hulu, WeChat and YouTube. |
+| Multi-Path Settings | In each list’s destination menu, choose a saved exit, group or the local ISP, then save. China Rules has a permanent row with a compact entry count and expandable rule, source and update details. Use Get Rules on first use or Update to refresh it. A failed update leaves the verified rules in place and shows the error in Rule details. Custom lists accept domains and IP ranges, with presets for Netflix, Hulu, WeChat and YouTube. |
 | Local Network | Whole-interface and per-device policies, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch rules. |
 | Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
 | System Settings | Check and install application, bundled core and native Tor updates; refresh China Rules; inspect service errors; export routing or encrypted private backups and preview same-router restores. |
@@ -80,7 +80,7 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 | --- | --- |
 | Application and Mihomo, Xray, sing-box, tun2socks | The latest [BlankiStoreOS release](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest). System Settings selects only packages matching the router's firmware series and architecture, verifies `SHA256SUMS` and package metadata, then upgrades the app and core package together or only the older component. |
 | Tor client, public relay binary and Tor GeoIP | The router's configured, signed iStoreOS `apk` or `opkg` feeds. **Check Tor packages** refreshes the feed and previews changes; **Update Tor packages** upgrades only the installed Tor variant and Tor GeoIP when available. An active Blank Tor client restarts with the new binary, and an enabled public relay restarts after the upgrade. |
-| China Rules | `manifest.json` and `current.json.gz` from [OPNSenseBlankVPN main](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/china-rules). The update verifies the compressed file's size and hashes, contents and counts before replacing the saved snapshot. |
+| China Rules | `manifest.json` and `current.json.gz` from [OPNSenseBlankVPN main](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/china-rules). The update verifies the compressed file's size and hashes, contents and counts before replacing the saved snapshot; the dashboard reports its published source and schedule metadata. |
 | Proxy subscriptions | The HTTPS URL saved for each subscription under Proxy Login. Refresh on demand or enable the six-hour automatic refresh for that subscription. |
 | VPN provider catalogs | Each provider's official API, refreshed from VPN Login. Imported VPN profiles remain under the provider's control. |
 
@@ -127,7 +127,7 @@ Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rul
 
 ## Source and build
 
-The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.132](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/f98a3c8e2613799c7643e316e6a7ed66055b187e). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
+The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.133](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/03ac40991b6c438e501d97a1a462d299fcaa2c30). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
 
 ```sh
 make test

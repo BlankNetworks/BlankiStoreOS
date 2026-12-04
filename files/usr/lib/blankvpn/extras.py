@@ -198,7 +198,9 @@ def _china_info(path, inode, stamp, size):
     try:
         info = json.loads((path.parent / 'china-rules-info.json').read_bytes())
         if info['digest'] == hashlib.sha256(raw).hexdigest():
-            return {key: info[key] for key in ('available', 'domains', 'ipv4', 'ipv6', 'updated')}
+            keys = ('available', 'domains', 'ipv4', 'ipv6', 'updated', 'geoDomains', 'geoNetworks',
+                    'regexSuffixDomains', 'unsupportedGeoRules', 'nextUpdateAt', 'sources')
+            return {key: info[key] for key in keys if key in info}
     except (OSError, ValueError, TypeError, KeyError):
         pass
     snapshot = json.loads(_bounded_gzip(raw, 24 * 1024 * 1024))
@@ -210,32 +212,59 @@ def _china_info(path, inode, stamp, size):
 
 def china_info():
     path = STATE / 'china-rules.json.gz'
+    failure = STATE / 'china-rules-last-error.txt'
     try:
         st = path.stat()
-        return dict(_china_info(path, st.st_ino, st.st_mtime_ns, st.st_size))
+        result = dict(_china_info(path, st.st_ino, st.st_mtime_ns, st.st_size))
     except FileNotFoundError:
-        return {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0}
+        result = {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0}
     except (ValueError, OSError, TypeError, KeyError):
         return {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0,
                 'error': 'The stored China snapshot is unreadable. Download it again.'}
+    try:
+        result['error'] = failure.read_text()[:240]
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    return result
 
 
 def update_china(config=None):
-    manifest = json.loads(_fetch_china('manifest.json', 65536))
-    raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
-    counts = _check_china(manifest, raw)
-    if config is not None:
-        assigned = [row for row in config.get('lists', []) if row.get('enabled', True) and row.get('server')]
-        managed = [row for row in assigned if row.get('builtin') == 'china']
-        if managed and len(assigned) > 1:
-            snapshot = json.loads(_bounded_gzip(raw, 24 * 1024 * 1024))
-            rows = expand_lists({'lists': assigned}, snapshot)['lists']
-            for row in managed:
-                list_store.check_overlap(rows, row['id'])
-    info = {'available': True, **counts, 'updated': int(manifest.get('updated', 0))}
-    # The snapshot is the commit point. Old snapshots ignore sidecars with a different digest.
-    _install(STATE / 'china-rules-info.json', _encode(dict(info, digest=manifest['artifactSha256'])))
-    _install(STATE / 'china-rules.json.gz', raw)
+    failure = STATE / 'china-rules-last-error.txt'
+    try:
+        manifest = json.loads(_fetch_china('manifest.json', 65536))
+        raw = _fetch_china('current.json.gz', 4 * 1024 * 1024)
+        counts = _check_china(manifest, raw)
+        if config is not None:
+            assigned = [row for row in config.get('lists', []) if row.get('enabled', True) and row.get('server')]
+            managed = [row for row in assigned if row.get('builtin') == 'china']
+            if managed and len(assigned) > 1:
+                snapshot = json.loads(_bounded_gzip(raw, 24 * 1024 * 1024))
+                rows = expand_lists({'lists': assigned}, snapshot)['lists']
+                for row in managed:
+                    list_store.check_overlap(rows, row['id'])
+        info = {'available': True, **counts, 'updated': int(manifest.get('updated', 0))}
+        for key in ('geoDomains', 'geoNetworks', 'regexSuffixDomains', 'unsupportedGeoRules', 'nextUpdateAt'):
+            if type(manifest.get(key)) is int and manifest[key] >= 0:
+                info[key] = manifest[key]
+        if isinstance(manifest.get('sources'), list):
+            info['sources'] = [{'url': source['url'], 'entries': source['entries']}
+                               for source in manifest['sources'] if isinstance(source, dict)
+                               and isinstance(source.get('url'), str) and type(source.get('entries')) is int]
+        # The snapshot is the commit point. Old snapshots ignore sidecars with a different digest.
+        _install(STATE / 'china-rules-info.json', _encode(dict(info, digest=manifest['artifactSha256'])))
+        _install(STATE / 'china-rules.json.gz', raw)
+    except Exception as error:
+        try:
+            _install(failure, (str(error) or type(error).__name__).encode()[:240])
+        except OSError:
+            pass
+        raise
+    try:
+        failure.unlink(missing_ok=True)
+    except OSError:
+        pass
     return info
 
 

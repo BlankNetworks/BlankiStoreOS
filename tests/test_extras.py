@@ -105,16 +105,24 @@ class ExtrasTests(unittest.TestCase):
         plain = json.dumps(data).encode()
         raw = gzip.compress(plain)
         manifest = {'format': 1, 'available': True, 'bytes': len(raw), 'domains': 10000, 'ipv4': 1500, 'ipv6': 0,
-                    'artifactSha256': hashlib.sha256(raw).hexdigest(), 'sha256': hashlib.sha256(plain).hexdigest()}
+                    'artifactSha256': hashlib.sha256(raw).hexdigest(), 'sha256': hashlib.sha256(plain).hexdigest(),
+                    'geoDomains': 9000, 'unsupportedGeoRules': 12, 'nextUpdateAt': 1800000000,
+                    'sources': [{'url': 'https://example.com/rules', 'entries': 10000}]}
         with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), raw]):
             extras.update_china()
+        self.assertEqual(extras.china_info()['sources'], manifest['sources'])
         with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), b'bad']):
             with self.assertRaisesRegex(ValueError, 'manifest'):
                 extras.update_china()
+        self.assertTrue(extras.china_info()['available'])
+        self.assertIn('manifest', extras.china_info()['error'])
         self.config['lists'] = [{'id': 'cn', 'builtin': 'china', 'domains': [], 'cidrs': []}]
         expanded = extras.expand_lists(self.config)
         self.assertEqual(len(expanded['lists'][0]['domains']), 10000)
         self.assertEqual(self.config['lists'][0]['domains'], [])
+        with patch.object(extras, '_fetch_china', side_effect=[json.dumps(manifest).encode(), raw]):
+            extras.update_china()
+        self.assertNotIn('error', extras.china_info())
 
     def test_tailscale_distinguishes_advertisement_from_approval(self):
         status = {'BackendState': 'Running', 'Self': {'DNSName': 'router.ts.net.', 'TailscaleIPs': ['100.64.0.1']},
