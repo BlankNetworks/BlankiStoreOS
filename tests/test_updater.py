@@ -24,6 +24,19 @@ class UpdateTest(unittest.TestCase):
         with patch.object(Path,"read_text",return_value=metadata), patch.object(updater,"_run",return_value=generic_cpu):
             self.assertEqual(updater._platform(), ("25.12","aarch64_generic","apk"))
 
+    def test_pi4_selects_native_abi_for_both_package_managers(self):
+        arch = "aarch64_cortex-a72"
+        self.assertEqual(build_ipk.ARCHITECTURES[arch], "arm64")
+        for release, manager, output in [
+            ("25.12.6", "apk", "aarch64\n"),
+            ("24.10.4", "opkg", f"arch all 1\narch aarch64_generic 10\narch {arch} 20\n"),
+        ]:
+            with self.subTest(manager=manager):
+                metadata = f"DISTRIB_RELEASE='{release}'\nDISTRIB_ARCH='{arch}'\n"
+                with patch.object(Path, "read_text", return_value=metadata), \
+                     patch.object(updater, "_run", return_value=subprocess.CompletedProcess([], 0, output)):
+                    self.assertEqual(updater._platform(), (release.rsplit(".", 1)[0], arch, manager))
+
     def plan(self, app, core, new="0.1.1-1"):
         manager, arch = "apk", "aarch64_generic"
         assets = {updater._filename(p, new, manager, arch): {"size": 80} for p in (updater.APP, updater.CORES)}

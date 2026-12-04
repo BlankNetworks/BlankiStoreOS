@@ -4,12 +4,12 @@
 
 Choose the row that matches your installed iStoreOS version.
 
-| iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) |
-| --- | --- | --- |
-| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-aarch64_generic.run) |
-| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-aarch64_generic.run) |
+| iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) | Raspberry Pi 4 (`aarch64_cortex-a72`) |
+| --- | --- | --- | --- |
+| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-25.12-aarch64_cortex-a72.run) |
+| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-24.10-aarch64_cortex-a72.run) |
 
-If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-1/blankvpn-0.1.0-1-istoreos-24.10-aarch64_cortex-a53.run).
+If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.1.0-2/blankvpn-0.1.0-2-istoreos-24.10-aarch64_cortex-a53.run).
 
 Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
 
@@ -26,7 +26,7 @@ Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuC
 | 24.10.x | `opkg print-architecture` | `istoreos-24.10-ARCH.run` |
 | 25.12.x | `grep DISTRIB_ARCH /etc/openwrt_release` | `istoreos-25.12-ARCH.run` |
 
-For `ARCH`, use the reported `x86_64`, `aarch64_generic`, or `aarch64_cortex-a53`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
+For `ARCH`, use the reported `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, or `aarch64_cortex-a72`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
 
 ```sh
 cat /etc/openwrt_release
@@ -39,7 +39,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.1.0-1/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.1.0-2/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ## Set up one device
@@ -101,6 +101,7 @@ make app
 make package ARCH=x86_64
 make package ARCH=aarch64_generic
 make package ARCH=aarch64_cortex-a53
+make package ARCH=aarch64_cortex-a72
 ```
 
 `make app` builds the architecture-independent IPK. `make package` adds locked Linux core binaries and the iStoreOS 24.10 installer for the selected architecture. The release workflow builds the native APKs and iStoreOS 25.12 installers as well. Mihomo, Xray and tun2socks use SHA-256-pinned upstream binaries. The build compiles sing-box from a pinned source commit with CGO disabled for iStoreOS. Versions and integrity pins are recorded in `packaging/cores.json`. To reproduce the full release, see the [package workflow](.github/workflows/packages.yml). The workflow includes core execution, package manager checks and isolated Linux networking tests. Hardware validation, internet-provider credentials and public Tor relay reachability require a configured router.

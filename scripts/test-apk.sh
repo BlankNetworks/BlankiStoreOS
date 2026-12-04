@@ -2,7 +2,14 @@
 set -eu
 arch=$1
 dist=$(cd "$2" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sh "$dist"/*-25.12-*.run --extract "$work/packages"
+for apk in "$dist"/*.apk; do cmp "$apk" "$work/packages/${apk##*/}"; done
 case "$arch" in
+    aarch64_cortex-a72)
+        sh "$(dirname "$0")/test-bcm2711-packages.sh" 25.12 "$dist"
+        exit $? ;;
     x86_64)
         target=x86/64
         sha=55e52bb34de582a1ebe56bd50f94ff54ac7c77f5bca9cae807656d1930456da4 ;;
@@ -11,10 +18,6 @@ case "$arch" in
         sha=8fcb00eb886d9add37e111a4ec43d47d57aa74742281c6a8f348a7a7ec37edb7 ;;
     *) exit 2 ;;
 esac
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-sh "$dist"/*-25.12-*.run --extract "$work/packages"
-for apk in "$dist"/*.apk; do cmp "$apk" "$work/packages/${apk##*/}"; done
 image="openwrt-25.12.6-${target%/*}-${target#*/}-rootfs.tar.gz"
 curl -fsSL --retry 3 "https://downloads.openwrt.org/releases/25.12.6/targets/$target/$image" -o "$work/rootfs"
 echo "$sha  $work/rootfs" | sha256sum -c -

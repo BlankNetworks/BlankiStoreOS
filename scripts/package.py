@@ -19,7 +19,12 @@ PACKAGING = ROOT / "packaging"
 VERSION = (PACKAGING / "version").read_text().strip()
 APP = "luci-app-blankvpn"
 CORES = "blankvpn-cores"
-ARCHITECTURES = {"x86_64": "amd64", "aarch64_generic": "arm64", "aarch64_cortex-a53": "arm64"}
+ARCHITECTURES = {
+    "x86_64": "amd64",
+    "aarch64_generic": "arm64",
+    "aarch64_cortex-a53": "arm64",
+    "aarch64_cortex-a72": "arm64",
+}
 BIN_DIR = Path("usr/libexec/blankvpn")
 NOTICE_DIR = Path("usr/share/licenses/blankvpn-cores")
 LOCK = json.loads((PACKAGING / "cores.json").read_text())

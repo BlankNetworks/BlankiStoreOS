@@ -4,6 +4,8 @@ set -eu
 arch=$1
 dist=$(cd "$2" && pwd)
 case "$arch" in
+    aarch64_cortex-a72)
+        exec sh "$(dirname "$0")/test-bcm2711-packages.sh" 24.10 "$dist" ;;
     x86_64)
         target=x86/64
         sha=e7f8ab84eef55c7eb23492de7b0517dbc23fbedaa4abbb680fe64720c309dc03 ;;
