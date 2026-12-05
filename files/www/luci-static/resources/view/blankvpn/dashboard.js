@@ -158,7 +158,7 @@ return view.extend({
 		this.content = el('div', {});
 		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
 			el('link', { rel: 'stylesheet', href: L.resource('blankvpn/dashboard.css') }),
-			el('header', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy')),
+			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy')),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
 			this.nav, this.banner, this.content);
 		this.redraw();

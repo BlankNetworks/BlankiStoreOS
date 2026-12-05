@@ -87,6 +87,9 @@ async function runChecks(source) {
 	const page = factory({ extend: o => o }, transport, { hasViewPermission: () => writable, resource: p => p });
 	const root = page.render(await page.load());
 	document.body.appendChild(root);
+	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
+		root.querySelector('.bv-head h2')?.textContent === 'Blank VPN & Proxy',
+		'The title must avoid Argon theme header styling and its full-width blue bar');
 	const buttons = () => Array.from(root.querySelectorAll('button'));
 	const button = text => {
 		const match = buttons().find(n => n.textContent === text);
