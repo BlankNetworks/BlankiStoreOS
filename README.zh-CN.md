@@ -10,11 +10,11 @@
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -33,7 +33,7 @@
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-11/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-12/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ## 快速使用

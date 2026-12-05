@@ -1,4 +1,5 @@
 'use strict';
+'require baseclass';
 
 // Keep router-supplied names and secrets as text. Only exact interface phrases
 // are translated; other OpenWrt locales can add a catalog without changing the view.
@@ -131,11 +132,11 @@ const zhCN = {
 		'请在创建备份的路由器上恢复，并先停用路由。'
 };
 
-return {
+return baseclass.extend({
 	translate: function(text, language, gettext) {
 		if (typeof text !== 'string') return text;
 		const lang = String(language || '').toLowerCase().replace('_', '-');
 		if (/^zh(?:-|$)/.test(lang) && Object.prototype.hasOwnProperty.call(zhCN, text)) return zhCN[text];
 		return typeof gettext === 'function' ? gettext(text) : text;
 	}
-};
+});

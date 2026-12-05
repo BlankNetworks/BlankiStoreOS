@@ -7,7 +7,12 @@ const { pathToFileURL } = require('node:url');
 
 async function runChecks(source, localeSource) {
 	const assert = (value, text) => { if (!value) throw Error(text); };
-	const locale = new Function(localeSource)();
+	const localeClass = new Function('baseclass', localeSource)({ extend: methods => {
+		function Locale() { Object.assign(this, methods); }
+		return Locale;
+	} });
+	assert(typeof localeClass === 'function', 'LuCI locale module did not return a class constructor');
+	const locale = new localeClass();
 	let writable = true;
 	const calls = [];
 	let dropDestinationResponse = false;
