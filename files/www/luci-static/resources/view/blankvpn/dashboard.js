@@ -816,9 +816,10 @@ return view.extend({
 					choice.onchange = () => { if (choice.checked) selected.add(s.id); else selected.delete(s.id); redraw(); };
 					row.unshift(choice);
 				}
-				if (this.write) row.push(actions(button('Test', () => this.work(() => runTest(s), false, () => tests[s.id])), button(s.enabled === false ? 'Enable' : 'Disable', () =>
-					this.mutate('server_edit', { id: s.id, enabled: s.enabled === false }, 'Server updated.')),
-					button('Rename', () => {
+				if (this.write) row.push(actions(button('Test', () => this.work(() => runTest(s), false, () => tests[s.id])),
+					kind === 'proxy' ? null : button(s.enabled === false ? 'Enable' : 'Disable', () =>
+						this.mutate('server_edit', { id: s.id, enabled: s.enabled === false }, 'Server updated.')),
+					button(kind === 'proxy' ? 'Edit' : 'Rename', () => {
 						const n = window.prompt('Server name', s.name || '');
 						if (n && n.trim()) this.mutate('server_edit', { id: s.id, name: n.trim() }, 'Server renamed.');
 					}),
@@ -1240,12 +1241,6 @@ return view.extend({
 				}, true));
 			}
 			if (this.write && state.stage && state.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Update status refreshed.')));
-			const china = this.data.china || {};
-			nodes.push(section('China Rules snapshot',
-				el('p', {}, 'Source: BlankNetworks/OPNSenseBlankVPN main. The manifest and compressed list are checked before installation.'),
-				el('p', {}, china.error || (china.available ?
-					china.domains.toLocaleString() + ' domains · ' + (china.ipv4 + china.ipv6).toLocaleString() + ' IP ranges' : 'No snapshot installed.')),
-				this.write && button(china.available ? 'Update China Rules' : 'Get China Rules', () => this.chinaUpdate())));
 			nodes.push(el('p', {}, 'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
 			body.replaceChildren(...nodes);
 			watch();

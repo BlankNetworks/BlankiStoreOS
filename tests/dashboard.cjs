@@ -154,6 +154,15 @@ async function runChecks(source, localeSource) {
 	click('VPN Login');
 	click('Proxy Login');
 	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
+	const proxyActions = Array.from(root.querySelector('tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.textContent);
+	assert(proxyActions.join('|') === 'Test|Edit|Remove', 'Proxy rows must offer Test, Edit and Remove only');
+	const savedPrompt = window.prompt;
+	window.prompt = () => 'Edited proxy';
+	Array.from(root.querySelectorAll('tbody tr')).find(row => row.textContent.includes('Server 1'))
+		.querySelector('.bv-actions button:nth-child(2)').click(); await tick();
+	window.prompt = savedPrompt;
+	assert(calls.some(c => c.name === 'server_edit' && c.args.id === 'p1' && c.args.name === 'Edited proxy'),
+		'Proxy Edit did not save the revised name');
 	assert(!root.querySelector('img'), 'Imported name became HTML');
 	assert(root.textContent.includes('<img src=x onerror=alert(1)>'), 'Imported name lost its original text');
 	assert(root.textContent.includes('1–30 of 1031'), 'Missing proxy pagination');
@@ -239,8 +248,8 @@ async function runChecks(source, localeSource) {
 	assert(savedList?.name === 'YouTube' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
 	click('System Settings');
 	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
-		root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
-		'Update sources are not identified in System Settings');
+		!root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
+		'System Settings must show package updates without duplicating China Rules');
 	assert(!buttons().some(b => b.textContent === 'Check Tor packages'), 'Tor updates still appear on System Settings');
 	click('TOR Login');
 	assert(root.textContent.includes('configured iStoreOS feeds'), 'Native Tor update source is not identified');
@@ -306,6 +315,8 @@ async function runChecks(source, localeSource) {
 	chinese.querySelector('.bv-head-actions button').click();
 	assert(Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === '软件包更新'),
 		'Chinese update route did not open System Settings');
+	assert(!chinese.textContent.includes('中国规则快照') && !chinese.textContent.includes('China Rules snapshot'),
+		'China Rules snapshot must stay in Multi-Path');
 	const appearance = Array.from(chinese.querySelectorAll('label')).find(n => n.textContent.startsWith('外观'))?.querySelector('select');
 	assert(appearance, 'Chinese appearance control is missing');
 	appearance.value = 'night'; appearance.onchange();

@@ -10,11 +10,11 @@
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -33,7 +33,7 @@
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-12/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-13/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ## 快速使用
@@ -65,5 +65,7 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 仪表板现提供英文和简体中文界面；其他 OpenWrt 语言目前使用 LuCI 已翻译的文字或英文回退。欢迎为新增语言提供词条。
 
 ## 硬件验证
+
+树莓派 4（iStoreOS 25.12.6）已从 r11 升级到 **r12**。该版本修正了 LuCI 翻译模块的构造器错误；实际 Opera 浏览器中的 LuCI 页面在刷新后正常显示。私有设置的 SHA-256 和 `br-lan` 管理路由未变。10 项已安装服务与核心检查，以及隔离环境中的 WireGuard、OpenVPN、按设备路由、DNS 和断线保护测试全部通过。[r12 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-12) · [CI 记录](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47486800394)
 
 树莓派 4（iStoreOS 25.12.6）已从 r10 升级到 **r11**。应用、四个代理核心、Tor 本地监听、中国规则、隔离环境中的 WireGuard/OpenVPN、按设备路由、DNS 覆盖和断线保护均通过检查。配置文件的 SHA-256 未变，管理路由仍走 `br-lan`。首次代理回环测试漏检 HTTP 标记，完整复测通过（9 项通过，1 项路由器 DNS 跳过，0 项失败）。路由器的 DNS 偶尔无法解析 GitHub，页面内在线更新仍需稳定的路由器 DNS。Tailscale 出口、真实服务商登录和公共 Tor 可达性需要另外的客户端、凭据或外部节点。[r11 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-11) · [CI 记录](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47485843357)

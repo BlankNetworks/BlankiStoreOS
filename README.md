@@ -10,11 +10,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-12/blankvpn-0.2.0-12-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-13/blankvpn-0.2.0-13-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. Tor components update from the router's signed iStoreOS feeds under **TOR Login → Tor updates**.
 
@@ -42,7 +42,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-12/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-13/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -75,7 +75,7 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 | Multi-Path Settings | Add a list at the top, then manage saved lists below. Each destination menu assigns a saved exit, group or the local ISP. China Rules has a permanent row with rule and source details. Use Get Rules or Update to refresh it. If router DNS cannot reach GitHub, the dashboard tries a browser-assisted download from the same OPNsense commit and the router verifies the snapshot before installing it. A failed update preserves the previous verified rules. |
 | Local Network | Choose selected devices or every device on selected LANs. Saved device rules, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch controls are grouped by purpose. |
 | Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
-| System Settings | Choose the OPNsense-matched day, night or system appearance; check and install application and bundled core updates; refresh China Rules; export routing or encrypted private backups and preview same-router restores. |
+| System Settings | Choose the OPNsense-matched day, night or system appearance; check and install application and bundled core updates; export routing or encrypted private backups and preview same-router restores. |
 
 ### Update sources
 
@@ -113,6 +113,8 @@ apk del luci-app-blankvpn blankvpn-cores
 ```
 
 ## Verified installations
+
+**Physical Raspberry Pi 4 Model B Rev 1.2** running **iStoreOS 25.12.6 (2026110611)** upgraded from r11 to **r12** using the checksum-verified release. r12 corrected the LuCI locale module constructor; the dashboard rendered in the live Opera LuCI session after a reload. The private settings SHA-256 and `br-lan` management route remained unchanged. All 10 installed service and core checks passed, followed by isolated WireGuard, OpenVPN, per-device routing, DNS and kill-switch traffic tests. Provider logins, Tailscale exit traffic and public Tor reachability still require live credentials or another client. [Release](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-12) · [Package and release CI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47486800394)
 
 **Physical Raspberry Pi 4 Model B Rev 1.2** running **iStoreOS 25.12.6 (2026110611)** upgraded from 0.2.0-r10 to **0.2.0-r11** using the checksum-verified 25.12 Cortex-A72 release. The app and four bundled cores registered at r11, including sing-box 1.14.7; the private settings retained their exact SHA-256 hash and the management route remained on `br-lan`. The complete repeat passed with nine service and core checks, one router-DNS skip and no failures. Mihomo, Xray, sing-box, tun2socks, local Tor control and SOCKS listeners, China Rules assignment, isolated WireGuard/OpenVPN, per-device routing, DNS overrides and both kill-switch outcomes passed. The first proxy loopback fixture missed its HTTP marker; it passed on repeat. Router DNS resolved GitHub on the first run but timed out on repeat and on a separate online package-update check, so the in-dashboard online update path still needs reliable router DNS. Tailscale requires a client; provider sign-ins and public Tor reachability require live credentials or a separate peer. [Release](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-11) · [Package and release CI](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47485843357)
 
