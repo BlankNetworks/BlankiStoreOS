@@ -1,19 +1,22 @@
 # Blank VPN & Proxy for iStoreOS
 
+[English](README.md) · [简体中文](README.zh-CN.md) · [Latest release](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest)
+
+Route selected devices, whole LANs, or destinations through VPN, proxy and Tor exits from iStoreOS LuCI. The dashboard includes package, bundled core, Tor and China Rules update controls.
+
 ## Download here
 
-Choose the row that matches your installed iStoreOS version.
+Choose the **firmware series and package architecture reported by your router**. The device names below are guides: a different image can report a different architecture. [iStoreOS lists x86, R4S, R5S, Raspberry Pi 4 and Raspberry Pi 5 firmware](https://site.istoreos.com/firmware/).
 
-| iStoreOS | Intel or AMD (x86-64) | ARM64 (NanoPi R5S / `aarch64_generic`) | Raspberry Pi 4 (`aarch64_cortex-a72`) |
-| --- | --- | --- | --- |
-| **25.12.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-25.12-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-25.12-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-25.12-aarch64_cortex-a72.run) |
-| **24.10.x** | [Download x86 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-24.10-x86_64.run) | [Download ARM64 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-24.10-aarch64_generic.run) | [Download Raspberry Pi 4 Version](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-24.10-aarch64_cortex-a72.run) |
+| Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
+| --- | --- | --- |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a53.run) |
 
-If your router reports `aarch64_cortex-a53`, use the Cortex-A53 installer for [25.12.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-25.12-aarch64_cortex-a53.run) or [24.10.x](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-10/blankvpn-0.2.0-10-istoreos-24.10-aarch64_cortex-a53.run).
-
-Upload the downloaded `.run` file in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. [Verified iStoreOS installations](#verified-installations)
-
-Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuCI dashboard under **Services → Blank VPN & Proxy**. Use it to send one device, an entire LAN/VLAN, or selected domains and IP ranges through different VPN, proxy or Tor exits.
+**First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. Tor components update from the router's signed iStoreOS feeds under **TOR Login → Tor updates**.
 
 ## Install
 
@@ -26,7 +29,7 @@ Install Blank VPN & Proxy on an existing iStoreOS router. The package adds a LuC
 | 24.10.x | `opkg print-architecture` | `istoreos-24.10-ARCH.run` |
 | 25.12.x | `grep DISTRIB_ARCH /etc/openwrt_release` | `istoreos-25.12-ARCH.run` |
 
-For `ARCH`, use the reported `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, or `aarch64_cortex-a72`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
+For `ARCH`, use the reported `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, or `aarch64_cortex-a76`. For a NanoPi R4S or R5S, check the board's installed image. The installer checks the firmware series and architecture before installing.
 
 ```sh
 cat /etc/openwrt_release
@@ -39,7 +42,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-10/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-11/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -135,7 +138,7 @@ Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rul
 
 ## Source and build
 
-The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.140](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/48d300a8d9a383b3e4c64c958d5e06db62700f4b). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
+The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.143](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/101c1025597febaa8a1985a15514e1573d93049a). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
 
 ```sh
 make test
@@ -144,6 +147,7 @@ make package ARCH=x86_64
 make package ARCH=aarch64_generic
 make package ARCH=aarch64_cortex-a53
 make package ARCH=aarch64_cortex-a72
+make package ARCH=aarch64_cortex-a76
 ```
 
 `make app` builds the architecture-independent IPK. `make package` adds locked Linux core binaries and the iStoreOS 24.10 installer for the selected architecture. The release workflow builds the native APKs and iStoreOS 25.12 installers as well. Mihomo, Xray and tun2socks use SHA-256-pinned upstream binaries. The build compiles sing-box from a pinned source commit with CGO disabled for iStoreOS. Versions and integrity pins are recorded in `packaging/cores.json`. To reproduce the full release, see the [package workflow](.github/workflows/packages.yml). The workflow includes core execution, package manager checks and isolated Linux networking tests. Hardware validation, internet-provider credentials and public Tor relay reachability require a configured router.

@@ -1,0 +1,65 @@
+# iStoreOS 版 Blank VPN & Proxy
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [最新版本](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest)
+
+在 iStoreOS 的 LuCI 页面中，为指定设备、整个局域网或指定域名和 IP 选择 VPN、代理或 Tor 出口。支持软件包、内置代理核心、Tor 组件和中国规则的页面内更新。项目以 [OPNsense 版 Blank VPN & Proxy 0.8.143](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/101c1025597febaa8a1985a15514e1573d93049a) 为功能和界面参考；底层实现使用 OpenWrt 的 LuCI、rpcd、procd、firewall4 和 Linux 策略路由。
+
+## 下载
+
+请先确认路由器报告的 **固件版本和软件包架构**。设备名称仅供参考，同一设备安装不同固件时可能报告不同架构。[iStoreOS 固件列表](https://site.istoreos.com/firmware/)包含 x86、NanoPi R4S/R5S、树莓派 4/5。
+
+| 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
+| --- | --- | --- |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-11/blankvpn-0.2.0-11-istoreos-24.10-aarch64_cortex-a53.run) |
+
+## 安装与升级
+
+1. 在路由器的 SSH 中运行下列命令，确认固件系列、软件包架构及可用空间：
+
+   ```sh
+   cat /etc/openwrt_release
+   if command -v apk >/dev/null; then grep DISTRIB_ARCH /etc/openwrt_release; else opkg print-architecture; fi
+   df -h /tmp /overlay
+   ```
+
+2. 从上表下载匹配的 `.run`，在 **iStore → 手动安装** 中上传。安装程序会校验固件系列、架构和可用空间，并从路由器已配置的软件源安装原生依赖。初次安装不会自动启用路由、Tor 或公共 Tor 出口中继。
+3. 打开 **服务 → Blank VPN & Proxy**。使用现有的路由器管理员账户登录 LuCI；输入 VPN 凭据时请使用 HTTPS。
+4. 以后在页面顶端点 **更新应用与核心**，或进入 **系统设置 → 软件包更新**，检查并安装新版。路由器按固件系列和架构从 BlankiStoreOS 的最新 GitHub 发布版下载应用及四个内置核心，校验 `SHA256SUMS` 和软件包元数据后升级。无需每次重新下载 `.run`；已有私有设置会保留。
+
+也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
+
+```sh
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-11/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+```
+
+## 快速使用
+
+1. 在 **VPN 登录** 中登录服务商或导入 WireGuard/OpenVPN 配置。也可在 **代理登录** 中添加服务器，或在 **TOR 登录** 中启用 Tor。
+2. 对已保存的出口点 **测试**。账户登录、隧道握手与经出口访问 HTTPS 是不同的检查。
+3. 在 **本地网络** 中选择局域网/VLAN 和“仅所选设备”，刷新设备列表并为设备分配出口。需要断线时停止上网的设备可启用 **断线保护**。
+4. 保存并启用路由，在该设备上检查公网 IP，同时确认未分配设备仍可正常上网。若要覆盖所选局域网中的所有设备，请改用“所选局域网的每台设备”。
+
+## 页面与更新来源
+
+| 页面 | 用途 |
+| --- | --- |
+| VPN 登录 | 16 个服务按字母排序；AzireVPN、IVPN、Mullvad、Mysterium VPN、NordVPN、PIA 提供账户或令牌流程。也可导入服务商配置，或连接现有隧道。 |
+| 代理登录 | 添加链接或手动服务器，导入 Clash YAML、Base64 列表或 HTTPS 订阅；订阅可按需或每六小时刷新。内置 Mihomo、Xray、sing-box 和 tun2socks。 |
+| TOR 登录 | **启用 TOR** 控制 Tor 路由和受限的 SOCKS5 访问；**测试状态** 显示启动进度和出口验证。Tor 原生软件包从路由器已配置并签名的软件源检查和更新。公共出口中继需另行启用。 |
+| 服务器组 | 按顺序组织出口，分配给设备或目的地；运行中的成员会占用路由器内存。 |
+| 多路径设置 | 在顶部添加列表，在下方管理已保存列表；为域名、IP/CIDR 或中国规则选择 VPN、代理、服务器组或本地网络出口。中国规则从 OPNsense 仓库的清单和压缩数据更新，安装前校验大小、哈希和条目数量；失败时保留旧快照。 |
+| 本地网络 | 设置局域网范围、设备规则、直连/阻止、多路径和断线保护。 |
+| Tailscale 网络 | 使用已有的 Tailscale 服务配置路由器出口节点和 tailnet 设备规则；客户端还需单独选择并批准出口节点。 |
+| 系统设置 | 选择日间、夜间或跟随系统外观，更新应用和核心，管理备份与恢复。 |
+
+**更新来源：** 应用及四个内置核心来自 [BlankiStoreOS 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest)；Tor 客户端、中继和 GeoIP 来自路由器的 `apk`/`opkg` 软件源；中国规则来自 [OPNSenseBlankVPN 的数据目录](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/china-rules)；代理订阅来自用户保存的 HTTPS 地址；VPN 服务器目录来自各服务商。检查失败不会替换已验证的中国规则。软件包及 Tor 更新需要路由器能访问相应软件源；中国规则在路由器 DNS 失败时可经已登录的浏览器下载后交由路由器校验。
+
+**DNS 与断线保护：** 已分配的服务使用所选出口对应的 DNS 监听器；代理客户端的 DNS 经代理使用 DNS-over-HTTPS。启用路由前请关闭软件和硬件流量卸载。基于域名的规则需要支持 nftset 的 dnsmasq（通常为 `dnsmasq-full`）；客户端自带加密 DNS 或缓存可能绕过域名识别。IPv4 专用出口应配合断线保护，并在客户端检查 IPv6。首次测试全网路由时保持第二条本地管理连接。
+
+**设置与差异：** 私有设置存放在 `/etc/blankvpn/`，可能包含凭据；备份经过加密并绑定当前安装。iStoreOS 可以重新导入 VPN 配置和代理订阅，但不能直接恢复 OPNsense 的配置 XML 或私有备份。OPNsense 的 GeoSite 关键词/正则匹配和闲置时关闭 WireGuard 尚未移植。完整验证记录、源码构建命令和已知限制请见 [英文 README](README.md)。
+
+仪表板现提供英文和简体中文界面；其他 OpenWrt 语言目前使用 LuCI 已翻译的文字或英文回退。欢迎为新增语言提供词条。

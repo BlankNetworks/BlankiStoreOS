@@ -24,6 +24,7 @@ ARCHITECTURES = {
     "aarch64_generic": "arm64",
     "aarch64_cortex-a53": "arm64",
     "aarch64_cortex-a72": "arm64",
+    "aarch64_cortex-a76": "arm64",
 }
 BIN_DIR = Path("usr/libexec/blankvpn")
 NOTICE_DIR = Path("usr/share/licenses/blankvpn-cores")

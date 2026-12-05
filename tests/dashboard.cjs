@@ -5,8 +5,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
-async function runChecks(source) {
+async function runChecks(source, localeSource) {
 	const assert = (value, text) => { if (!value) throw Error(text); };
+	const locale = new Function(localeSource)();
 	let writable = true;
 	const calls = [];
 	let dropDestinationResponse = false;
@@ -83,13 +84,15 @@ async function runChecks(source) {
 			return { ok: true, latency_ms: 42 };
 		}
 	};
-	const factory = new Function('view', 'transport', 'L', source);
-	const page = factory({ extend: o => o }, transport, { hasViewPermission: () => writable, resource: p => p });
+	const factory = new Function('view', 'transport', 'L', 'locale', source);
+	const page = factory({ extend: o => o }, transport, { hasViewPermission: () => writable, resource: p => p }, locale);
 	const root = page.render(await page.load());
 	document.body.appendChild(root);
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
 		root.querySelector('.bv-head h2')?.textContent === 'Blank VPN & Proxy',
 		'The title must avoid Argon theme header styling and its full-width blue bar');
+	assert(Array.from(root.querySelectorAll('.bv-head button')).some(b => b.textContent === 'Update app & cores'),
+		'In-dashboard package update path is not visible');
 	const buttons = () => Array.from(root.querySelectorAll('button'));
 	const button = text => {
 		const match = buttons().find(n => n.textContent === text);
@@ -286,23 +289,55 @@ async function runChecks(source) {
 		Array.from(readOnly.querySelector('nav').querySelectorAll('button')).find(b => b.textContent === nav.textContent).click();
 		assert(!readOnly.querySelector('form'), 'Read-only user can edit ' + nav.textContent);
 	}
+	writable = true;
+	document.documentElement.lang = 'zh-CN';
+	readOnly.remove();
+	const chinese = page.render(await page.load());
+	document.body.appendChild(chinese);
+	assert(chinese.querySelector('.bv-tabs button')?.textContent === 'VPN 登录' &&
+		chinese.querySelector('.bv-head-actions button')?.textContent === '更新应用与核心' &&
+		Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === 'VPN 服务'),
+		'Simplified Chinese dashboard labels did not follow the LuCI language');
+	chinese.querySelector('.bv-head-actions button').click();
+	assert(Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === '软件包更新'),
+		'Chinese update route did not open System Settings');
+	const appearance = Array.from(chinese.querySelectorAll('label')).find(n => n.textContent.startsWith('外观'))?.querySelector('select');
+	assert(appearance, 'Chinese appearance control is missing');
+	appearance.value = 'night'; appearance.onchange();
+	assert(window.getComputedStyle(chinese).backgroundColor === 'rgb(16, 23, 37)', 'Night palette was not applied');
+	const actionButtons = Array.from(chinese.querySelectorAll('.bv-actions button')).filter(b => b.getClientRects().length);
+	for (let i = 0; i < actionButtons.length; i++) {
+		const a = actionButtons[i].getBoundingClientRect();
+		assert(a.height >= 30 && a.width >= 20, 'Action button is clipped or too small');
+		for (let j = i + 1; j < actionButtons.length; j++) {
+			if (actionButtons[i].parentElement !== actionButtons[j].parentElement) continue;
+			const b = actionButtons[j].getBoundingClientRect();
+			assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+				'Action buttons overlap at this viewport');
+		}
+	}
+	assert(document.documentElement.scrollWidth <= window.innerWidth + 2, 'Dashboard overflows the viewport');
 	return true;
 }
 
 if (require.main === module) {
 	const binary = process.argv[2] || 'google-chrome';
+	const viewport = process.argv[3] || '1440,900';
 	const source = fs.readFileSync(path.join(__dirname, '../files/www/luci-static/resources/view/blankvpn/dashboard.js'), 'utf8');
+	const localeSource = fs.readFileSync(path.join(__dirname, '../files/www/luci-static/resources/blankvpn/locale.js'), 'utf8');
 	const css = fs.readFileSync(path.join(__dirname, '../files/www/luci-static/resources/blankvpn/dashboard.css'), 'utf8');
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blankvpn-luci-'));
 	try {
 		const html = path.join(dir, 'dashboard.html');
-		const script = '(' + runChecks.toString() + ')(' + JSON.stringify(source) + ').then(()=>document.body.setAttribute("data-result","pass"),error=>{document.body.textContent=error.stack;document.body.setAttribute("data-result","fail");});';
+		const script = '(' + runChecks.toString() + ')(' + JSON.stringify(source) + ',' + JSON.stringify(localeSource) + ').then(()=>document.body.setAttribute("data-result","pass"),error=>{document.body.textContent=error.stack;document.body.setAttribute("data-result","fail");});';
 		fs.writeFileSync(html, '<!doctype html><html><head><style>' + css + '</style></head><body><script>' + script.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');
 		const result = spawnSync(binary, ['--headless', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
-			'--user-data-dir=' + path.join(dir, 'profile'), '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
+			'--user-data-dir=' + path.join(dir, 'profile'), '--window-size=' + viewport,
+			'--virtual-time-budget=5000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
 		if (result.status !== 0 || !result.stdout.includes('<body data-result="pass">')) {
 			const text = result.stdout?.match(/<body data-result="fail">([^<]*)/);
-			throw Error(text?.[1] || result.error || result.stderr?.slice(-800) || 'Dashboard smoke test failed');
+			throw Error(text?.[1] || result.error || result.stderr?.slice(-800) ||
+				result.stdout?.slice(-800) || 'Dashboard smoke test failed');
 		}
 		console.log('Passed dashboard navigation, pagination, safe text, device assignment, enable and read-only ACL tests.');
 	} finally { fs.rmSync(dir, { recursive: true, force: true }); }

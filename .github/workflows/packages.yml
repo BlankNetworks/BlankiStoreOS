@@ -31,6 +31,7 @@ jobs:
           find files -name '*.js' -print0 | xargs -0 -r -n1 node --check
           make test PYTHON=/usr/bin/python3
           node tests/dashboard.cjs google-chrome
+          node tests/dashboard.cjs google-chrome 500,900
       - name: Exercise WireGuard and OpenVPN in isolated Linux network namespaces
         run: sudo sh tests/test-wireguard-linux.sh
       - name: Exercise native Tor client and local and LAN listeners
@@ -49,6 +50,8 @@ jobs:
           - arch: aarch64_cortex-a53
             runner: ubuntu-24.04-arm
           - arch: aarch64_cortex-a72
+            runner: ubuntu-24.04-arm
+          - arch: aarch64_cortex-a76
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
@@ -80,7 +83,7 @@ jobs:
           sudo ip -n blankvpn-test link set lo up
           sudo ip netns exec blankvpn-test env BLANKVPN_TEST_TUN=1 python3 scripts/check-package.py dist ${{ matrix.arch }} --execute
       - name: Install Raspberry Pi image readers
-        if: matrix.arch == 'aarch64_cortex-a72'
+        if: matrix.arch == 'aarch64_cortex-a72' || matrix.arch == 'aarch64_cortex-a76'
         run: sudo apt-get update -qq && sudo apt-get install -y fdisk squashfs-tools
       - name: Install native core IPK in an OpenWrt 24.10 opkg rootfs
         run: sh scripts/test-opkg.sh ${{ matrix.arch }} dist

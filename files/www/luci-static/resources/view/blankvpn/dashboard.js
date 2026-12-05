@@ -1,6 +1,7 @@
 'use strict';
 'require view';
 'require blankvpn.transport as transport';
+'require blankvpn.locale as locale';
 
 const modes = [['off', 'Off'], ['full', 'Whole-Network'], ['multipath', 'Multi-Path'],
 ['combined', 'Whole-Network + Multi-Path'], ['blocked', 'Blocked']];
@@ -23,8 +24,11 @@ const pageNames = {
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
 };
 
-// LuCI supplies its active locale's common labels. Server names and data are kept verbatim.
-function localLabel(text) { return typeof _ === 'function' ? _(text) : text; }
+// Use the router's selected LuCI language; unsupported phrases fall back to English.
+function localLabel(text) {
+	const language = (L.env && L.env.lang) || document.documentElement.lang || 'en';
+	return locale.translate(text, language, typeof _ === 'function' ? _ : null);
+}
 
 // Create text nodes explicitly, including for router- and provider-supplied labels.
 function el(tag, attrs, ...children) {
@@ -36,7 +40,7 @@ function el(tag, attrs, ...children) {
 	}
 	for (const child of children.flat(Infinity)) {
 		if (child != null && child !== false)
-			node.appendChild(child instanceof Node ? child : document.createTextNode(String(child)));
+			node.appendChild(child instanceof Node ? child : document.createTextNode(localLabel(String(child))));
 	}
 	return node;
 }
@@ -158,7 +162,10 @@ return view.extend({
 		this.content = el('div', {});
 		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
 			el('link', { rel: 'stylesheet', href: L.resource('blankvpn/dashboard.css') }),
-			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy')),
+			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy'),
+				el('div', { class: 'bv-head-actions' }, button('Update app & cores', () => {
+					this.page = 'system'; this.notice(''); this.redraw();
+				}))),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
 			this.nav, this.banner, this.content);
 		this.redraw();
@@ -611,11 +618,14 @@ return view.extend({
 	},
 	corePanel: function() {
 		const body = el('div', {});
-		return detail('Proxy cores', button('Check installed cores', () => this.work(async () => {
+		return detail('Proxy cores', el('p', { class: 'bv-help' },
+			'Mihomo, Xray, sing-box and tun2socks update with the Blank VPN package. Check and install a newer release without downloading another .run file.'),
+			actions(button('Check installed cores', () => this.work(async () => {
 			const result = await this.api('proxy_cores', {});
 			body.replaceChildren(table(['Core', 'Installation', 'Version'], (result.cores || []).map(c =>
 				[c.name, c.installed ? 'Installed' : 'Unavailable', c.version || '—'])));
-		}, false, 'Core status refreshed.')), body);
+		}, false, 'Core status refreshed.')),
+			button('Update app & cores', () => { this.page = 'system'; this.notice(''); this.redraw(); })), body);
 	},
 	torPage: function() {
 		const saved = (this.data.servers || []).find(server => server.kind === 'tor') || {};

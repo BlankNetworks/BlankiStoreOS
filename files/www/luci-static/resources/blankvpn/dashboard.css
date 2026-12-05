@@ -116,3 +116,80 @@
   .blankvpn section { padding:.75rem; }
   .blankvpn th,.blankvpn td { padding:.45rem; }
 }
+
+/* Keep LuCI theme rules from changing the dashboard's control geometry. */
+.blankvpn {
+  --bv-control-line:var(--bv-line);
+  --bv-focus:#1768d0;
+  --bv-warning:#fff8e8;
+  --bv-warning-ink:#624716;
+  --bv-warning-line:#d3b770;
+  line-height:1.5;
+  overflow-wrap:break-word;
+}
+.blankvpn[data-appearance=night] {
+  --bv-control-line:#587493;
+  --bv-focus:#83b6ff;
+  --bv-warning:#302c20;
+  --bv-warning-ink:#f5dfa9;
+  --bv-warning-line:#a78b57;
+}
+@media (prefers-color-scheme:dark) {
+  .blankvpn[data-appearance=system] {
+    --bv-control-line:#587493;
+    --bv-focus:#83b6ff;
+    --bv-warning:#302c20;
+    --bv-warning-ink:#f5dfa9;
+    --bv-warning-line:#a78b57;
+  }
+}
+.blankvpn *, .blankvpn *::before, .blankvpn *::after { box-sizing:border-box; }
+.blankvpn .bv-head { display:flex; align-items:center; gap:.75rem 1.5rem; min-width:0; }
+.blankvpn .bv-head h2 { flex:1 1 18rem; min-width:0; }
+.blankvpn .bv-head-actions { display:flex; flex:0 0 auto; align-items:center; gap:.6rem; }
+.blankvpn .bv-tabs { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
+.blankvpn .bv-tabs button { flex:0 0 auto; white-space:nowrap; min-height:2.8rem; }
+.blankvpn section > :last-child, .blankvpn details > :last-child { margin-bottom:0; }
+.blankvpn section p, .blankvpn details p { line-height:1.55; }
+.blankvpn .bv-provider-body > * + *, .blankvpn section > * + * { margin-top:.9rem; }
+.blankvpn .bv-grid { align-items:start; }
+.blankvpn .bv-grid > *, .blankvpn .bv-actions > *, .blankvpn .bv-paging > * { min-width:0; }
+.blankvpn .bv-field { align-self:stretch; line-height:1.4; }
+.blankvpn .bv-field input:not([type=checkbox]), .blankvpn .bv-field select,
+.blankvpn .bv-field textarea { min-height:2.65rem; border-color:var(--bv-control-line); line-height:1.4; }
+.blankvpn .bv-field textarea { min-height:7.5rem; resize:vertical; }
+.blankvpn form { min-width:0; }
+.blankvpn .bv-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; }
+.blankvpn button.btn, .blankvpn .bv-list-destination button {
+  display:inline-flex; align-items:center; justify-content:center; max-width:100%;
+  min-height:2.55rem; padding:.5rem .9rem; border:1px solid var(--bv-control-line);
+  border-radius:.45rem; line-height:1.35; white-space:normal; text-align:center;
+  overflow-wrap:anywhere; box-shadow:none;
+}
+.blankvpn button.btn:disabled { opacity:.55; cursor:not-allowed; }
+.blankvpn .bv-actions .cbi-button-apply, .blankvpn button.btn.cbi-button-apply {
+  background:var(--bv-accent); border-color:var(--bv-accent); color:var(--bv-on-accent);
+}
+.blankvpn .bv-actions button:not(.cbi-button-apply), .blankvpn button.btn:not(.cbi-button-apply) {
+  background:var(--bv-surface); border-color:var(--bv-control-line); color:var(--bv-ink);
+}
+.blankvpn button.btn:not(:disabled):hover { border-color:var(--bv-accent); color:var(--bv-accent); }
+.blankvpn button.btn.cbi-button-apply:not(:disabled):hover { color:var(--bv-on-accent); filter:brightness(1.08); }
+.blankvpn .bv-scroll { max-width:100%; overflow-x:auto; }
+.blankvpn .bv-scroll table { width:100%; min-width:36rem; table-layout:auto; }
+.blankvpn th, .blankvpn td { overflow-wrap:anywhere; }
+.blankvpn td .bv-actions { margin:0; gap:.35rem; }
+.blankvpn td .bv-actions button { min-height:2.2rem; padding:.35rem .55rem; }
+.blankvpn .bv-list-destination { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
+.blankvpn .bv-list-destination select { flex:1 1 9rem; min-width:0; min-height:2.5rem; }
+.blankvpn .bv-paging { flex-wrap:wrap; }
+.blankvpn details > summary { color:var(--bv-accent); padding:.35rem 0; text-underline-offset:.15em; }
+.blankvpn details > summary:hover { text-decoration:underline; }
+.blankvpn :is(button,input,select,textarea,summary):focus-visible { outline:2px solid var(--bv-focus); outline-offset:2px; }
+@media (max-width:700px) {
+  .blankvpn .bv-head-actions { width:100%; }
+  .blankvpn .bv-head-actions button { width:100%; }
+  .blankvpn .bv-actions { align-items:stretch; }
+  .blankvpn .bv-actions button { flex:1 1 auto; }
+  .blankvpn .bv-scroll table { min-width:34rem; }
+}

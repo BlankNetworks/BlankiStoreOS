@@ -10,6 +10,9 @@ case "$arch" in
     aarch64_cortex-a72)
         sh "$(dirname "$0")/test-bcm2711-packages.sh" 25.12 "$dist"
         exit $? ;;
+    aarch64_cortex-a76)
+        sh "$(dirname "$0")/test-bcm2711-packages.sh" 25.12 "$dist" rpi5
+        exit $? ;;
     x86_64)
         target=x86/64
         sha=55e52bb34de582a1ebe56bd50f94ff54ac7c77f5bca9cae807656d1930456da4 ;;
