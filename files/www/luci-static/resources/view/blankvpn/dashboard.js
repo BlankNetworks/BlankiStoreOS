@@ -358,7 +358,8 @@ return view.extend({
 		const parts = [];
 		if (this.write) {
 			parts.push(section('VPN Service', field('VPN service', provider),
-				loginFields[key] && this.providerAccount(key)));
+				loginFields[key] && this.providerAccount(key),
+				key === 'ivpn' && el('p', {}, 'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.')));
 			parts.push(this.importVPN(key));
 			parts.push(this.manualOpenVPN(key));
 			parts.push(this.attachVPN(key));
@@ -536,6 +537,7 @@ return view.extend({
 		update();
 		const upload = fileToArea(config, '.conf,.ovpn,.txt', 1024 * 1024, err => this.notice(err.message, true));
 		return section('Import a VPN configuration',
+			provider === 'ivpn' && el('p', {}, 'IVPN OpenVPN: download a current .ovpn profile from IVPN. Use your case-sensitive IVPN Account ID as the username and any nonempty VPN password. If the profile has no DNS, 10.0.254.1 is used.'),
 			provider === 'urnetwork' && el('p', {}, el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' },
 				'Open URnetwork Proxies'), ' and create a UR Pro WireGuard proxy. Download its configuration and import it below.'),
 			provider === 'proton' && el('p', {}, 'Sign in on the Proton website and generate a separate WireGuard configuration for each server. To change a saved tunnel, choose it under Import into. ',
@@ -554,7 +556,7 @@ return view.extend({
 	manualOpenVPN: function(provider) {
 		const account = provider === 'openvpn' ? select(vpnChoices(), 'openvpn') : null;
 		const name = input('', { required: true }), host = input('', { required: true }), port = input(1194, { required: true, type: 'number', min: 1, max: 65535 });
-		const proto = select([['udp', 'UDP'], ['tcp', 'TCP']], 'udp'), dns = input('', { required: true });
+		const proto = select([['udp', 'UDP'], ['tcp', 'TCP']], 'udp'), dns = input(provider === 'ivpn' ? '10.0.254.1' : '', { required: true });
 		const username = input(''), password = input('', { type: 'password' }), ca = area(''), cert = area(''), key = area('');
 		ca.required = true;
 		const tlsKey = area(''), tlsMode = select([['', 'None'], ['auth', 'tls-auth'], ['crypt', 'tls-crypt'], ['crypt-v2', 'tls-crypt-v2']], '');
@@ -1241,7 +1243,7 @@ return view.extend({
 				}, true));
 			}
 			if (this.write && state.stage && state.stage !== 'idle') nodes.push(button('Refresh update status', () => this.work(status, false, 'Update status refreshed.')));
-			nodes.push(el('p', {}, 'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
+			nodes.push(el('p', {}, 'Saved proxy subscriptions refresh once after boot. Optional six-hour refresh remains available in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.'));
 			body.replaceChildren(...nodes);
 			watch();
 		};

@@ -12,6 +12,10 @@ const zhCN = {
 	'Import a VPN configuration': '导入 VPN 配置', 'Import into': '导入至',
 	'Use an existing VPN interface': '使用现有 VPN 接口',
 	'Set up OpenVPN manually': '手动配置 OpenVPN',
+	'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.':
+		'IVPN 账户登录会添加 WireGuard 隧道。IVPN 会轮换应用中的 WireGuard 密钥；Blank VPN 目前不会自动续期。若路由器需要长期连接，请在下方导入最新的 IVPN OpenVPN 配置。',
+	'IVPN OpenVPN: download a current .ovpn profile from IVPN. Use your case-sensitive IVPN Account ID as the username and any nonempty VPN password. If the profile has no DNS, 10.0.254.1 is used.':
+		'IVPN OpenVPN：请从 IVPN 下载最新的 .ovpn 配置。用户名填写区分大小写的 IVPN 账户 ID，密码填写任意非空 VPN 密码。若配置中没有 DNS，将使用 10.0.254.1。',
 	'Certificates and advanced options': '证书与高级选项',
 	'Saved VPN servers': '已保存的 VPN 服务器', 'Saved proxy servers': '已保存的代理服务器',
 	'Saved Tor exits': '已保存的 Tor 出口', 'Saved server groups': '已保存的服务器组',
@@ -124,8 +128,8 @@ const zhCN = {
 		'一个开关同时控制 Tor 路由，以及路由器局域网和已连接 Tailscale 网络上的 SOCKS5 访问。',
 	'For manual SOCKS5 use, send hostname lookups through the proxy.':
 		'手动使用 SOCKS5 时，请通过代理解析主机名。',
-	'Proxy subscriptions refresh from their saved HTTPS feeds in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.':
-		'代理订阅从“代理登录”中保存的 HTTPS 源刷新；VPN 服务器目录从“VPN 登录”中的各服务商刷新。',
+	'Saved proxy subscriptions refresh once after boot. Optional six-hour refresh remains available in Proxy Login. VPN server catalogs refresh from each provider in VPN Login.':
+		'保存的代理订阅在启动后刷新一次；仍可在“代理登录”中启用每六小时刷新。VPN 服务器目录从“VPN 登录”中的各服务商刷新。',
 	'Source: BlankNetworks/OPNSenseBlankVPN main. The manifest and compressed list are checked before installation.':
 		'来源：BlankNetworks/OPNSenseBlankVPN main。安装前会验证清单和压缩列表。',
 	'Restore on the router that created the backup. Disable routing before restoring.':

@@ -116,8 +116,8 @@ function dispatch(string $verb, array $a): array
     if ($verb === 'vpn_import') {
         if ($a['type'] === 'wireguard') return $mullvad->parseConfig($a['config'], $a['dns'] ?? '', $provider === 'proton');
         if ($a['type'] !== 'openvpn') throw new DomainException('Select WireGuard or OpenVPN.');
-        return isset($a['manual']) ? OpenVpnConfig::manual($a['manual'])
-            : OpenVpnConfig::parse($a['config'], array_intersect_key($a, array_flip(['dns','username','password','port'])));
+        return isset($a['manual']) ? OpenVpnConfig::manual(OpenVpnConfig::providerDefaults($provider, $a['manual']))
+            : OpenVpnConfig::parse($a['config'], array_intersect_key($a, array_flip(['dns','username','password','port'])), $provider);
     }
     Policy::stateDirectory();
     if ($verb === 'provider_status') {

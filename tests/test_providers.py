@@ -118,6 +118,18 @@ class RealProviderImporter(unittest.TestCase):
         with self.assertRaises(ValueError):
             providers.action(cfg,"vpn_import",{**req, "config":txt + "up /bin/false\n"})
 
+    def test_ivpn_openvpn_defaults_and_export_directives(self):
+        ca = (providers.LIB / "provider/pia-ca.rsa.4096.crt").read_text()
+        txt = ("client\nremote test.example.org 1194\nproto udp\ndev tun\n"
+               "remote-cert-tls server\nauth-user-pass\n-persist-remote-ip\n"
+               "<ca>\n" + ca + "\n</ca>\n")
+        cfg = {}
+        providers.action(cfg, "vpn_import", {"provider": "ivpn", "type": "openvpn",
+                         "config": txt, "username": "i-AbCd-EfGh-IjKl",
+                         "password": "anything", "name": "IVPN router"})
+        self.assertEqual(cfg["servers"][0]["dns"], "10.0.254.1")
+        self.assertEqual(cfg["servers"][0]["private"]["dns"], "10.0.254.1")
+
 
 if __name__ == "__main__":
     unittest.main()

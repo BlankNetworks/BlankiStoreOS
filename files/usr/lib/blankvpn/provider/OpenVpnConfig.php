@@ -9,7 +9,15 @@ use DomainException;
 /** A deliberately bounded importer for client profiles that OPNsense can represent natively. */
 final class OpenVpnConfig
 {
-    public static function parse(string $text, array $overrides = []): array
+    public static function providerDefaults(string $provider, array $fields): array
+    {
+        if ($provider === 'ivpn' && trim((string)($fields['dns'] ?? '')) === '') {
+            $fields['dns'] = '10.0.254.1';
+        }
+        return $fields;
+    }
+
+    public static function parse(string $text, array $overrides = [], string $provider = ''): array
     {
         if ($text === '' || strlen($text) > 131072 || str_contains($text, "\0")) {
             throw new DomainException('Choose a complete OpenVPN client profile under 128 KiB.');
@@ -32,12 +40,12 @@ final class OpenVpnConfig
         $ignored = ['client', 'pull', 'nobind', 'persist-key', 'persist-tun', 'auth-nocache', 'tls-client',
             'resolv-retry', 'verb', 'mute', 'remote-random', 'explicit-exit-notify', 'float', 'fast-io',
             'setenv', 'sndbuf', 'rcvbuf', 'connect-retry', 'connect-retry-max', 'connect-timeout',
-            'remote-random-hostname'];
+            'remote-random-hostname', 'persist-remote-ip'];
         foreach (explode("\n", $text) as $raw) {
             $line = trim(preg_replace('/\s+[;#].*$/', '', $raw));
             if ($line === '' || $line[0] === '#' || $line[0] === ';') continue;
             $parts = preg_split('/\s+/', $line);
-            $directive = strtolower(array_shift($parts));
+            $directive = ltrim(strtolower(array_shift($parts)), '-');
             if (in_array($directive, $ignored, true)) continue;
             switch ($directive) {
                 case 'dev':
@@ -110,7 +118,7 @@ final class OpenVpnConfig
                 $settings['tlsKey'] = $blocks[$field];
             }
         }
-        return self::validate($settings);
+        return self::validate(self::providerDefaults($provider, $settings));
     }
 
     public static function manual(array $settings): array

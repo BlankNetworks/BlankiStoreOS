@@ -94,7 +94,8 @@ class ProxyPort(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(state, "RUN", Path(tmp)), \
              patch.object(transport, "RUN", Path(tmp)), patch.object(state, "load", return_value={
                  "subscriptions": [{"id": "abc", "updated": int(time.time()) - 86400, "auto_refresh": True}]
-             }):
+             }), patch.object(proxies, "_boot_time", return_value=0):
+            state.save(Path(tmp) / "runtime.json", {"enabled": False})
             proxies.queue_due()
             proxies.queue_due()
             files = list((Path(tmp) / "jobs").glob("*.queued"))
@@ -103,6 +104,36 @@ class ProxyPort(unittest.TestCase):
             files[0].unlink()
             proxies.queue_due()
             self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
+
+    def test_boot_refresh_waits_for_restored_routing_and_includes_manual_feeds(self):
+        import state
+        import transport
+        now = int(time.time())
+        cfg = {"enabled": True, "revision": "saved", "subscriptions": [
+            {"id": "manual", "url": "https://example.com/feed", "updated": now - 3600, "auto_refresh": False}]}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(state, "RUN", Path(tmp)), \
+             patch.object(transport, "RUN", Path(tmp)), patch.object(state, "load", return_value=cfg), \
+             patch.object(proxies, "_boot_time", return_value=now - 1800), \
+             patch.object(proxies, "_feed", return_value=("profile", {})), \
+             patch.object(proxies, "_parse", return_value=entries("fresh")), \
+             patch("routing.intact", return_value=False):
+            # The worker starts independently of the supervisor; no feed may run
+            # until the saved policy has been restored on this boot.
+            proxies.queue_due()
+            self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
+            state.save(Path(tmp) / "runtime.json", {"enabled": True, "revision": "saved"})
+            proxies.queue_due()
+            self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
+            with patch("routing.intact", return_value=True):
+                proxies.queue_due()
+                files = list((Path(tmp) / "jobs").glob("*.queued"))
+                self.assertEqual(len(files), 1)
+                self.assertEqual(json.loads(files[0].read_text())["args"], {"id": "manual"})
+                proxies.action(cfg, "proxy_refresh_due", {"id": "manual"})
+                files[0].unlink()
+                proxies.queue_due()
+                self.assertFalse(list((Path(tmp) / "jobs").glob("*.queued")))
+            self.assertIn("fresh", {row["id"] for row in cfg["servers"]})
 
     def test_tor_rejects_invalid_public_options(self):
         for args in ({"lan_socks": "yes"}, {"country": "us\nSocksPort 8888"}, {"enabled": "yes"}):

@@ -132,14 +132,41 @@ def _feed(url):
 
 
 REFRESH_PERIOD = 6 * 3600
+RETRY_PERIOD = 1800
+
+
+def _boot_time():
+    try:
+        for line in Path('/proc/stat').read_text().splitlines():
+            if line.startswith('btime '):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def _refresh_due(row, last, now, boot):
+    updated = int(row.get('updated') or 0)
+    attempt = int(last.get('attempt') or 0)
+    boot_due = boot > 0 and updated < boot
+    periodic_due = bool(row.get('auto_refresh')) and now - updated >= REFRESH_PERIOD
+    return (boot_due or periodic_due) and (attempt < boot or now - attempt >= RETRY_PERIOD)
 
 
 def queue_due():
-    """Queue one due feed at a time; the worker performs the fetch under its usual settings lock."""
+    """Restore routes first, then refresh each saved feed once after boot."""
     import state
     import transport
+    import routing
     now = int(time.time())
-    feeds = {r["id"]: r for r in state.load().get("subscriptions", []) if r.get("auto_refresh")}
+    cfg = state.load()
+    runtime = state.read(state.RUN / 'runtime.json', {})
+    if runtime.get('revision') != cfg.get('revision') or 'enabled' not in runtime:
+        return
+    if cfg.get('enabled') and (not runtime.get('enabled') or not routing.intact()):
+        return
+    feeds = {r["id"]: r for r in cfg.get("subscriptions", [])}
+    boot = _boot_time()
     path = state.RUN / "subscription-refresh.json"
     prior = state.read(path, {})
     attempts = {k: v for k, v in prior.items() if k in feeds}
@@ -148,7 +175,7 @@ def queue_due():
         token = last.get("job")
         if token and any(transport.path(token, ext).exists() for ext in ("queued", "running")):
             continue
-        if now - row["updated"] < REFRESH_PERIOD or now - last.get("attempt", 0) < 1800:
+        if not _refresh_due(row, last, now, boot):
             continue
         job = transport.new()
         state.save(transport.path(job, "queued"), {"name": "proxy_refresh_due", "args": {"id": sid}})
@@ -267,8 +294,8 @@ def action(settings, verb, args):
     else:
         sid = args.get("id")
         row = next((dict(f) for f in feeds if f["id"] == sid), None)
-        if verb == "proxy_refresh_due" and (not row or not row.get("auto_refresh") or
-                                            time.time() - row["updated"] < REFRESH_PERIOD):
+        if verb == "proxy_refresh_due" and (not row or not _refresh_due(
+                row, {}, int(time.time()), _boot_time())):
             return {}
         if not row:
             raise ValueError("Select a saved subscription.")
