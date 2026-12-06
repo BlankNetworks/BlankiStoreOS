@@ -6,15 +6,22 @@ import os
 from pathlib import Path
 import re
 import signal
+import stat
 import subprocess
 import tempfile
 import time
 
+import state
 from vpn_address import ipv4_dns
 
 RUN = Path("/var/run/blankvpn/routing")
 FORWARD = RUN.parent / "forward-blankvpn.nft"
 ETC = Path("/etc/blankvpn")
+LEARNED_CACHE = "learned-addresses.json"
+MAX_CACHED_ADDRESSES = 8192
+MAX_CACHED_PER_SET = 4096
+MAX_CACHE_BYTES = 1048576
+LEARNED_SET = re.compile(r"d[46]_[0-9a-f]{16}\Z")
 TABLE = "blankvpn"
 MASK = 0xff0000ff
 TAG = 0xb6000000
@@ -397,7 +404,9 @@ def render(cfg, exits, slots, devs, local, old_objects, migrations=None):
                     lines.extend(set_lines(name, family, entries, prefix == "d"))
                     if prefix == "d":
                         for start in range(0, len(migrations.get(name, [])), 256):
-                            addresses = ", ".join(migrations[name][start:start + 256])
+                            addresses = ", ".join(f"{item[0]} timeout {item[1]}s"
+                                                  if isinstance(item, tuple) else item
+                                                  for item in migrations[name][start:start + 256])
                             lines.append(f"add element inet {TABLE} {name} {{ {addresses} }}")
     for name in old_objects.get("set", set()) - used:
         lines.append(f"delete set inet {TABLE} {name}")
@@ -502,6 +511,90 @@ def table_objects():
             if key in item:
                 result[key].add(item[key]["name"])
     return result
+
+
+def _cache_entry(row, family, now):
+    item = row.get("elem", row) if isinstance(row, dict) else row
+    value = item.get("val") if isinstance(item, dict) else item
+    try:
+        address = ipaddress.ip_address(value)
+    except (TypeError, ValueError):
+        return None
+    if address.version != family or not address.is_global:
+        return None
+    expires = row.get("expires") if isinstance(row, dict) else None
+    if expires is None and isinstance(item, dict):
+        expires = item.get("expires")
+    # nft's JSON time values are milliseconds; an absent value gets the set's one-day limit.
+    remaining = min(86400, int(expires / 1000)) if isinstance(expires, (int, float)) and not isinstance(expires, bool) else 86400
+    return [str(address), now + remaining] if remaining > 0 else None
+
+
+def _read_learned_cache():
+    path = ETC / LEARNED_CACHE
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > MAX_CACHE_BYTES:
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("sets"), dict) else {}
+    except (OSError, ValueError, UnicodeError):
+        return {}
+
+
+def snapshot_learned():
+    """Persist bounded active domain sets so clients with cached DNS survive a router restart."""
+    names = sorted(name for name in table_objects().get("set", set()) if LEARNED_SET.fullmatch(name))
+    if not names:
+        return
+    now = int(time.time())
+    sets = {}
+    remaining = MAX_CACHED_ADDRESSES
+    for name in names:
+        result = json.loads(command(["nft", "-j", "list", "set", "inet", TABLE, name]).stdout)
+        rows = next((item["set"].get("elem", []) for item in result["nftables"]
+                     if item.get("set", {}).get("name") == name), [])
+        if not isinstance(rows, list) or len(rows) > MAX_CACHED_PER_SET or len(rows) > remaining:
+            continue
+        family = int(name[1])
+        entries = [_cache_entry(row, family, now) for row in rows]
+        sets[name] = [entry for entry in entries if entry is not None]
+        remaining -= len(sets[name])
+    saved = {"version": 1, "sets": sets}
+    if len(json.dumps(saved, separators=(",", ":")).encode()) > MAX_CACHE_BYTES:
+        return
+    if _read_learned_cache() != saved:
+        state.save(ETC / LEARNED_CACHE, saved)
+
+
+def restored_learned(groups, old_objects, now=None):
+    """Return only current service sets absent from this boot's firewall state."""
+    now = int(time.time()) if now is None else now
+    cache = _read_learned_cache().get("sets", {})
+    remaining = MAX_CACHED_ADDRESSES
+    restored = {}
+    for group in groups:
+        if not group["domains"]:
+            continue
+        for family in (4, 6):
+            name = f"d{family}_{group['key']}"
+            rows = cache.get(name, [])
+            if name in old_objects.get("set", set()) or not isinstance(rows, list) or len(rows) > MAX_CACHED_PER_SET or len(rows) > remaining:
+                continue
+            entries = []
+            for row in rows:
+                if not isinstance(row, list) or len(row) != 2 or not isinstance(row[1], int) or isinstance(row[1], bool):
+                    continue
+                entry = _cache_entry(row[0], family, now)
+                if entry is None:
+                    continue
+                seconds = min(86400, row[1] - now)
+                if seconds > 0:
+                    entries.append((entry[0], seconds))
+            if entries:
+                restored[name] = entries
+                remaining -= len(entries)
+    return restored
 
 
 def legacy_learned(groups, old_objects):
@@ -744,6 +837,8 @@ def apply(cfg, exits):
     old_objects = table_objects()
     groups = list_data(relevant_lists(cfg, rules))
     migrations = legacy_learned(groups, old_objects)
+    for name, rows in restored_learned(groups, old_objects).items():
+        migrations.setdefault(name, rows)
     conf, forward, resolvers = render(cfg, exits, slots, devs, local, old_objects, migrations)
     if any("nftset=" in s for s in resolvers):
         options = command(["dnsmasq", "--version"]).stdout.split()

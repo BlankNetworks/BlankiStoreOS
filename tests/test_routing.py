@@ -1,5 +1,6 @@
 import tempfile
 import json
+import os
 import sys
 import unittest
 from types import SimpleNamespace
@@ -78,6 +79,33 @@ class Routing(unittest.TestCase):
         self.assertLess(nft.index("add element inet blankvpn " + new_name),
                         nft.index("delete set inet blankvpn " + old_name))
         self.assertIn("203.0.113.7, 198.51.100.8", nft)
+
+    def test_reboot_restores_learned_destinations_for_local_and_tailscale(self):
+        self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=True, interfaces=["tailscale0"])
+        group = r.list_data(self.cfg["lists"])[0]
+        name = "d4_" + group["key"]
+        response = {"nftables": [{"set": {"name": name, "elem": [
+            {"elem": "142.185.8.140", "expires": 120000},
+            {"elem": "10.0.0.1", "expires": 120000}]}}]}
+        with tempfile.TemporaryDirectory() as temp, patch.object(r, "ETC", Path(temp)), \
+             patch.object(r, "table_objects", return_value={"set": {name}}), \
+             patch.object(r, "command", return_value=SimpleNamespace(stdout=json.dumps(response))), \
+             patch.object(r.time, "time", return_value=1000):
+            r.snapshot_learned()
+            self.assertEqual(os.stat(Path(temp) / r.LEARNED_CACHE).st_mode & 0o077, 0)
+            cached = json.loads((Path(temp) / r.LEARNED_CACHE).read_text())
+            self.assertEqual(cached["sets"][name], [["142.185.8.140", 1120]])
+            restored = r.restored_learned([group], {}, now=1001)
+            self.assertEqual(restored, {name: [("142.185.8.140", 119)]})
+            nft, _, _ = r.render(self.cfg, self.exits, {"west": 1, "east": 2}, self.devs,
+                                 r.networks(["192.168.1.0/24"]), {}, restored)
+            self.assertIn(f"add element inet blankvpn {name} {{ 142.185.8.140 timeout 119s }}", nft)
+            self.assertIn('iifname "br-lan" goto', nft)
+            self.assertIn('iifname "tailscale0" goto', nft)
+            self.assertEqual(r.restored_learned([group], {}, now=1121), {})
+            self.assertEqual(r.restored_learned([group], {"set": {name}}, now=1001), {})
+            changed = r.list_data([dict(self.cfg["lists"][0], domains=["other.example"])])[0]
+            self.assertEqual(r.restored_learned([changed], {}, now=1001), {})
 
     def test_scopes_and_bypass(self):
         self.cfg["tailscale_network"] = dict(self.cfg["network"], enabled=False)

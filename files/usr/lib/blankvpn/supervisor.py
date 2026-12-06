@@ -186,6 +186,7 @@ def supervise():
     refresh = state.private(state.RUN)/"reload"
     last_discovery = -100
     last_reconcile = -100
+    last_snapshot = -1000
     while running:
         force = refresh.exists() or last_reconcile < 0
         if force or time.monotonic()-last_reconcile >= 10:
@@ -204,6 +205,12 @@ def supervise():
                     rt.setdefault("errors",[]).append("Tor relay: "+str(err)[:200])
                 state.save(state.RUN/"runtime.json",rt)
             now = time.monotonic()
+            if cfg.get("enabled") and rt.get("enabled") and (force or now-last_snapshot >= 600):
+                try:
+                    routing.snapshot_learned()
+                except (OSError, RuntimeError, ValueError) as err:
+                    print("Learned destination snapshot failed: " + str(err)[:200], file=sys.stderr, flush=True)
+                last_snapshot = now
             discover = now-last_discovery>30 or force
             try:
                 state.save(state.RUN / state.PUBLIC_STATUS,public(fast=not discover))
@@ -218,6 +225,11 @@ def supervise():
         cfg = state.load()
         import relay
         try:
+            if cfg.get("enabled"):
+                try:
+                    routing.snapshot_learned()
+                except (OSError, RuntimeError, ValueError) as err:
+                    print("Learned destination shutdown snapshot failed: " + str(err)[:200], file=sys.stderr, flush=True)
             routing.stop(keep_guard=cfg.get("enabled",False))
         finally:
             try:
