@@ -10,11 +10,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-16/blankvpn-0.2.0-16-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. Tor components update from the router's signed iStoreOS feeds under **TOR Login → Tor updates**.
 
@@ -42,7 +42,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-15/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-16/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -70,12 +70,18 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 | --- | --- |
 | VPN Login | Mullvad opens by default. The selector lists all 16 services alphabetically. AzireVPN, IVPN, Mullvad, Mysterium VPN, NordVPN and Private Internet Access support account or token sign-in. IVPN account WireGuard keys are not yet renewed automatically; for a long-running router use a current IVPN OpenVPN export with the case-sensitive Account ID and any nonempty VPN password. Import provider-issued WireGuard or OpenVPN clients, configure OpenVPN manually or attach a compatible existing tunnel. Proton uses exported profiles as in upstream 0.8.129. |
 | Proxy Login | Add a single URI or manual server, import supported Clash YAML or base64 lists, subscribe to an HTTPS feed, and test saved exits. Saved rows show Test, Edit and Remove; Edit changes the display name, while connection parameters are changed by reimporting the profile. Package bundles contain Mihomo, sing-box, Xray and tun2socks. |
-| TOR Login | **Enable TOR** starts the saved Tor exit and its LAN-restricted SOCKS5 listener. When Tailscale is connected, Blank VPN owns a private tailnet forward on port 19050 without replacing another Serve service or exposing it through Funnel. **Test Status** shows bootstrap and access endpoints and, once ready, verifies the Tor exit IP. Tor component updates are on this page. Public exit hosting remains a separate opt-in with a contact, bandwidth limit and relay port. Tor routes carry TCP. |
+| TOR Login | **Enable TOR** starts the saved Tor exit and its LAN-restricted SOCKS5 listener. When Tailscale is connected, Blank VPN owns a private tailnet forward on port 19050 without replacing another Serve service or exposing it through Funnel. **Test Status** shows bootstrap and access endpoints and, once ready, verifies the Tor exit IP. Tor component updates are on this page. Tor routes carry TCP. |
+| Exit Node Settings | **Hosting Settings** contains the separate public Tor exit relay opt-in, contact, bandwidth limit, relay port, and status. Hosting stays off unless enabled explicitly. |
 | Group Lists | Give an ordered set of VPN or proxy exits one name. A group can be assigned wherever an exit is selected. Its health monitor checks real HTTPS egress for assigned members. Each enabled member of an assigned group starts a tunnel and consumes router memory. |
 | Multi-Path Settings | Add a list at the top, then manage saved lists below. Each destination menu assigns a saved exit, group or the local ISP. China Rules has a permanent row with rule and source details. Use Get Rules or Update to refresh it. If router DNS cannot reach GitHub, the dashboard tries a browser-assisted download from the same OPNsense commit and the router verifies the snapshot before installing it. A failed update preserves the previous verified rules. |
 | Local Network | Choose selected devices or every device on selected LANs. Saved device rules, IP/MAC discovery, direct, blocked, Multi-Path and Kill Switch controls are grouped by purpose. |
 | Tailscale Network | Inspect the existing Tailscale service, advertise this router as an exit node and assign peer policies to the tailscale0 ingress. Tailscale is optional. Install and sign in separately, approve the exit node in the tailnet and select it on the client. |
 | System Settings | Choose the OPNsense-matched day, night or system appearance; check and install application and bundled core updates; export routing or encrypted private backups and preview same-router restores. |
+
+Mysterium, Nym and URnetwork exit hosting are not installed by this router package. Mysterium's node is a separate Docker/Linux daemon; Nym requires an exit gateway node and network bonding; URnetwork provider integration requires a provisioning backend, scoped credentials, wallet consent and persistent private state. Their hosting modes need platform-specific packaging and validation before controls can start them. [Mysterium node](https://github.com/MysteriumNetwork/node) · [Nym node](https://nym.com/docs/operators/nodes/nym-node) · [URnetwork provider integration](https://ur.io/docs/integrate-provider)
+
+The tab move is covered by the LuCI dashboard fixture. No public exit relay was enabled on iStoreOS hardware during this change, so relay reachability remains a live operator check.
+
 
 ### Update sources
 

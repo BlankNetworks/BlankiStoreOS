@@ -20,7 +20,7 @@ function vpnChoices() {
 	return Object.entries(vpnServices).sort((a, b) => order.compare(a[1], b[1]));
 }
 const pageNames = {
-	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'TOR Login', groups: 'Group Lists',
+	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'TOR Login', exits: 'Exit Node Settings', groups: 'Group Lists',
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
 };
 
@@ -186,7 +186,7 @@ return view.extend({
 		}
 		this.nav.replaceChildren(...tabs);
 		const pages = {
-			vpn: this.vpnPage, proxy: this.proxyPage, tor: this.torPage,
+			vpn: this.vpnPage, proxy: this.proxyPage, tor: this.torPage, exits: this.exitNodesPage,
 			groups: this.groupsPage, lists: this.listsPage, network: this.networkPage,
 			tailscale: this.tailscalePage, system: this.systemPage
 		};
@@ -667,9 +667,13 @@ return view.extend({
 		panels.push(section('TOR Login', this.write && checkLabel('Enable TOR', enabled),
 			el('p', { class: 'bv-help' }, 'One switch controls Tor routing and SOCKS5 access on the router LAN and connected Tailscale network.'),
 			actions(test), status, options));
-		if (this.data.relay) panels.push(this.relayPanel(this.data.relay));
 		panels.push(this.torUpdatePanel());
 		return el('div', {}, panels);
+	},
+	exitNodesPage: function() {
+		return el('div', {}, section('Hosting Settings',
+			el('p', { class: 'bv-help' }, 'Public exit hosting is separate from using Tor as a private route.')),
+			this.data.relay && this.relayPanel(this.data.relay));
 	},
 	relayPanel: function(relay) {
 		const info = el('p', {}, relay.running ? 'Relay running' : (relay.enabled ? 'Relay enabled' : 'Relay off'),
