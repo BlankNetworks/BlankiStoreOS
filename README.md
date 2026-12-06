@@ -98,6 +98,8 @@ Router DNS and HTTPS access must reach update sources for package and Tor upgrad
 
 **Multi-Path after reboot.** The router keeps a bounded disk snapshot of recent public addresses learned for active domain lists and restores matching, unexpired addresses in the firewall transaction at startup. The same recovered list serves Local and Tailscale policies. This covers addresses a client cached before the reboot, provided the router had seen them. Addresses obtained only through client-side encrypted DNS remain unknown to the router; use a base VPN when every destination must use the selected exit.
 
+For a streaming device whose app uses destinations the router has not learned, assign **Multi-Path with a base VPN or group** to that device. Its unmatched internet traffic then follows the base while saved destination overrides remain available. This also changes the path for the device's other apps; with the Kill Switch off, a failed base may fall back to WAN.
+
 **Private state.** Settings live under `/etc/blankvpn/`. Login records and configuration files can contain live credentials. The dashboard exposes a public status projection, and administrative changes go through a write-restricted rpcd method. LuCI private backups are encrypted and bound to this installation. Use the iStoreOS system backup for full router recovery.
 
 ### Differences from the OPNsense package
