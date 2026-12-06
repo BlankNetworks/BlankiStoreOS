@@ -66,6 +66,8 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 
 ## 硬件验证
 
+树莓派 4（iStoreOS 25.12.6）已使用校验后的正式发布安装包从 r13 升级到 **r14**。10 项已安装服务与核心检查，以及隔离环境中的 WireGuard、OpenVPN、直连和按设备路由、DNS 覆盖、多路径和两种断线保护结果均通过。使用模拟 IVPN 配置在已安装软件中验证了 `-persist-remote-ip` 导入和默认 DNS `10.0.254.1`。私有设置的 SHA-256 和 `br-lan` 管理路由未变。本次路由器 DNS 能解析 GitHub；真实订阅源、IVPN 凭据与 WireGuard 密钥续期、Tailscale 出口及公共 Tor 连通性仍需要相应服务或另一台客户端。[r14 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-14) · [CI 记录](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47604221964)
+
 树莓派 4（iStoreOS 25.12.6）已从 r12 升级到 **r13**。实际 Opera LuCI 页面中，代理服务器仅显示 **测试、编辑、移除** 三个操作；中国规则和更新按钮位于“多路径设置”，系统设置中不再重复显示快照。私有设置的 SHA-256 和 `br-lan` 管理路由未变。完整硬件复测有 9 项服务/核心通过、1 项路由器 DNS 跳过、0 项失败；隔离环境中的 WireGuard、OpenVPN、按设备路由、DNS 和断线保护均通过。首次路由测试遇到一秒 curl 超时，复测通过。在线更新仍依赖路由器的稳定 DNS；真实服务商登录、Tailscale 出口和公共 Tor 连通性需要凭据或另一个客户端。[r13 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-13) · [CI 记录](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47487519451)
 
 树莓派 4（iStoreOS 25.12.6）已从 r11 升级到 **r12**。该版本修正了 LuCI 翻译模块的构造器错误；实际 Opera 浏览器中的 LuCI 页面在刷新后正常显示。私有设置的 SHA-256 和 `br-lan` 管理路由未变。10 项已安装服务与核心检查，以及隔离环境中的 WireGuard、OpenVPN、按设备路由、DNS 和断线保护测试全部通过。[r12 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/tag/v0.2.0-12) · [CI 记录](https://github.com/BlankNetworks/BlankiStoreOS/actions/runs/47486800394)
