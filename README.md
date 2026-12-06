@@ -10,11 +10,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-14/blankvpn-0.2.0-14-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-15/blankvpn-0.2.0-15-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. Tor components update from the router's signed iStoreOS feeds under **TOR Login → Tor updates**.
 
@@ -42,7 +42,7 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-14/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-15/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH
@@ -90,6 +90,8 @@ The checks exercise LuCI’s backend, the installed worker, device and domain-li
 Router DNS and HTTPS access must reach update sources for package and Tor upgrades. China Rules can use the logged-in browser as a fallback when router DNS fails. A failed check leaves installed packages and the previous China Rules snapshot in place. The installer checks temporary and writable overlay space; large custom lists are compressed and checked for free overlay space before saving.
 
 **Firewall and DNS.** Each assigned service suffix uses the DNS listener for its selected exit and network scope (Local or Tailscale). Proxy client DNS uses DNS-over-HTTPS through that proxy. Proxy health checks require a DNS response and HTTPS egress. Turn off both software and hardware flow offloading before enabling routing. DNS-learned domain rules require a dnsmasq build with nftset support, commonly `dnsmasq-full`. Check with `dnsmasq --version`. Domain classification uses DNS queries visible to the router. Client-side encrypted DNS and cached answers can prevent a name from being learned. IPv4-only exits need a Kill Switch to prevent an unintended fallback. Review IPv6 behavior and actual egress on the client. Keep a second local management session available for your first whole-network test.
+
+**Multi-Path after reboot.** The router keeps a bounded disk snapshot of recent public addresses learned for active domain lists and restores matching, unexpired addresses in the firewall transaction at startup. The same recovered list serves Local and Tailscale policies. This covers addresses a client cached before the reboot, provided the router had seen them. Addresses obtained only through client-side encrypted DNS remain unknown to the router; use a base VPN when every destination must use the selected exit.
 
 **Private state.** Settings live under `/etc/blankvpn/`. Login records and configuration files can contain live credentials. The dashboard exposes a public status projection, and administrative changes go through a write-restricted rpcd method. LuCI private backups are encrypted and bound to this installation. Use the iStoreOS system backup for full router recovery.
 
@@ -146,7 +148,7 @@ Version 0.1.0-1 passed fresh installation, LuCI backend registration, device-rul
 
 ## Source and build
 
-The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.144](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/d99787eb112d70b44022f03cc3bf713651b3d28e). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
+The reference is [BlankNetworks/OPNSenseBlankVPN 0.8.145](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/176c44821e337c421abe318fd5d130411f0b569c). This port reuses the upstream provider and proxy-import logic. It replaces OPNsense MVC, configd, PF and FreeBSD interface management with LuCI, rpcd, procd, firewall4, nftables and Linux policy routing. OPNsense package updates and backup files are platform-specific.
 
 ```sh
 make test

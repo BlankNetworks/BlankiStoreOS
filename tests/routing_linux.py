@@ -14,7 +14,9 @@ sys.path.insert(0, os.environ.get("BLANKVPN_TEST_LIB", str(ROOT / "files/usr/lib
 import routing as r
 
 roles = ("router", "client", "wan", "west", "east", "tailscale0")
-service_ip = ("203.0.113.31", "203.0.113.32", "203.0.113.33")
+# Globally routable addresses confined to these test namespaces exercise the
+# production cache's public-address filter without contacting the internet.
+service_ip = ("142.185.8.140", "142.185.8.141", "142.185.8.144")
 dns_answers = dict(zip(("wan", "west", "east"), service_ip))
 # A numeric-only listener avoids HTTPServer.server_bind() performing a reverse
 # DNS lookup before listen(), which can stall for minutes on an offline peer.
@@ -191,6 +193,16 @@ type filter hook input priority filter; policy accept;
             expect(service_ip[1], "east")
             assert sh(*at("client", sys.executable, "-c", lookup)).stdout.strip() == service_ip[2]
             expect(service_ip[2], "east")
+            r.snapshot_learned()
+            assert (r.ETC / r.LEARNED_CACHE).is_file()
+            r.stop(keep_guard=True)
+            platform(["fw4", "reload"])
+            r.apply(cfg, exits)
+            # Neither client resolves video.test again after the simulated reboot.
+            expect(service_ip[2], "east")
+            tail = sh(*at("tailscale0", "curl", "-fsS", "--noproxy", "*", "--max-time", "2",
+                          f"http://{service_ip[2]}:8080"))
+            assert tail.stdout == "east", tail
             saved = r.process_id(r.DNS_BASE)
             r.apply(cfg, exits)
             assert saved and saved == r.process_id(r.DNS_BASE)
