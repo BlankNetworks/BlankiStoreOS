@@ -177,7 +177,14 @@ type filter hook input priority filter; policy accept;
     exits = {"a": {"ready": True, "device": "west", "gateway": "10.211.3.2", "dns": "10.211.3.2"},
              "b": {"ready": True, "device": "east", "gateway": "10.211.4.2", "dns": "10.211.4.2"}}
     def dns_answer(role, name, proto="udp"):
-        return sh(*at(role, sys.executable, "-c", lookup, "8.8.8.8", name, proto)).stdout.strip()
+        # dnsmasq can have a PID before its socket accepts the first query.
+        for attempt in range(3):
+            answer = sh(*at(role, sys.executable, "-c", lookup, "8.8.8.8", name, proto), check=False)
+            if answer.returncode == 0:
+                return answer.stdout.strip()
+            if attempt < 2:
+                time.sleep(.2)
+        raise AssertionError(f"{role} {proto} DNS did not become ready: {answer.stderr[-400:]}")
 
     with patch.object(r, "command", platform):
         platform(["fw4", "reload"])
