@@ -144,12 +144,7 @@ async function runChecks(source, localeSource) {
 	assert(torToggle && !torToggle.checked && button('Test Status').disabled, 'Tor controls are not simple or start enabled without a saved exit');
 	assert(root.textContent.includes('Tor updates') && !root.textContent.includes('Allow SOCKS connections from the LAN'),
 		'Tor page does not match upstream single-switch layout');
-	assert(!root.textContent.includes('Public Tor exit relay'), 'Tor exit hosting must not appear on TOR Login');
-	click('Exit Node Settings');
-	assert(root.textContent.includes('Hosting Settings') && root.textContent.includes('Public Tor exit relay'),
-		'Exit Node Settings must contain the Tor exit hosting controls');
-	click('TOR Login');
-	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
+	assert(root.textContent.includes('Public Tor exit relay'), 'Tor exit hosting must remain on TOR Login');
 	torToggle.click(); await tick();
 	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
 	click('Test Status'); await tick();
@@ -262,7 +257,7 @@ async function runChecks(source, localeSource) {
 	click('Check for updates'); await tick();
 	assert(calls.at(-1)?.name === 'tor_update_check' && button('Install Tor update'),
 		'Tor package check did not expose the native feed update');
-	for (const name of ['TOR Login', 'Exit Node Settings', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
+	for (const name of ['TOR Login', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
 	assert(Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Devices and routing rules') &&

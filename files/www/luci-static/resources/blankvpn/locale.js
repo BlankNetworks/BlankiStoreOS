@@ -5,8 +5,6 @@
 // are translated; other OpenWrt locales can add a catalog without changing the view.
 const zhCN = {
 	'VPN Login': 'VPN 登录', 'Proxy Login': '代理登录', 'TOR Login': 'TOR 登录',
-	'Exit Node Settings': '出口节点设置', 'Hosting Settings': '托管设置',
-	'Public exit hosting is separate from using Tor as a private route.': '公共出口托管与将 Tor 用作私人流量出口是独立设置。',
 	'Group Lists': '服务器组', 'Multi-Path Settings': '多路径设置',
 	'Local Network': '本地网络', 'Tailscale Network': 'Tailscale 网络',
 	'System Settings': '系统设置', 'Update app & cores': '更新应用与核心',
