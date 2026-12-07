@@ -76,6 +76,7 @@ async function runChecks(source, localeSource) {
 				return { ok: true, id: list.id, list };
 			}
 			if (name === 'network_save') { state.enabled = args.enabled; state.network.enabled = args.enabled; state.runtime.enabled = args.enabled; }
+			if (name === 'default_connection_save') state.default_connection = { ...args };
 			if (name === 'provider_status') return { ok: true, authenticated: args.provider === 'mullvad' };
 			if (name === 'provider_login') {
 				if (args.provider === 'ivpn' && !args.confirmation) return { ok: true, authenticated: false, challenge: 'totp' };
@@ -260,9 +261,18 @@ async function runChecks(source, localeSource) {
 	for (const name of ['TOR Login', 'Group Lists', 'Multi-Path Settings', 'Local Network', 'Tailscale Network', 'System Settings', 'VPN Login']) click(name);
 	click('Local Network');
 	assert(!root.textContent.includes('wan (eth1)'), 'WAN offered as managed LAN');
-	assert(Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Devices and routing rules') &&
-		!root.textContent.includes('Saved device rules') && !root.textContent.includes('Devices seen on the LAN'),
+	const localHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
+	assert(localHeadings.indexOf('Local routing') < localHeadings.indexOf('Default Connection') &&
+		localHeadings.indexOf('Default Connection') < localHeadings.indexOf('Devices and routing rules') &&
+		!localHeadings.includes('Saved device rules') && !localHeadings.includes('Devices seen on the LAN'),
 		'Local Network still splits discovery and saved rules');
+	const fallback = Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Default Connection');
+	const fallbackMode = fallback.querySelector('select');
+	fallbackMode.value = 'full'; fallbackMode.onchange();
+	fallback.querySelectorAll('select')[1].value = 'p1030';
+	fallback.querySelector('.bv-actions button').click(); await tick();
+	assert(calls.at(-1)?.name === 'default_connection_save' && calls.at(-1)?.args.mode === 'full' &&
+		calls.at(-1)?.args.server === 'p1030', 'Default Connection did not save the selected exit');
 	state.devices.push({ id: 'phone-rule', name: 'Phone', interface: 'lan', ip: '192.168.1.9',
 		mac: '02:00:00:00:00:01', mode: 'full', server: 'p1030', kill_switch: true });
 	page.data = state; page.redraw();
@@ -271,7 +281,8 @@ async function runChecks(source, localeSource) {
 	state.devices.pop(); page.data = state; page.redraw();
 	click('Assign');
 	assert(root.textContent.includes('Add device rule'), 'Device editor failed to open');
-	const modeField = Array.from(root.querySelectorAll('label')).find(n => n.textContent.startsWith('Routing mode'));
+	const localRouting = Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Local routing');
+	const modeField = Array.from(localRouting.querySelectorAll('label')).find(n => n.textContent.startsWith('Routing mode'));
 	assert(modeField && modeField.parentNode.parentNode.hidden, 'Whole-network controls visible in device-only mode');
 	if (typeof window.getComputedStyle === 'function') {
 		assert(window.getComputedStyle(modeField.parentNode.parentNode).display === 'none', 'Theme revealed hidden policy fields');
