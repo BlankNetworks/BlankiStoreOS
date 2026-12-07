@@ -12,6 +12,8 @@ China Rules 和 YouTube 的仓库快照仍是基础清单；可通过 **Edit** �
 
 若保存 Multi-Path 出口时提示规则重叠，请展开错误中的 **Details**，查看当前条目、冲突清单及其匹配条目。像 `.uk` 这样的宽泛后缀可能匹配其他清单中的网站；缩小条目范围后再保存。被拒绝的保存不会改变现有路由。
 
+**检查服务路由：**域名列表需要客户端 DNS 查询及当前解析结果。客户端缓存或加密 DNS 可能绕过地址学习；CDN 的 CNAME 也可能指向清单之外的最终主机名。必要时加入准确的最终主机名，或有依据的实际 IP，然后核对客户端连接的真实路由。只有服务范围包含本地和 Tailscale 时，两类客户端才共用该服务。[OPNsense 英国电视实测](https://github.com/BlankNetworks/OPNSenseBlankVPN/blob/main/VALIDATION.md#british-tv-multi-path-live-routing-2026-12-07)展示了排查方法，但不能作为 iStoreOS 的实机验证。
+
 ## 下载
 
 请先确认路由器报告的 **固件版本和软件包架构**。设备名称仅供参考，同一设备安装不同固件时可能报告不同架构。[iStoreOS 固件列表](https://site.istoreos.com/firmware/)包含 x86、NanoPi R4S/R5S、树莓派 4/5。
