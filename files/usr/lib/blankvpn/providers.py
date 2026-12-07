@@ -482,9 +482,20 @@ def test(server):
         if not (SYS / dev).exists():
             raise ValueError("The VPN did not bring up a tunnel interface.")
         with _probe_route(dev):
-            resp = _run(["curl", "-4", "--fail", "--silent", "--show-error", "--max-time", "12",
-                         "--noproxy", "*", "--interface", "if!" + dev, "--resolve", "one.one.one.one:443:1.1.1.1",
-                         "https://one.one.one.one/cdn-cgi/trace"], timeout=15)
+            command = ["curl", "-4", "--fail", "--silent", "--show-error", "--max-time", "12",
+                       "--noproxy", "*", "--interface", "if!" + dev, "--resolve", "one.one.one.one:443:1.1.1.1",
+                       "https://one.one.one.one/cdn-cgi/trace"]
+            if not previously_running:
+                # The interface may appear before its first handshake. Keep
+                # both attempts inside the same protected probe route.
+                warm = command.copy()
+                warm[warm.index("--max-time") + 1] = "3"
+                resp = _run(warm, check=False, timeout=6)
+                if resp.returncode:
+                    time.sleep(.25)
+                    resp = _run(command, timeout=15)
+            else:
+                resp = _run(command, timeout=15)
         matches = re.findall(r"^ip=([^\s]+)$", resp.stdout, re.M)
         if len(matches) != 1 or not ipaddress.IPv4Address(matches[0]).is_global:
             raise ValueError("The VPN probe did not return a public IPv4 address.")
