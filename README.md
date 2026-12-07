@@ -12,7 +12,7 @@ For China Rules and YouTube, the repository snapshot remains the base; **Edit** 
 
 The custom list presets are **Hulu** and **WhatsApp**. WeChat is already covered by China Rules. The WhatsApp preset includes `whatsapp.com`, `whatsapp.net`, and `wa.me`; Multi-Path learns current resolved IP addresses for those domains. WhatsApp shares network space with other Meta services, so the preset does not bundle broad static Meta IP ranges. Calls and clients using other hostnames or direct IPs may need additional rules; verify the actual route on a client.
 
-A newly started VPN or proxy may need a brief first connection warmup. Test retries that first protected check once; established failed exits still fail promptly. Saving a route waits for the router to apply it, then refreshes the larger dashboard in the background.
+A newly started VPN or proxy may need a brief first connection warmup. Test retries that first protected check once; established failed exits still fail promptly. Saving a route waits for the router to apply it, then refreshes the larger dashboard in the background. These timing changes pass package tests but still need a live iStoreOS router check.
 
 If saving a Multi-Path destination reports an overlap, open **Details** in the error. It names your entry, the other routed list, and its matching entry. Narrow a broad suffix such as `.uk` if it claims a site in another list. A rejected save leaves current routes unchanged.
 
