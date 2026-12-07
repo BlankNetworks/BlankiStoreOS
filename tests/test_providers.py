@@ -1,10 +1,12 @@
 """Provider profiles must stay private and must never be able to add shell hooks or router-wide routes."""
 import base64
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +28,26 @@ AllowedIPs = 0.0.0.0/0
 
 
 class Providers(unittest.TestCase):
+    def test_new_vpn_probe_retries_within_one_protected_route(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tun-test").touch()
+            replies = [SimpleNamespace(returncode=28, stdout=""),
+                       SimpleNamespace(returncode=0, stdout="ip=1.1.1.1\n")]
+            with patch.object(providers, "SYS", root), patch.object(providers, "RUN", root), \
+                 patch.object(providers, "device", return_value="tun-test"), \
+                 patch.object(providers, "start"), patch.object(providers, "stop") as stop, \
+                 patch.object(providers, "_probe_route", return_value=nullcontext()) as route, \
+                 patch.object(providers, "_run", side_effect=replies) as run, \
+                 patch.object(providers.time, "sleep"):
+                result = providers.test({"type": "openvpn"})
+            self.assertEqual(result["ip"], "1.1.1.1")
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual([call.args[0][call.args[0].index("--max-time") + 1]
+                              for call in run.call_args_list], ["3", "12"])
+            route.assert_called_once_with("tun-test")
+            stop.assert_called_once()
+
     def test_private_material_is_excluded_from_action_result(self):
         data = {"privateKey": PRIV, "publicKey": PUB, "address": "10.42.0.2/32", "address6": "",
                 "dns": ["10.42.0.1"], "port": 51820, "host": "relay.example.com", "keepalive": 0}
