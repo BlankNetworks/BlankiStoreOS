@@ -6,17 +6,19 @@
 
 Multi-Path 顶部依次固定显示 **China Rules**、**Youtube + (TV & Music)** 和 **Netflix**。三者都可选择出口，并提供 **Test**、**Update**、**Download** 和规则详情。YouTube 包含原有八个域名与用户提供的 34,257 个 IP 网段；Netflix 包含 243 个域名和 40 个 IP 网段。安装包内置两个流媒体快照，后续从仓库更新并校验 SHA-256。这些清单不是服务商官方数据，可能包含共用或过期地址；请验证客户端实际路由，不要将其视为去广告保证。
 
+自定义列表预设仅有 **Hulu** 和 **WhatsApp**；WeChat 已包含在 China Rules 中。WhatsApp 预设包含 `whatsapp.com`、`whatsapp.net` 和 `wa.me`，Multi-Path 会学习这些域名当前解析得到的 IP。WhatsApp 与其他 Meta 服务共用网段，因此不内置宽泛的静态 Meta IP 网段。使用其他域名或直接 IP 的通话及客户端可能需要补充规则，请在客户端核实实际路由。
+
 ## 下载
 
 请先确认路由器报告的 **固件版本和软件包架构**。设备名称仅供参考，同一设备安装不同固件时可能报告不同架构。[iStoreOS 固件列表](https://site.istoreos.com/firmware/)包含 x86、NanoPi R4S/R5S、树莓派 4/5。
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-19/blankvpn-0.2.0-19-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-20/blankvpn-0.2.0-20-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -35,7 +37,7 @@ Multi-Path 顶部依次固定显示 **China Rules**、**Youtube + (TV & Music)**
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-19/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-20/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 **TOR Login** 集中管理 Tor 客户端、SOCKS5 接入、组件更新与独立的公共出口中继托管。公共出口托管默认关闭。Snowflake 是协助受审查用户接入 Tor 的志愿代理，不是 Tor 出口中继；目前尚未在本路由器平台验证其原生软件包及 WebRTC/NAT 连通性，因此不提供 Snowflake 开关。

@@ -34,10 +34,13 @@ def netflix_row():
 
 
 def displayed(rows):
-    fixed = {row["id"] for row in rows}
-    return [*([china_row()] if CHINA_ID not in fixed else []),
-            *([youtube_row()] if YOUTUBE_ID not in fixed else []),
-            *([netflix_row()] if NETFLIX_ID not in fixed else []), *rows]
+    by_id = {row["id"]: row for row in rows}
+    managed = []
+    for default in (china_row(), youtube_row(), netflix_row()):
+        row = by_id.get(default["id"], {})
+        managed.append({**row, "id": default["id"], "name": default["name"],
+                        "builtin": default["builtin"]})
+    return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID, NETFLIX_ID)]
 
 
 def stats(row):

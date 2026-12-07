@@ -36,6 +36,8 @@ async function runChecks(source, localeSource) {
 	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
 	const youtube = { id: 'b8d4493f-1cf5-486d-92c5-c365ea3c7b13', name: 'Youtube + (TV & Music)', builtin: 'youtube', managed: true, server: '', enabled: true };
 	const netflix = { id: 'c86dbf82-a3ed-431d-a166-7c61f5dfa451', name: 'Netflix', builtin: 'netflix', managed: true, server: '', enabled: true };
+	youtube.name = 'China Rules';
+	netflix.name = 'China Rules';
 	state.youtube = { available: true, domains: 8, ipv4: 17205, ipv6: 17052 };
 	state.netflix = { available: true, domains: 243, ipv4: 25, ipv6: 15 };
 	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
@@ -254,7 +256,11 @@ async function runChecks(source, localeSource) {
 	assert(root.querySelector('textarea').value.includes('channel4.com'), 'Saved list entries unavailable');
 	click('Cancel edit');
 	const presets = Array.from(root.querySelectorAll('select')).find(select => Array.from(select.options).some(option => option.value === 'Hulu'));
-	assert(Array.from(presets.options).map(option => option.textContent).join('|') === 'Custom list|Hulu|WeChat', 'Managed streaming lists must not also appear as presets');
+	assert(Array.from(presets.options).map(option => option.textContent).join('|') === 'Custom list|Hulu|WhatsApp',
+		'Only Hulu and WhatsApp should appear as custom list presets');
+	presets.value = 'WhatsApp'; presets.onchange();
+	assert(root.querySelector('textarea').value.includes('whatsapp.net') &&
+		root.querySelector('textarea').value.includes('wa.me'), 'WhatsApp preset domains missing');
 	presets.value = 'Hulu'; presets.onchange();
 	const contents = root.querySelector('textarea');
 	assert(contents.value.includes('hulustream.com'), 'Preset domains missing');

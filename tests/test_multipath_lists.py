@@ -50,6 +50,20 @@ class MultiPathListTests(unittest.TestCase):
         control.dispatch("list_destination", {"id": ident, "server": ""})
         self.assertEqual(control.public(fast=True)["lists"][0]["server"], "")
 
+    def test_fixed_rows_keep_order_and_names_without_changing_saved_destinations(self):
+        rows = [{"id": list_store.NETFLIX_ID, "name": "China Rules", "builtin": "china", "server": "netflix-exit"},
+                {"id": "custom", "name": "Custom", "server": "custom-exit"},
+                {"id": list_store.YOUTUBE_ID, "name": "China Rules", "builtin": "china", "server": "youtube-exit"},
+                {"id": list_store.CHINA_ID, "name": "China Rules", "builtin": "china", "server": "china-exit"}]
+        shown = list_store.displayed(rows)
+        self.assertEqual([(row["id"], row["name"], row["server"]) for row in shown],
+                         [(list_store.CHINA_ID, "China Rules", "china-exit"),
+                          (list_store.YOUTUBE_ID, "Youtube + (TV & Music)", "youtube-exit"),
+                          (list_store.NETFLIX_ID, "Netflix", "netflix-exit"),
+                          ("custom", "Custom", "custom-exit")])
+        self.assertEqual([row["builtin"] for row in shown[:3]], ["china", "youtube", "netflix"])
+        self.assertEqual(rows[0]["name"], "China Rules")
+
     def test_youtube_snapshot_migration_and_direct_precedence(self):
         bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/youtube-rules'
         with patch.object(extras, 'YOUTUBE_BUNDLE', bundle):

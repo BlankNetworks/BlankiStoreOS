@@ -898,9 +898,13 @@ return view.extend({
 		return node;
 	},
 	listsPage: function() {
+		const fixed = {
+			'030a8fd7-4a18-4a2b-9b82-a4e67c397102': { order: 0, name: 'China Rules', kind: 'china' },
+			'b8d4493f-1cf5-486d-92c5-c365ea3c7b13': { order: 1, name: 'Youtube + (TV & Music)', kind: 'youtube' },
+			'c86dbf82-a3ed-431d-a166-7c61f5dfa451': { order: 2, name: 'Netflix', kind: 'netflix' }
+		};
 		const lists = [...(this.data.lists || [])].sort((a, b) =>
-			(a.builtin === 'china' ? 0 : a.builtin === 'youtube' ? 1 : a.builtin === 'netflix' ? 2 : 3) -
-			(b.builtin === 'china' ? 0 : b.builtin === 'youtube' ? 1 : b.builtin === 'netflix' ? 2 : 3));
+			(fixed[a.id]?.order ?? 3) - (fixed[b.id]?.order ?? 3));
 		const china = this.data.china || {};
 		const youtube = this.data.youtube || {};
 		const netflix = this.data.netflix || {};
@@ -912,7 +916,8 @@ return view.extend({
 		const exportList = (name, values) => download((name.trim().replace(/[^a-z0-9_.-]+/gi, '-') || 'multi-path') + '.txt',
 			values.join('\n') + '\n', 'text/plain');
 		const presets = {
-			Hulu: ['hulu.com', 'hulustream.com', 'huluim.com'], WeChat: ['wechat.com', 'weixin.qq.com']
+			Hulu: ['hulu.com', 'hulustream.com', 'huluim.com'],
+			WhatsApp: ['whatsapp.com', 'whatsapp.net', 'wa.me']
 		};
 		const editor = item => {
 			const name = input(item.name || '', { required: true }), enabled = check(item.enabled !== false);
@@ -953,9 +958,10 @@ return view.extend({
 		if (this.write) edit.append(editor({}));
 		const many = lists.length * ((this.data.servers || []).length + (this.data.groups || []).length) > 2000;
 		const rows = lists.map(item => {
-			const saved = item.server || '', title = item.name, managed = item.managed === true;
-			const isYoutube = item.builtin === 'youtube';
-			const isNetflix = item.builtin === 'netflix';
+			const saved = item.server || '', title = fixed[item.id]?.name || item.name;
+			const managed = !!fixed[item.id];
+			const isYoutube = fixed[item.id]?.kind === 'youtube';
+			const isNetflix = fixed[item.id]?.kind === 'netflix';
 			const info = isYoutube ? youtube : isNetflix ? netflix : china;
 			const sum = (Number(item.domain_count) || 0) + (Number(item.cidr_count) || 0);
 			const count = sum.toLocaleString() + (sum === 1 ? ' entry' : ' entries');
