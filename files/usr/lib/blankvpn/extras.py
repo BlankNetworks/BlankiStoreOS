@@ -31,6 +31,10 @@ MAX_BACKUP = 32 * 1024 * 1024
 MAX_ROUTING_BACKUP = 40 * 1024 * 1024
 KDF_ROUNDS = 600000
 CHINA_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/china-rules/'
+YOUTUBE_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/youtube-rules/'
+YOUTUBE_BUNDLE = Path('/usr/share/blankvpn/youtube-rules')
+NETFLIX_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/netflix-rules/'
+NETFLIX_BUNDLE = Path('/usr/share/blankvpn/netflix-rules')
 DOMAIN = re.compile(r'(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 
 
@@ -238,6 +242,183 @@ def china_info():
     return result
 
 
+def _youtube_files():
+    current = STATE / 'youtube-rules.json.gz'
+    return (STATE / 'youtube-rules-info.json', current) if current.is_file() else (
+        YOUTUBE_BUNDLE / 'manifest.json', YOUTUBE_BUNDLE / 'current.json.gz')
+
+
+def _netflix_files():
+    current = STATE / 'netflix-rules.json.gz'
+    return (STATE / 'netflix-rules-info.json', current) if current.is_file() else (
+        NETFLIX_BUNDLE / 'manifest.json', NETFLIX_BUNDLE / 'current.json.gz')
+
+
+def youtube_info():
+    manifest_path, snapshot_path = _youtube_files()
+    try:
+        manifest_stat, snapshot_stat = manifest_path.stat(), snapshot_path.stat()
+        result = dict(_youtube_info(manifest_path, manifest_stat.st_mtime_ns,
+                                    snapshot_path, snapshot_stat.st_mtime_ns))
+    except (OSError, ValueError, KeyError, TypeError):
+        result = {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0}
+    failure = STATE / 'youtube-rules-last-error.txt'
+    if failure.is_file():
+        result['error'] = failure.read_text()[:240]
+    return result
+
+
+@lru_cache(maxsize=2)
+def _youtube_info(manifest_path, manifest_stamp, snapshot_path, snapshot_stamp):
+    manifest = json.loads(manifest_path.read_bytes())
+    raw = snapshot_path.read_bytes()
+    _check_youtube(manifest, raw)
+    result = {key: manifest[key] for key in ('domains', 'ipv4', 'ipv6', 'updated')}
+    result['available'] = True
+    return result
+
+
+def netflix_info():
+    manifest_path, snapshot_path = _netflix_files()
+    try:
+        manifest_stat, snapshot_stat = manifest_path.stat(), snapshot_path.stat()
+        result = dict(_netflix_info(manifest_path, manifest_stat.st_mtime_ns,
+                                    snapshot_path, snapshot_stat.st_mtime_ns))
+    except (OSError, ValueError, KeyError, TypeError):
+        result = {'available': False, 'domains': 0, 'ipv4': 0, 'ipv6': 0, 'updated': 0}
+    failure = STATE / 'netflix-rules-last-error.txt'
+    if failure.is_file():
+        result['error'] = failure.read_text()[:240]
+    return result
+
+
+@lru_cache(maxsize=2)
+def _netflix_info(manifest_path, manifest_stamp, snapshot_path, snapshot_stamp):
+    manifest = json.loads(manifest_path.read_bytes())
+    raw = snapshot_path.read_bytes()
+    _check_netflix(manifest, raw)
+    return {key: manifest[key] for key in ('domains', 'ipv4', 'ipv6', 'updated')} | {'available': True}
+
+
+def _check_netflix(manifest, raw):
+    if (not isinstance(manifest, dict) or manifest.get('format') != 1 or
+            len(raw) != manifest.get('bytes') or
+            hashlib.sha256(raw).hexdigest() != manifest.get('artifactSha256')):
+        raise ValueError('The Netflix snapshot does not match its published manifest.')
+    plain = _bounded_gzip(raw, 8 * 1024 * 1024)
+    if hashlib.sha256(plain).hexdigest() != manifest.get('sha256'):
+        raise ValueError('The Netflix snapshot failed its integrity check.')
+    data = json.loads(plain)
+    domains, networks = data['domains'], data['networks']
+    if (not 200 <= len(domains) <= 100000 or len(domains) != manifest.get('domains') or
+            not 40 <= len(networks) <= 100000 or len(networks) != len(set(networks)) or
+            len(networks) != manifest.get('ipv4', 0) + manifest.get('ipv6', 0) or
+            not all(isinstance(item, str) and DOMAIN.fullmatch(item) for item in domains)):
+        raise ValueError('The Netflix snapshot has unexpected destinations.')
+    ipv6 = 0
+    for item in networks:
+        net = ipaddress.ip_network(item, strict=True)
+        if str(net) != item or not net.is_global:
+            raise ValueError('The Netflix snapshot has an invalid IP range.')
+        ipv6 += net.version == 6
+    if ipv6 != manifest['ipv6']:
+        raise ValueError('The Netflix snapshot address-family counts do not match.')
+    return data
+
+
+def update_netflix(config=None):
+    failure = STATE / 'netflix-rules-last-error.txt'
+    try:
+        with urlopen(NETFLIX_SOURCE + 'manifest.json', timeout=25) as stream:
+            if stream.geturl() != NETFLIX_SOURCE + 'manifest.json':
+                raise ValueError('Unexpected Netflix manifest location.')
+            manifest_raw = stream.read(65537)
+        with urlopen(NETFLIX_SOURCE + 'current.json.gz', timeout=25) as stream:
+            if stream.geturl() != NETFLIX_SOURCE + 'current.json.gz':
+                raise ValueError('Unexpected Netflix snapshot location.')
+            raw = stream.read(4 * 1024 * 1024 + 1)
+        if len(manifest_raw) > 65536 or len(raw) > 4 * 1024 * 1024:
+            raise ValueError('The Netflix snapshot is oversized.')
+        manifest = json.loads(manifest_raw)
+        data = _check_netflix(manifest, raw)
+        if config is not None:
+            assigned = [row for row in config.get('lists', []) if row.get('server') and row.get('enabled', True)]
+            for row in assigned:
+                if row.get('builtin') == 'netflix':
+                    expanded = expand_lists({'lists': assigned}, netflix_snapshot=data)['lists']
+                    list_store.check_overlap(expanded, row['id'])
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(STATE).free < 8 * 1024 * 1024 + 3 * len(raw):
+            raise ValueError('Insufficient writable storage for the Netflix snapshot.')
+        _install(STATE / 'netflix-rules-info.json', manifest_raw)
+        _install(STATE / 'netflix-rules.json.gz', raw)
+    except Exception as error:
+        _install(failure, (str(error) or type(error).__name__).encode()[:240])
+        raise
+    failure.unlink(missing_ok=True)
+    return netflix_info()
+
+
+def _check_youtube(manifest, raw):
+    if (not isinstance(manifest, dict) or manifest.get('format') != 1 or
+            len(raw) != manifest.get('bytes') or
+            hashlib.sha256(raw).hexdigest() != manifest.get('artifactSha256')):
+        raise ValueError('The YouTube snapshot does not match its published manifest.')
+    plain = _bounded_gzip(raw, 8 * 1024 * 1024)
+    if hashlib.sha256(plain).hexdigest() != manifest.get('sha256'):
+        raise ValueError('The YouTube snapshot failed its integrity check.')
+    data = json.loads(plain)
+    expected = {'youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com',
+                'ytimg.com', 'youtubei.googleapis.com', 'youtube.googleapis.com', 'yt3.ggpht.com'}
+    domains, networks = data['domains'], data['networks']
+    if (set(domains) != expected or len(domains) != manifest.get('domains') or
+            not 32000 <= len(networks) <= 100000 or len(networks) != len(set(networks)) or
+            len(networks) != manifest.get('ipv4', 0) + manifest.get('ipv6', 0)):
+        raise ValueError('The YouTube snapshot has unexpected destinations.')
+    ipv6 = 0
+    for item in networks:
+        net = ipaddress.ip_network(item, strict=True)
+        if str(net) != item or not net.is_global:
+            raise ValueError('The YouTube snapshot has an invalid IP range.')
+        ipv6 += net.version == 6
+    if ipv6 != manifest['ipv6']:
+        raise ValueError('The YouTube snapshot address-family counts do not match.')
+    return data
+
+
+def update_youtube(config=None):
+    failure = STATE / 'youtube-rules-last-error.txt'
+    try:
+        with urlopen(YOUTUBE_SOURCE + 'manifest.json', timeout=25) as stream:
+            if stream.geturl() != YOUTUBE_SOURCE + 'manifest.json':
+                raise ValueError('Unexpected YouTube manifest location.')
+            manifest_raw = stream.read(65537)
+        with urlopen(YOUTUBE_SOURCE + 'current.json.gz', timeout=25) as stream:
+            if stream.geturl() != YOUTUBE_SOURCE + 'current.json.gz':
+                raise ValueError('Unexpected YouTube snapshot location.')
+            raw = stream.read(4 * 1024 * 1024 + 1)
+        if len(manifest_raw) > 65536 or len(raw) > 4 * 1024 * 1024:
+            raise ValueError('The YouTube snapshot is oversized.')
+        manifest = json.loads(manifest_raw)
+        data = _check_youtube(manifest, raw)
+        if config is not None:
+            assigned = [row for row in config.get('lists', []) if row.get('server') and row.get('enabled', True)]
+            for row in assigned:
+                if row.get('builtin') == 'youtube':
+                    expanded = expand_lists({'lists': assigned}, youtube_snapshot=data)['lists']
+                    list_store.check_overlap(expanded, row['id'])
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(STATE).free < 8 * 1024 * 1024 + 3 * len(raw):
+            raise ValueError('Insufficient writable storage for the YouTube snapshot.')
+        _install(STATE / 'youtube-rules-info.json', manifest_raw)
+        _install(STATE / 'youtube-rules.json.gz', raw)
+    except Exception as error:
+        _install(failure, (str(error) or type(error).__name__).encode()[:240])
+        raise
+    failure.unlink(missing_ok=True)
+    return youtube_info()
+
+
 def update_china(config=None, manifest_raw=None, raw=None):
     failure = STATE / 'china-rules-last-error.txt'
     try:
@@ -296,7 +477,7 @@ def import_china(config, args):
     return update_china(config, manifest.encode(), raw)
 
 
-def expand_lists(config, snapshot=None):
+def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=None):
     rows = config.get('lists', [])
     expanded = []
     for stored in rows:
@@ -312,12 +493,33 @@ def expand_lists(config, snapshot=None):
                 snapshot = json.loads(_bounded_gzip(path.read_bytes(), 24 * 1024 * 1024))
             row = dict(row, domains=list(dict.fromkeys([*row.get('domains', []), *snapshot['domains']])),
                        cidrs=list(dict.fromkeys([*row.get('cidrs', []), *snapshot['networks']])))
+        elif row.get('builtin') == 'youtube':
+            if youtube_snapshot is None:
+                _, path = _youtube_files()
+                if not path.is_file():
+                    if row.get('server') and row.get('enabled', True):
+                        raise ValueError('Get YouTube rules before assigning this managed list.')
+                    expanded.append(row)
+                    continue
+                youtube_snapshot = json.loads(_bounded_gzip(path.read_bytes(), 8 * 1024 * 1024))
+            row = dict(row, domains=youtube_snapshot['domains'], cidrs=youtube_snapshot['networks'])
+        elif row.get('builtin') == 'netflix':
+            if netflix_snapshot is None:
+                _, path = _netflix_files()
+                if not path.is_file():
+                    if row.get('server') and row.get('enabled', True):
+                        raise ValueError('Get Netflix rules before assigning this managed list.')
+                    expanded.append(row)
+                    continue
+                netflix_snapshot = json.loads(_bounded_gzip(path.read_bytes(), 8 * 1024 * 1024))
+            row = dict(row, domains=netflix_snapshot['domains'], cidrs=netflix_snapshot['networks'])
         expanded.append(row)
     return {**config, 'lists': expanded}
 
 
 def status(config):
-    return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': china_info()}
+    return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': china_info(),
+            'youtube': youtube_info(), 'netflix': netflix_info()}
 
 
 def _selected(config, keys):

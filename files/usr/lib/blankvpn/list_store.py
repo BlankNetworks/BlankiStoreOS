@@ -13,6 +13,8 @@ import time
 import routing
 
 CHINA_ID = "030a8fd7-4a18-4a2b-9b82-a4e67c397102"
+YOUTUBE_ID = "b8d4493f-1cf5-486d-92c5-c365ea3c7b13"
+NETFLIX_ID = "c86dbf82-a3ed-431d-a166-7c61f5dfa451"
 MAX_COUNT = 50000
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TOTAL = 250000
@@ -23,10 +25,19 @@ def china_row():
     return {"id": CHINA_ID, "name": "China Rules", "builtin": "china", "enabled": True, "server": ""}
 
 
+def youtube_row():
+    return {"id": YOUTUBE_ID, "name": "Youtube + (TV & Music)", "builtin": "youtube", "enabled": True, "server": ""}
+
+
+def netflix_row():
+    return {"id": NETFLIX_ID, "name": "Netflix", "builtin": "netflix", "enabled": True, "server": ""}
+
+
 def displayed(rows):
-    if any(row["id"] == CHINA_ID for row in rows):
-        return rows
-    return [*rows, china_row()]
+    fixed = {row["id"] for row in rows}
+    return [*([china_row()] if CHINA_ID not in fixed else []),
+            *([youtube_row()] if YOUTUBE_ID not in fixed else []),
+            *([netflix_row()] if NETFLIX_ID not in fixed else []), *rows]
 
 
 def stats(row):

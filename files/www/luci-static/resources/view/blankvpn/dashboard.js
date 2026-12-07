@@ -287,6 +287,12 @@ return view.extend({
 			}
 		}, true, 'China Rules updated.');
 	},
+	youtubeUpdate: function() {
+		return this.work(() => this.api('youtube_update', {}), true, 'YouTube rules updated.');
+	},
+	netflixUpdate: function() {
+		return this.work(() => this.api('netflix_update', {}), true, 'Netflix rules updated.');
+	},
 	applyConfirmedEdit: function(action, sent, result) {
 		let key, row, id = sent.id;
 		if (action === 'server_edit') {
@@ -893,8 +899,11 @@ return view.extend({
 	},
 	listsPage: function() {
 		const lists = [...(this.data.lists || [])].sort((a, b) =>
-			Number(b.managed === true) - Number(a.managed === true));
+			(a.builtin === 'china' ? 0 : a.builtin === 'youtube' ? 1 : a.builtin === 'netflix' ? 2 : 3) -
+			(b.builtin === 'china' ? 0 : b.builtin === 'youtube' ? 1 : b.builtin === 'netflix' ? 2 : 3));
 		const china = this.data.china || {};
+		const youtube = this.data.youtube || {};
+		const netflix = this.data.netflix || {};
 		const draft = this.listDestinations || (this.listDestinations = new Map());
 		const edit = el('div', {});
 		const get = async id => (await this.api('list_get', { id })).list;
@@ -903,9 +912,7 @@ return view.extend({
 		const exportList = (name, values) => download((name.trim().replace(/[^a-z0-9_.-]+/gi, '-') || 'multi-path') + '.txt',
 			values.join('\n') + '\n', 'text/plain');
 		const presets = {
-			Netflix: ['netflix.com', 'netflix.net', 'nflxext.com', 'nflximg.com', 'nflximg.net', 'nflxsearch.net', 'nflxso.net', 'nflxvideo.net'],
-			Hulu: ['hulu.com', 'hulustream.com', 'huluim.com'], WeChat: ['wechat.com', 'weixin.qq.com'],
-			YouTube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com', 'youtube.googleapis.com', 'yt3.ggpht.com']
+			Hulu: ['hulu.com', 'hulustream.com', 'huluim.com'], WeChat: ['wechat.com', 'weixin.qq.com']
 		};
 		const editor = item => {
 			const name = input(item.name || '', { required: true }), enabled = check(item.enabled !== false);
@@ -947,35 +954,40 @@ return view.extend({
 		const many = lists.length * ((this.data.servers || []).length + (this.data.groups || []).length) > 2000;
 		const rows = lists.map(item => {
 			const saved = item.server || '', title = item.name, managed = item.managed === true;
+			const isYoutube = item.builtin === 'youtube';
+			const isNetflix = item.builtin === 'netflix';
+			const info = isYoutube ? youtube : isNetflix ? netflix : china;
 			const sum = (Number(item.domain_count) || 0) + (Number(item.cidr_count) || 0);
 			const count = sum.toLocaleString() + (sum === 1 ? ' entry' : ' entries');
-			const chinaTotal = (Number(china.domains) || 0) + (Number(china.ipv4) || 0) + (Number(china.ipv6) || 0);
+			const chinaTotal = (Number(info.domains) || 0) + (Number(info.ipv4) || 0) + (Number(info.ipv6) || 0);
 			const compact = new Intl.NumberFormat((document.documentElement.lang || 'en').replace('_', '-'),
 				{ notation: 'compact', maximumFractionDigits: 1 }).format(chinaTotal);
-			const managedSummary = china.available ? compact + ' entries' + (china.error ? ' · Update failed' : '')
-				: china.error ? 'Update failed' : 'Update required';
+			const managedSummary = info.available ? compact + ' entries' + (info.error ? ' · Update failed' : '')
+				: info.error ? 'Update failed' : 'Update required';
 			const heading = el('div', {}, el('strong', {}, title), el('div', { class: 'bv-list-meta' },
 				managed ? managedSummary : count));
 			if (managed) {
 				const stats = [['domains', 'domains'], ['ipv4', 'IPv4 ranges'], ['ipv6', 'IPv6 ranges']]
-					.filter(([key]) => typeof china[key] === 'number').map(([key, label]) => china[key].toLocaleString() + ' ' + label);
+					.filter(([key]) => typeof info[key] === 'number').map(([key, label]) => info[key].toLocaleString() + ' ' + label);
 				const lines = [];
-				if (china.error) lines.push(china.available ? 'Last update failed; previous rules kept: ' + china.error
-					: 'Last update failed: ' + china.error);
-				if (china.available) {
+				if (info.error) lines.push(info.available ? 'Last update failed; previous rules kept: ' + info.error
+					: 'Last update failed: ' + info.error);
+				if (info.available) {
 					lines.push('Entries: ' + stats.join(' · ') + '.');
-					lines.push('Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
-					if (typeof china.regexSuffixDomains === 'number') lines.push(china.regexSuffixDomains.toLocaleString() + ' regex rules were converted to suffix rules.');
-					if (typeof china.unsupportedGeoRules === 'number') lines.push(china.unsupportedGeoRules.toLocaleString() + ' exact-name, keyword or regex hostname patterns require host matching.');
-					if (Array.isArray(china.sources) && china.sources.length) {
-						lines.push('Sources: ' + china.sources.map(source => {
+					lines.push(isYoutube ? 'Includes the existing YouTube domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
+						: isNetflix ? 'Includes Netflix domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
+						: 'Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
+					if (typeof info.regexSuffixDomains === 'number') lines.push(info.regexSuffixDomains.toLocaleString() + ' regex rules were converted to suffix rules.');
+					if (typeof info.unsupportedGeoRules === 'number') lines.push(info.unsupportedGeoRules.toLocaleString() + ' exact-name, keyword or regex hostname patterns require host matching.');
+					if (Array.isArray(info.sources) && info.sources.length) {
+						lines.push('Sources: ' + info.sources.map(source => {
 							try { return new URL(source.url).hostname + ' · ' + Number(source.entries || 0).toLocaleString() + ' entries'; }
 							catch (_) { return Number(source.entries || 0).toLocaleString() + ' entries'; }
 						}).join('; ') + '.');
 					}
-					if (china.updated) lines.push('Last repository update: ' + new Date(china.updated * 1000).toLocaleString() + '.');
-					if (china.nextUpdateAt) lines.push('Next scheduled pull: ' + new Date(china.nextUpdateAt * 1000).toLocaleString() + ' UTC (GitHub Actions may start later).');
-				} else lines.push('Download the validated China Rules snapshot before assigning this list. The list starts unassigned.');
+					if (info.updated) lines.push('Last repository update: ' + new Date(info.updated * 1000).toLocaleString() + '.');
+					if (info.nextUpdateAt) lines.push('Next scheduled pull: ' + new Date(info.nextUpdateAt * 1000).toLocaleString() + ' UTC (GitHub Actions may start later).');
+				} else lines.push('Get the validated repository snapshot before assigning this list. The list starts unassigned.');
 				heading.append(detail('Rule details', el('p', {}, lines.join(' '))));
 			}
 			let destination = this.labelFor(saved);
@@ -992,7 +1004,7 @@ return view.extend({
 				destination.addEventListener('submit', event => {
 					event.preventDefault();
 					if (select.value !== saved) {
-						if (managed && select.value && !china.available) { this.notice('Get China Rules before assigning a destination.', true); return; }
+						if (managed && select.value && !info.available) { this.notice('Get the managed rules before assigning a destination.', true); return; }
 						this.mutate('list_destination', { id: item.id, server: select.value },
 							'Destination saved. Open a new connection to use the updated route.');
 					}
@@ -1006,7 +1018,12 @@ return view.extend({
 				ping.setAttribute('aria-label', 'Test destination for ' + title);
 				controls.push(ping);
 				if (managed) {
-					controls.push(button(china.available ? 'Update' : 'Get Rules', () => this.chinaUpdate()));
+					controls.push(button(info.available ? 'Update' : 'Get Rules', () => isYoutube ? this.youtubeUpdate()
+						: isNetflix ? this.netflixUpdate() : this.chinaUpdate()));
+					controls.push(button('Download', () => this.work(async () => {
+						const full = await get(item.id);
+						exportList(title, [...(full.domains || []), ...(full.cidrs || [])]);
+					}, false, 'List downloaded.')));
 				} else {
 					controls.push(button('Edit', () => this.work(async () => {
 						edit.replaceChildren(editor(await get(item.id))); edit.scrollIntoView({ block: 'nearest' });

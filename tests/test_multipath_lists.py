@@ -11,6 +11,7 @@ import control
 import extras
 import list_store
 import state
+import routing
 
 
 class MultiPathListTests(unittest.TestCase):
@@ -25,10 +26,14 @@ class MultiPathListTests(unittest.TestCase):
             self.addCleanup(context.stop)
 
     def test_reserved_row_get_assign_unassign_and_contents_guard(self):
-        managed, = control.public(fast=True)["lists"]
+        managed, youtube, netflix = control.public(fast=True)["lists"]
         ident = managed["id"]
         self.assertEqual(ident, list_store.CHINA_ID)
         self.assertTrue(managed["managed"])
+        self.assertEqual(youtube["id"], list_store.YOUTUBE_ID)
+        self.assertTrue(youtube["managed"])
+        self.assertEqual(netflix["id"], list_store.NETFLIX_ID)
+        self.assertTrue(netflix["managed"])
         with self.assertRaisesRegex(ValueError, "Download China"):
             control.dispatch("list_destination", {"id": ident, "server": "direct"})
         self.assertEqual(state.load()["lists"], [])
@@ -45,6 +50,57 @@ class MultiPathListTests(unittest.TestCase):
         control.dispatch("list_destination", {"id": ident, "server": ""})
         self.assertEqual(control.public(fast=True)["lists"][0]["server"], "")
 
+    def test_youtube_snapshot_migration_and_direct_precedence(self):
+        bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/youtube-rules'
+        with patch.object(extras, 'YOUTUBE_BUNDLE', bundle):
+            extras._youtube_info.cache_clear()
+            info = extras.youtube_info()
+            self.assertTrue(info['available'])
+            self.assertEqual(info['domains'], 8)
+            self.assertEqual(info['ipv4'] + info['ipv6'], 34257)
+            cfg = state.defaults()
+            cfg['lists'] = [{'id': 'legacy-youtube', 'name': 'YouTube', 'server': 'video',
+                             'domains': ['youtube.com'], 'cidrs': []},
+                            {'id': list_store.CHINA_ID, 'name': 'China Rules', 'builtin': 'china',
+                             'server': 'direct', 'enabled': True}]
+            cfg['devices'] = [{'id': 'phone', 'list_ids': ['legacy-youtube']}]
+            state.save(self.etc / 'config.json', cfg)
+            migrated = state.load()
+            self.assertEqual(migrated['lists'][0]['id'], list_store.YOUTUBE_ID)
+            self.assertEqual(migrated['lists'][0]['server'], 'video')
+            self.assertEqual(migrated['devices'][0]['list_ids'], [list_store.YOUTUBE_ID])
+            expanded = extras.expand_lists({'lists': [migrated['lists'][0]]})['lists'][0]
+            self.assertEqual(len(expanded['cidrs']), 34257)
+            choices = routing.selected({'mode': 'multipath', 'kill_switch': False,
+                                        'list_ids': [list_store.YOUTUBE_ID, list_store.CHINA_ID]},
+                                       routing.list_data([expanded, {'id': list_store.CHINA_ID, 'name': 'China Rules',
+                                           'builtin': 'china', 'enabled': True, 'server': 'direct',
+                                           'domains': ['example.cn'], 'cidrs': ['8.0.0.0/8']}]))
+            self.assertEqual(choices[0]['id'], list_store.YOUTUBE_ID)
+            with self.assertRaisesRegex(ValueError, 'managed'):
+                control.dispatch('list_delete', {'id': list_store.YOUTUBE_ID})
+
+    def test_netflix_snapshot_migration_and_fixed_row(self):
+        bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/netflix-rules'
+        with patch.object(extras, 'NETFLIX_BUNDLE', bundle):
+            extras._netflix_info.cache_clear()
+            info = extras.netflix_info()
+            self.assertTrue(info['available'])
+            self.assertEqual((info['domains'], info['ipv4'], info['ipv6']), (243, 25, 15))
+            cfg = state.defaults()
+            cfg['lists'] = [{'id': 'old-netflix', 'name': 'Netflix', 'server': 'uk',
+                             'domains': ['netflix.com'], 'cidrs': []}]
+            cfg['devices'] = [{'id': 'tv', 'list_ids': ['old-netflix']}]
+            state.save(self.etc / 'config.json', cfg)
+            migrated = state.load()
+            self.assertEqual(migrated['lists'][0]['id'], list_store.NETFLIX_ID)
+            self.assertEqual(migrated['lists'][0]['server'], 'uk')
+            self.assertEqual(migrated['devices'][0]['list_ids'], [list_store.NETFLIX_ID])
+            expanded = extras.expand_lists({'lists': migrated['lists']})['lists'][0]
+            self.assertEqual((len(expanded['domains']), len(expanded['cidrs'])), (243, 40))
+            with self.assertRaisesRegex(ValueError, 'managed'):
+                control.dispatch('list_delete', {'id': list_store.NETFLIX_ID})
+
     def test_legacy_china_list_keeps_manual_entries_and_policy(self):
         self.etc.mkdir()
         (self.etc / "china-rules.json.gz").write_bytes(gzip.compress(b'{"domains":["example.cn"],"networks":[]}'))
@@ -52,7 +108,7 @@ class MultiPathListTests(unittest.TestCase):
         cfg["lists"] = [{"id": "old", "name": "Mine", "server": "direct", "builtin": "china", "domains": ["my.site"]}]
         cfg["network"]["list_ids"] = ["old"]
         state.save(self.etc / "config.json", cfg)
-        old, managed = control.public(fast=True)["lists"]
+        managed, youtube, netflix, old = control.public(fast=True)["lists"]
         self.assertFalse(old["managed"])
         self.assertTrue(managed["managed"])
         self.assertEqual(extras.expand_lists(cfg)["lists"][0]["domains"], ["my.site", "example.cn"])
@@ -69,7 +125,7 @@ class MultiPathListTests(unittest.TestCase):
         self.assertEqual(stored["domain_count"], len(domains))
         self.assertFalse((state.RUN / "reload").exists())
         with patch.object(list_store, "content", side_effect=AssertionError("summary read a large blob")):
-            self.assertEqual(control.public(fast=True)["lists"][0]["domain_count"], len(domains))
+            self.assertEqual(next(row for row in control.public(fast=True)["lists"] if row["id"] == ident)["domain_count"], len(domains))
             result = control.dispatch("list_destination", {"id": ident, "server": "direct"})
             self.assertEqual(result["list"]["server"], "direct")
         self.assertEqual(control.dispatch("list_get", {"id": ident})["list"]["domains"], domains)
@@ -97,7 +153,7 @@ class MultiPathListTests(unittest.TestCase):
         current = control.dispatch("list_save", {"name": "Video", "domains": ["video.example.com"]})["id"]
         with self.assertRaisesRegex(ValueError, "overlaps"):
             control.dispatch("list_destination", {"id": current, "server": "two"})
-        self.assertFalse(control.public(fast=True)["lists"][1]["server"])
+        self.assertFalse(next(row for row in control.public(fast=True)["lists"] if row["id"] == current)["server"])
         control.dispatch("list_save", {"id": current, "domains": [], "cidrs": ["10.1.2.0/24"]})
         with self.assertRaisesRegex(ValueError, "IP range"):
             control.dispatch("list_destination", {"id": current, "server": "two"})

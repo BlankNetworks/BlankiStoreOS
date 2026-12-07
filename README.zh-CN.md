@@ -4,6 +4,8 @@
 
 在 iStoreOS 的 LuCI 页面中，为指定设备、整个局域网或指定域名和 IP 选择 VPN、代理或 Tor 出口。支持软件包、内置代理核心、Tor 组件和中国规则的页面内更新。项目以 [OPNsense 版 Blank VPN & Proxy 0.8.147](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/8dd3e3a0b4ec60532d0fa8f953bc69140818833c) 为功能和界面参考；底层实现使用 OpenWrt 的 LuCI、rpcd、procd、firewall4 和 Linux 策略路由。
 
+Multi-Path 顶部依次固定显示 **China Rules**、**Youtube + (TV & Music)** 和 **Netflix**。三者都可选择出口，并提供 **Test**、**Update**、**Download** 和规则详情。YouTube 包含原有八个域名与用户提供的 34,257 个 IP 网段；Netflix 包含 243 个域名和 40 个 IP 网段。安装包内置两个流媒体快照，后续从仓库更新并校验 SHA-256。这些清单不是服务商官方数据，可能包含共用或过期地址；请验证客户端实际路由，不要将其视为去广告保证。
+
 ## 下载
 
 请先确认路由器报告的 **固件版本和软件包架构**。设备名称仅供参考，同一设备安装不同固件时可能报告不同架构。[iStoreOS 固件列表](https://site.istoreos.com/firmware/)包含 x86、NanoPi R4S/R5S、树莓派 4/5。
