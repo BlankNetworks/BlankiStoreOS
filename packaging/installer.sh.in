@@ -57,18 +57,27 @@ bundle=$(mktemp -d "$staging_root/blankvpn-install.XXXXXX")
 trap 'rm -rf "$bundle"' EXIT
 trap 'exit 1' INT TERM HUP
 tail -n +@LINE@ "$0" | tar -xf - -C "$bundle"
+apk_add_retry() {
+    attempt=1
+    while ! apk add "$@"; do
+        if [ "$attempt" -ge 3 ]; then return 1; fi
+        echo "Package feed download failed; retrying ($attempt/3)." >&2
+        sleep "$((attempt * 3))"
+        attempt=$((attempt + 1))
+    done
+}
 # Full Tor provides tor-basic. Installing the provider first avoids opkg
 # selecting both variants for tor-geoip. Preserve a pre-existing Tor daemon.
 if ! command -v tor >/dev/null; then
     if [ "@MANAGER@" = apk ]; then
-        apk add tor
+        apk_add_retry tor
     else
         if ! opkg --noaction install tor >/dev/null 2>&1; then opkg update; fi
         opkg install tor
     fi
 fi
 if [ "@MANAGER@" = apk ]; then
-    apk add --allow-untrusted "$bundle"/*.apk
+    apk_add_retry --allow-untrusted "$bundle"/*.apk
     exit $?
 fi
 if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
