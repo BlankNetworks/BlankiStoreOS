@@ -6,6 +6,7 @@ import re
 import time
 import uuid
 from state import PUBLIC_STATUS, RUN, private, read, save, lock
+from list_store import ListOverlapError
 
 CHUNK = 12288
 MAX_SIZE = 48 * 1024 * 1024
@@ -123,6 +124,8 @@ def worker():
         try:
             job = read(running)
             result = {"ok": True, **(dispatch(job["name"],job["args"]) or {})}
+        except ListOverlapError as error:
+            result = {"ok": False, "error": str(error), "overlap": error.details}
         except (ValueError, KeyError, RuntimeError, TypeError, OSError) as error:
             result = {"ok": False,"error": str(error)[:512]}
         except Exception:

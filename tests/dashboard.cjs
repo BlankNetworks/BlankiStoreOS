@@ -16,6 +16,7 @@ async function runChecks(source, localeSource) {
 	let writable = true;
 	const calls = [];
 	let dropDestinationResponse = false;
+	let listOverlapFails = false;
 	let chinaRouterDnsFails = true;
 	let proxyApiError = false, proxyProbeFails = false;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
@@ -69,6 +70,11 @@ async function runChecks(source, localeSource) {
 			}
 			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false, local_host: '127.0.0.1', local_port: 45950 };
 			if (name === 'list_destination') {
+				if (listOverlapFails) {
+					listOverlapFails = false;
+					return { ok: false, error: 'A Multi-Path entry overlaps another routed list. Open Details to see the conflict.',
+						overlap: [{ kind: 'domain', list: 'British TV', entry: '.uk', otherList: 'Netflix', otherEntry: 'netflix.co.uk' }] };
+				}
 				const list = state.lists.find(l => l.id === args.id); list.server = args.server;
 				if (dropDestinationResponse) {
 					dropDestinationResponse = false;
@@ -246,6 +252,11 @@ async function runChecks(source, localeSource) {
 	chooseDestination('China Rules', ''); rowAction('China Rules', 'Save').click(); await tick();
 	assert(china.server === '', 'Could not unassign China');
 	const reads = calls.filter(c => c.name === 'list_get').length;
+	chooseDestination('British TV', 'p1030'); listOverlapFails = true;
+	rowAction('British TV', 'Save').click(); await tick();
+	assert(root.querySelector('.bv-message details summary')?.textContent === 'Details' &&
+		root.querySelector('.bv-message details').textContent.includes('British TV entry .uk overlaps Netflix entry netflix.co.uk') &&
+		custom.server === '', 'A rejected Multi-Path save must identify the exact overlapping entries.');
 	chooseDestination('British TV', 'blocked'); dropDestinationResponse = true;
 	rowAction('British TV', 'Save').click(); await tick();
 	assert(custom.server === 'blocked' && row('British TV').querySelector('select').value === 'blocked' &&

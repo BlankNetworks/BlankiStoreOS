@@ -165,10 +165,15 @@ class MultiPathListTests(unittest.TestCase):
         state.save(self.etc / "config.json", cfg)
         control.dispatch("list_save", {"name": "Apps", "domains": [".example.com"], "cidrs": ["10.1.0.0/16"], "server": "one"})
         current = control.dispatch("list_save", {"name": "Video", "domains": ["video.example.com"]})["id"]
-        with self.assertRaisesRegex(ValueError, "overlaps"):
+        with self.assertRaises(list_store.ListOverlapError) as domain_error:
             control.dispatch("list_destination", {"id": current, "server": "two"})
+        self.assertEqual(domain_error.exception.details[0],
+                         {"kind": "domain", "list": "Video", "entry": "video.example.com",
+                          "otherEntry": "*.example.com", "otherList": "Apps"})
         self.assertFalse(next(row for row in control.public(fast=True)["lists"] if row["id"] == current)["server"])
         control.dispatch("list_save", {"id": current, "domains": [], "cidrs": ["10.1.2.0/24"]})
-        with self.assertRaisesRegex(ValueError, "IP range"):
+        with self.assertRaises(list_store.ListOverlapError) as range_error:
             control.dispatch("list_destination", {"id": current, "server": "two"})
+        self.assertEqual(range_error.exception.details[0]["entry"], "10.1.2.0/24")
+        self.assertEqual(range_error.exception.details[0]["otherList"], "Apps")
         self.assertEqual(control.dispatch("list_destination", {"id": current, "server": "direct"})["list"]["server"], "direct")

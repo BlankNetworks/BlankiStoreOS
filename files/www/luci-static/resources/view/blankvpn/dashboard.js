@@ -112,7 +112,11 @@ function form(onSubmit, caption, ...children) {
 }
 function lines(text) { return text.split(/\r?\n/).map(s => s.trim()).filter(Boolean); }
 function checked(reply) {
-	if (!reply || reply.ok === false) throw Error(reply && reply.error || 'The router did not complete the request.');
+	if (!reply || reply.ok === false) {
+		const error = Error(reply && reply.error || 'The router did not complete the request.');
+		if (Array.isArray(reply?.overlap)) error.overlap = reply.overlap;
+		throw error;
+	}
 	return reply;
 }
 function nonempty(node, message) {
@@ -192,9 +196,16 @@ return view.extend({
 		};
 		this.content.replaceChildren(pages[this.page].call(this));
 	},
-	notice: function(message, error) {
+	notice: function(message, error, overlap) {
 		this.banner.setAttribute('role', error ? 'alert' : 'status');
 		this.banner.textContent = message;
+		if (Array.isArray(overlap) && overlap.length) {
+			this.banner.append(detail('Details',
+				el('ul', {}, overlap.map(item => el('li', {},
+					(item.list || 'This list') + ' entry ' + item.entry + ' overlaps ' +
+					(item.otherList || 'another list') + ' entry ' + item.otherEntry + '.'))),
+				overlap.length === 12 && el('p', {}, 'Showing the first 12 conflicts. Fix these entries and save again to check for more.')));
+		}
 	},
 	api: function(name, args) { return transport.action(name, args || {}).then(checked); },
 	work: async function(fn, refresh, success, applyConfirmed) {
@@ -231,7 +242,7 @@ return view.extend({
 					this.redraw();
 				} catch (_) { /* Preserve the specific apply error when status is unavailable. */ }
 			}
-			this.notice(e.message || String(e), true);
+			this.notice(e.message || String(e), true, e.overlap);
 		} finally {
 			this.working = false;
 			this.base.inert = false;

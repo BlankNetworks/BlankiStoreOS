@@ -21,6 +21,12 @@ MAX_TOTAL = 250000
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 
 
+class ListOverlapError(ValueError):
+    def __init__(self, details):
+        self.details = details
+        super().__init__("A Multi-Path entry overlaps another routed list. Open Details to see the conflict.")
+
+
 def china_row():
     return {"id": CHINA_ID, "name": "China Rules", "builtin": "china", "enabled": True, "server": ""}
 
@@ -83,28 +89,58 @@ def check_overlap(rows, edited_id):
               and row["server"] != target and (row["server"] == "direct") == (target == "direct")]
     if not others:
         return
-    # Remove leftmost labels to compare suffixes in both directions in linear
-    # time per hostname instead of comparing every pair in the China snapshot.
-    own = {routing.suffix(d) for d in current.get("domains", [])}
-    other = {routing.suffix(d) for row in others for d in row.get("domains", [])}
-    for names, candidates in ((own, other), (other, own)):
-        for name in names:
-            while name:
-                if name in candidates:
-                    raise ValueError("A DNS name or suffix overlaps a Multi-Path list assigned to another exit: " + name)
-                name = name.partition(".")[2]
-    own = routing.networks(current.get("cidrs", []))
-    other = routing.networks([cidr for row in others for cidr in row.get("cidrs", [])])
-    for family in (4, 6):
-        a = b = 0
-        while a < len(own[family]) and b < len(other[family]):
-            x, y = own[family][a], other[family][b]
-            if x.overlaps(y):
-                raise ValueError(f"An IP range overlaps a Multi-Path list assigned to another exit: {x} / {y}.")
-            if x.network_address < y.network_address:
-                a += 1
-            else:
-                b += 1
+    conflicts, seen = [], set()
+
+    def record(kind, entry, other_entry, other_list):
+        key = (kind, entry, other_entry, other_list)
+        if key not in seen and len(conflicts) < 12:
+            seen.add(key)
+            conflicts.append({"kind": kind, "list": current.get("name", "This list"),
+                              "entry": entry, "otherEntry": other_entry, "otherList": other_list})
+
+    own = {routing.suffix(value): value for value in current.get("domains", [])}
+    other = {}
+    for row in others:
+        for value in row.get("domains", []):
+            other.setdefault(routing.suffix(value), (row.get("name", "Another list"), value))
+    for name, entry in own.items():
+        candidate = name
+        while candidate:
+            if candidate in other:
+                other_list, other_entry = other[candidate]
+                record("domain", entry, other_entry, other_list)
+                break
+            candidate = candidate.partition(".")[2]
+        if len(conflicts) >= 12:
+            break
+    if len(conflicts) < 12:
+        for name, (other_list, other_entry) in other.items():
+            candidate = name
+            while candidate:
+                if candidate in own:
+                    record("domain", own[candidate], other_entry, other_list)
+                    break
+                candidate = candidate.partition(".")[2]
+            if len(conflicts) >= 12:
+                break
+    if len(conflicts) < 12:
+        own_nets = routing.networks(current.get("cidrs", []))
+        for row in others:
+            other_nets = routing.networks(row.get("cidrs", []))
+            for family in (4, 6):
+                a = b = 0
+                while a < len(own_nets[family]) and b < len(other_nets[family]):
+                    x, y = own_nets[family][a], other_nets[family][b]
+                    if x.overlaps(y):
+                        record("IP range", str(x), str(y), row.get("name", "Another list"))
+                        if len(conflicts) >= 12:
+                            raise ListOverlapError(conflicts)
+                    if x.broadcast_address < y.broadcast_address:
+                        a += 1
+                    else:
+                        b += 1
+    if conflicts:
+        raise ListOverlapError(conflicts)
 
 
 def _blob(root, digest):
