@@ -6,7 +6,7 @@ Route selected devices, whole LANs, or destinations through VPN, proxy and Tor e
 
 # Managed Multi-Path services
 
-**China Rules**, **Youtube + (TV & Music)**, and **Netflix** are fixed services at the top of Multi-Path, in that order. Assign a destination and use **Test**, **Update**, **Download**, or **Rule details** on each row. YouTube has its eight previous preset domains and 34,257 user supplied IPv4/IPv6 CIDRs. Netflix has 243 domains and 40 CIDRs, including its eight previous preset domains. The streaming snapshots are bundled for fresh installs and updated from the BlankNetworks OPNsense repository with checksum verification. They are not official provider feeds; shared or stale addresses may route other traffic. Verify actual client routing and do not assume an ad free result.
+**China Rules**, **Youtube + (TV & Music)**, and **Netflix** are fixed services at the top of Multi-Path, in that order. Assign a destination and use **Test**, **Update**, **Download**, or **Details** on each row. YouTube has its eight previous preset domains and 34,257 user supplied IPv4/IPv6 CIDRs. Netflix has 243 domains and 40 CIDRs, including its eight previous preset domains. The streaming snapshots are bundled for fresh installs and updated from the BlankNetworks OPNsense repository with checksum verification. They are not official provider feeds; shared or stale addresses may route other traffic. Verify actual client routing and do not assume an ad free result.
 
 
 ## Download here

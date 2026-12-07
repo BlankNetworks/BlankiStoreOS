@@ -988,7 +988,7 @@ return view.extend({
 					if (info.updated) lines.push('Last repository update: ' + new Date(info.updated * 1000).toLocaleString() + '.');
 					if (info.nextUpdateAt) lines.push('Next scheduled pull: ' + new Date(info.nextUpdateAt * 1000).toLocaleString() + ' UTC (GitHub Actions may start later).');
 				} else lines.push('Get the validated repository snapshot before assigning this list. The list starts unassigned.');
-				heading.append(detail('Rule details', el('p', {}, lines.join(' '))));
+				heading.append(detail('Details', el('p', {}, lines.join(' '))));
 			}
 			let destination = this.labelFor(saved);
 			const controls = [];
