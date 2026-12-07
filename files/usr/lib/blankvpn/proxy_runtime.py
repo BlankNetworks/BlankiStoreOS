@@ -211,7 +211,7 @@ def _launch(server, directory, device):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     socks, dns, adapter = _ports()
     state = {"hash": _fingerprint(server), "device": device, "socks_port": socks,
-             "dns_port": dns, "processes": []}
+             "dns_port": dns, "started_at": time.time(), "processes": []}
     if server["core"] == "tor":
         state.update(socks_port=tor_client.SOCKS, control_port=adapter)
         argv = tor_client.command(_bin("tor"), directory, state, server)
@@ -342,10 +342,13 @@ def test(server):
                 raise ValueError("The Tor Project could not confirm this exit. Check bootstrap progress.") from None
             return {"ok": True, "is_tor": True, "exit_ip": exit_ip,
                     "latency_ms": round((time.monotonic() - started) * 1000)}
-        # An assigned proxy uses its live listener. Only a cold temporary
-        # listener gets a short warmup retry before the full HTTPS probe.
-        latency = _verified_https(state["socks_port"], 3 if temporary else 20)
-        if latency is None and temporary:
+        # A newly started assigned listener can also precede its upstream DNS
+        # and TLS path. Keep established exits to one test for fast failover.
+        started_at = state.get("started_at")
+        recent = temporary is not None or (isinstance(started_at, (int, float)) and
+                                            0 <= time.time() - started_at <= 15)
+        latency = _verified_https(state["socks_port"], 3 if recent else 20)
+        if latency is None and recent:
             time.sleep(.25)
             latency = _verified_https(state["socks_port"], 20)
         if latency is not None:
