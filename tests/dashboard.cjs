@@ -34,9 +34,15 @@ async function runChecks(source, localeSource) {
 	};
 	state.china = { available: false };
 	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
+	const youtube = { id: 'b8d4493f-1cf5-486d-92c5-c365ea3c7b13', name: 'Youtube + (TV & Music)', builtin: 'youtube', managed: true, server: '', enabled: true };
+	const netflix = { id: 'c86dbf82-a3ed-431d-a166-7c61f5dfa451', name: 'Netflix', builtin: 'netflix', managed: true, server: '', enabled: true };
+	state.youtube = { available: true, domains: 8, ipv4: 17205, ipv6: 17052 };
+	state.netflix = { available: true, domains: 243, ipv4: 25, ipv6: 15 };
 	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
-	state.lists.push(custom, china);
-	const listEntries = new Map([[custom.id, { domains: ['channel4.com', 'bbc.co.uk'], cidrs: [] }]]);
+	state.lists.push(custom, netflix, china, youtube);
+	const listEntries = new Map([[custom.id, { domains: ['channel4.com', 'bbc.co.uk'], cidrs: [] }],
+		[youtube.id, { domains: ['youtube.com'], cidrs: ['142.250.0.0/16'] }],
+		[netflix.id, { domains: ['netflix.com'], cidrs: ['198.51.100.0/24'] }]]);
 	const transport = {
 		status: async () => state,
 		action: async (name, args) => {
@@ -196,13 +202,21 @@ async function runChecks(source, localeSource) {
 		dropdown.dispatchEvent(new Event('change'));
 		assert(dropdown.value === value, title + ' destination unavailable: ' + value);
 	};
-	assert(row('China Rules') && rowAction('China Rules', 'Save').disabled &&
-		Array.from(root.querySelectorAll('tbody tr'))[0] === row('China Rules'),
-		'Built-in China Rules must stay above custom Multi-Path lists');
+	const fixedRows = Array.from(root.querySelectorAll('tbody tr')).slice(0, 3).map(n => n.querySelector('strong')?.textContent);
+	assert(fixedRows.join('|') === 'China Rules|Youtube + (TV & Music)|Netflix' &&
+		rowAction('China Rules', 'Save').disabled,
+		'China, YouTube and Netflix must be the first three fixed Multi-Path services');
+	for (const title of fixedRows) {
+		assert(rowAction(title, 'Test') && (rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
+			rowAction(title, 'Download') &&
+			row(title).querySelector('details summary')?.textContent === 'Details' &&
+			!rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
+			'Every managed Multi-Path service needs Test, Update, Download and Details');
+	}
 	assert(!rowAction('China Rules', 'Edit') && !rowAction('China Rules', 'Remove'), 'Managed China row content can be overwritten');
 	chooseDestination('China Rules', 'p1030');
 	rowAction('China Rules', 'Save').click();
-	assert(root.textContent.includes('Get China Rules before assigning'), 'Missing China snapshot was silently assigned');
+	assert(root.textContent.includes('Get the managed rules before assigning'), 'Missing China snapshot was silently assigned');
 	const originalFetch = window.fetch;
 	window.fetch = async url => ({ ok: true, url, json: async () => url.includes('/commits/')
 		? { sha: 'a'.repeat(40) } : { encoding: 'base64', content: btoa(url.includes('manifest.json') ? '{}' : 'snapshot') } });
@@ -239,15 +253,15 @@ async function runChecks(source, localeSource) {
 	rowAction('British TV', 'Edit').click(); await tick();
 	assert(root.querySelector('textarea').value.includes('channel4.com'), 'Saved list entries unavailable');
 	click('Cancel edit');
-	const presets = Array.from(root.querySelectorAll('select')).find(select => Array.from(select.options).some(option => option.value === 'Netflix'));
-	assert(Array.from(presets.options).map(option => option.textContent).join('|') === 'Custom list|Netflix|Hulu|WeChat|YouTube', 'Multi-Path presets differ from upstream');
-	presets.value = 'YouTube'; presets.onchange();
+	const presets = Array.from(root.querySelectorAll('select')).find(select => Array.from(select.options).some(option => option.value === 'Hulu'));
+	assert(Array.from(presets.options).map(option => option.textContent).join('|') === 'Custom list|Hulu|WeChat', 'Managed streaming lists must not also appear as presets');
+	presets.value = 'Hulu'; presets.onchange();
 	const contents = root.querySelector('textarea');
-	assert(contents.value.includes('googlevideo.com'), 'Preset domains missing');
+	assert(contents.value.includes('hulustream.com'), 'Preset domains missing');
 	contents.value += '\n203.0.113.5, .cn';
 	click('Save list'); await tick();
 	const savedList = calls.filter(c => c.name === 'list_save').at(-1)?.args;
-	assert(savedList?.name === 'YouTube' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
+	assert(savedList?.name === 'Hulu' && savedList.server === '' && savedList.domains.includes('*.cn') && savedList.cidrs.includes('203.0.113.5'), 'Saving mixed domains and IPs before assigning an exit failed');
 	click('System Settings');
 	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
 		!root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),

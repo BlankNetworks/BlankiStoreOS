@@ -32,11 +32,13 @@ def public_server(server):
             item["device"] = profile.get("device","")
     return item
 
-def list_summary(row, china):
+def list_summary(row, china, youtube=None, netflix=None):
     dn, cn, _ = list_store.stats(row)
-    managed = row["id"] == list_store.CHINA_ID
+    managed = row["id"] in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
     if managed:
-        dn, cn = china["domains"], china["ipv4"] + china["ipv6"]
+        info = youtube if row["id"] == list_store.YOUTUBE_ID else netflix if row["id"] == list_store.NETFLIX_ID else china
+        info = info or {'domains': 0, 'ipv4': 0, 'ipv6': 0}
+        dn, cn = info["domains"], info["ipv4"] + info["ipv6"]
     return {**{k: row[k] for k in ("id", "name", "builtin") if k in row},
             "enabled": row.get("enabled", True), "server": row.get("server", ""),
             "managed": managed, "domain_count": dn, "cidr_count": cn}
@@ -50,11 +52,13 @@ def public(fast=False):
         snapshot = dict(interfaces=interfaces, discovered=discovered, **extras.status(cfg))
         state.save(state.RUN / "inventory.json", snapshot)
     china = extras.china_info()
-    return {**snapshot, "china":china, "ok": True, "version": state.VERSION,
+    youtube = extras.youtube_info()
+    netflix = extras.netflix_info()
+    return {**snapshot, "china":china, "youtube":youtube, "netflix":netflix, "ok": True, "version": state.VERSION,
             "update":updater.status(), "tor_update":updater.tor_status(),
             **{k:cfg[k] for k in ("enabled","network","default_connection","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
-            "lists":[list_summary(row, china) for row in list_store.displayed(cfg["lists"])],
+            "lists":[list_summary(row, china, youtube, netflix) for row in list_store.displayed(cfg["lists"])],
             "subscriptions":proxies.public_subscriptions(cfg),
             "runtime":state.read(state.RUN / "runtime.json", {"enabled":False,"exits":{},"errors":[]})}
 
@@ -113,10 +117,11 @@ def validate(cfg):
 def edit_list(cfg, name, args, prepared=None):
     rows = cfg["lists"]
     ident = args.get("id")
-    if ident == list_store.CHINA_ID and name != "list_destination":
-        raise ValueError("China Rules entries are managed by the snapshot. Use its destination selector.")
-    if ident == list_store.CHINA_ID and not any(row["id"] == ident for row in rows):
-        rows.append(list_store.china_row())
+    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID) and name not in ("list_destination", "list_get"):
+        raise ValueError("Built-in list entries are managed by the repository. Use the destination selector.")
+    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID) and not any(row["id"] == ident for row in rows):
+        rows.append(list_store.china_row() if ident == list_store.CHINA_ID else
+                    list_store.youtube_row() if ident == list_store.YOUTUBE_ID else list_store.netflix_row())
     if name == "list_delete":
         row = find(rows, ident)
         for policy in (cfg["network"], cfg.get("default_connection", {}),
@@ -126,10 +131,13 @@ def edit_list(cfg, name, args, prepared=None):
         rows.remove(row)
         return {"id": ident}
     if name == "list_get":
-        return {"list": list_store.content(find(rows, ident), state.ETC)}
+        row = find(rows, ident)
+        return {"list": extras.expand_lists({"lists": [row]})["lists"][0] if row.get("builtin") else
+                list_store.content(row, state.ETC)}
     prior_bytes = sum(list_store.stats(r)[2] for r in rows)
     row = find(rows, ident) if ident else {}
-    if not ident and sum(r.get("id") != list_store.CHINA_ID for r in rows) >= 16:
+    if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
+                         for r in rows) >= 16:
         raise ValueError("Remove a custom Multi-Path list before adding another (16 maximum).")
     if name == "list_destination":
         if not row or "server" not in args:
@@ -156,8 +164,14 @@ def edit_list(cfg, name, args, prepared=None):
     if name == "list_save" and sum(list_store.stats(r)[2] for r in rows) > max(list_store.MAX_TOTAL_BYTES, prior_bytes):
         raise ValueError("Custom Multi-Path lists exceed 32 MiB of total entries.")
     china = extras.china_info()
+    youtube = extras.youtube_info()
+    netflix = extras.netflix_info()
     if row.get("builtin") == "china" and row.get("server") and row.get("enabled", True) and not china["available"]:
         raise ValueError("Download China Rules before assigning a destination.")
+    if row.get("builtin") == "youtube" and row.get("server") and row.get("enabled", True) and not youtube["available"]:
+        raise ValueError("Download YouTube rules before assigning a destination.")
+    if row.get("builtin") == "netflix" and row.get("server") and row.get("enabled", True) and not netflix["available"]:
+        raise ValueError("Download Netflix rules before assigning a destination.")
     if not row.get("builtin") and not any(list_store.stats(row)[:2]):
         raise ValueError("Add at least one domain, IP address or CIDR.")
     if row.get("server") and row.get("enabled", True):
@@ -165,7 +179,7 @@ def edit_list(cfg, name, args, prepared=None):
         competing = [r for r in rows if r.get("enabled", True) and r.get("server")]
         if len(competing) > 1:
             list_store.check_overlap(extras.expand_lists({"lists": competing})["lists"], row["id"])
-    return {"id": row["id"], "list": list_summary(row, china)}
+    return {"id": row["id"], "list": list_summary(row, china, youtube, netflix)}
 
 
 def edit(cfg, name, args):
@@ -243,10 +257,21 @@ def edit(cfg, name, args):
             with state.lock("runtime"):
                 return proxies.action(cfg,name,args)
         return proxies.action(cfg,name,args)
-    elif name in ("china_update", "china_import"):
+    elif name in ("china_update", "china_import", "youtube_update", "netflix_update"):
+        if name == "netflix_update":
+            netflix = extras.update_netflix(cfg)
+            row = find(list_store.displayed(cfg["lists"]), list_store.NETFLIX_ID)
+            return {**netflix, "netflix":netflix,
+                    "list":list_summary(row, extras.china_info(), extras.youtube_info(), netflix)}
+        if name == "youtube_update":
+            youtube = extras.update_youtube(cfg)
+            row = find(list_store.displayed(cfg["lists"]), list_store.YOUTUBE_ID)
+            return {**youtube, "youtube":youtube,
+                    "list":list_summary(row, extras.china_info(), youtube, extras.netflix_info())}
         china = extras.update_china(cfg) if name == "china_update" else extras.import_china(cfg, args)
         row = find(list_store.displayed(cfg["lists"]), list_store.CHINA_ID)
-        return {**china, "china":china, "list":list_summary(row, china)}
+        return {**china, "china":china,
+                "list":list_summary(row, china, extras.youtube_info(), extras.netflix_info())}
     elif name in extras.ACTIONS:
         return extras.action(cfg,name,args)
     else:
@@ -282,8 +307,10 @@ def dispatch(name,args):
             row["id"] == result["id"] and row.get("server") and row.get("enabled", True)
             for config in (old, cfg) for row in config["lists"])
         reload_change = dirty and (not list_change or assigned_change)
-        active_china = name in ("china_update", "china_import") and cfg.get("enabled") and any(
-            row.get("builtin") == "china" and row.get("server") and row.get("enabled", True) for row in cfg["lists"])
+        active_china = name in ("china_update", "china_import", "youtube_update", "netflix_update") and cfg.get("enabled") and any(
+            row.get("builtin") == ("youtube" if name == "youtube_update" else
+                                   "netflix" if name == "netflix_update" else "china") and
+            row.get("server") and row.get("enabled", True) for row in cfg["lists"])
         force = active_china or name in ("apply","disable","proxy_tor","relay_save") or (dirty and name=="network_save")
         if dirty or force:
             validate(cfg)

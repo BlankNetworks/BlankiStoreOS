@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "updated": 1796618639,
+  "domains": 8,
+  "ipv4": 17205,
+  "ipv6": 17052,
+  "bytes": 100941,
+  "sha256": "3246a9dc211d942cdfff1f00e9c79e9ec5156ba70c50ea9fe6f45548ad3e38d4",
+  "artifactSha256": "de5f47cfddf7d051f5819312b16182ae8541dcaba985bde013eb14bf62e5078a",
+  "sources": [
+    {
+      "name": "YouTube-TV-Music-IP-Ranges.txt (user supplied)",
+      "entries": 34257
+    }
+  ]
+}

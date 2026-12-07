@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "updated": 1796619327,
+  "domains": 243,
+  "ipv4": 25,
+  "ipv6": 15,
+  "bytes": 1168,
+  "sha256": "7d1d85711163efc23632eb3a2401a96ec7fcc99324f6926955474b64856dd8cc",
+  "artifactSha256": "5fc6d7d3fb43f3f7b196a5af6102001fadb0e33993dd86eb648ceb08c944bf6e",
+  "sources": [
+    {
+      "name": "Netflix-Global-Domains-and-IP-Ranges.txt (user supplied)",
+      "entries": 283
+    }
+  ]
+}
