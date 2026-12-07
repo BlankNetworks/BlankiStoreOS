@@ -53,6 +53,8 @@ if [ -d /overlay ] && [ "$(free_kib /overlay)" -lt "$(( installer_kib * 3 + 3276
     echo "Insufficient writable overlay space to install Blank VPN & Proxy and its cores." >&2
     exit 1
 fi
+service_present_before=0
+[ ! -x /etc/init.d/blankvpn ] || service_present_before=1
 bundle=$(mktemp -d "$staging_root/blankvpn-install.XXXXXX")
 trap 'rm -rf "$bundle"' EXIT
 trap 'exit 1' INT TERM HUP
@@ -88,10 +90,23 @@ if ! command -v tor >/dev/null; then
 fi
 if [ "@MANAGER@" = apk ]; then
     apk_add_retry --allow-untrusted "$bundle"/*.apk
-    exit $?
+else
+    if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
+        opkg update
+    fi
+    opkg_install_retry "$bundle"/*.ipk
 fi
-if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
-    opkg update
+# A feed download may fail after the app post-install hook runs, then succeed
+# on retry. Bring the app up once dependencies are complete. Preserve an
+# intentionally disabled service on upgrades.
+[ -x /etc/init.d/blankvpn ] || { echo "Blank VPN service was not installed." >&2; exit 1; }
+if [ "$service_present_before" = 0 ]; then
+    /etc/init.d/blankvpn enable
 fi
-opkg_install_retry "$bundle"/*.ipk
+# rpcd may also have loaded the plugin before a missing Python dependency
+# arrived. Rebuild its registration after the final successful install.
+/etc/init.d/rpcd reload
+if /etc/init.d/blankvpn enabled; then
+    /etc/init.d/blankvpn start
+fi
 exit 0
