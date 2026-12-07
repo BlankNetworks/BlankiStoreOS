@@ -912,7 +912,7 @@ return view.extend({
 		const fixed = {
 			'030a8fd7-4a18-4a2b-9b82-a4e67c397102': { order: 0, name: 'China Rules', kind: 'china' },
 			'b8d4493f-1cf5-486d-92c5-c365ea3c7b13': { order: 1, name: 'Youtube + (TV & Music)', kind: 'youtube' },
-			'c86dbf82-a3ed-431d-a166-7c61f5dfa451': { order: 2, name: 'Netflix', kind: 'netflix' }
+			// Netflix is a normal editable list when saved by the user.
 		};
 		const lists = [...(this.data.lists || [])].sort((a, b) =>
 			(fixed[a.id]?.order ?? 3) - (fixed[b.id]?.order ?? 3));

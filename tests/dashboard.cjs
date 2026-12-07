@@ -36,9 +36,9 @@ async function runChecks(source, localeSource) {
 	state.china = { available: false };
 	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
 	const youtube = { id: 'b8d4493f-1cf5-486d-92c5-c365ea3c7b13', name: 'Youtube + (TV & Music)', builtin: 'youtube', managed: true, server: '', enabled: true };
-	const netflix = { id: 'c86dbf82-a3ed-431d-a166-7c61f5dfa451', name: 'Netflix', builtin: 'netflix', managed: true, server: '', enabled: true };
+	const netflix = { id: 'c86dbf82-a3ed-431d-a166-7c61f5dfa451', name: 'Netflix', managed: false,
+		server: '', enabled: true, domain_count: 243, cidr_count: 40 };
 	youtube.name = 'China Rules';
-	netflix.name = 'China Rules';
 	state.youtube = { available: true, domains: 8, ipv4: 17205, ipv6: 17052 };
 	state.netflix = { available: true, domains: 243, ipv4: 25, ipv6: 15 };
 	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
@@ -218,10 +218,10 @@ async function runChecks(source, localeSource) {
 		dropdown.dispatchEvent(new Event('change'));
 		assert(dropdown.value === value, title + ' destination unavailable: ' + value);
 	};
-	const fixedRows = Array.from(root.querySelectorAll('tbody tr')).slice(0, 3).map(n => n.querySelector('strong')?.textContent);
-	assert(fixedRows.join('|') === 'China Rules|Youtube + (TV & Music)|Netflix' &&
+	const fixedRows = Array.from(root.querySelectorAll('tbody tr')).slice(0, 2).map(n => n.querySelector('strong')?.textContent);
+	assert(fixedRows.join('|') === 'China Rules|Youtube + (TV & Music)' &&
 		rowAction('China Rules', 'Save').disabled,
-		'China, YouTube and Netflix must be the first three fixed Multi-Path services');
+		'China and YouTube must be the first two fixed Multi-Path services');
 	for (const title of fixedRows) {
 		assert(rowAction(title, 'Test') && (rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
 			rowAction(title, 'Download') &&
@@ -229,6 +229,8 @@ async function runChecks(source, localeSource) {
 			rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
 			'Every managed Multi-Path service needs Test, Update, Edit, Download and Details');
 	}
+	assert(rowAction('Netflix', 'Edit') && rowAction('Netflix', 'Remove') && !rowAction('Netflix', 'Update'),
+		'Netflix must behave as a normal editable and removable Multi-Path list.');
 	rowAction('China Rules', 'Edit').click(); await tick();
 	const managedBoxes = Array.from(root.querySelectorAll('textarea'));
 	assert(managedBoxes.length === 2 && root.textContent.includes('Exclude exact repository entries'),

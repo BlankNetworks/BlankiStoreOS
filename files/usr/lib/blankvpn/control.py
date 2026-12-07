@@ -34,7 +34,8 @@ def public_server(server):
 
 def list_summary(row, china, youtube=None, netflix=None):
     dn, cn, _ = list_store.stats(row)
-    managed = row["id"] in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
+    managed = (row.get("id"), row.get("builtin")) in (
+        (list_store.CHINA_ID, "china"), (list_store.YOUTUBE_ID, "youtube"))
     if managed:
         info = youtube if row["id"] == list_store.YOUTUBE_ID else netflix if row["id"] == list_store.NETFLIX_ID else china
         info = info or {'domains': 0, 'ipv4': 0, 'ipv6': 0}
@@ -124,12 +125,12 @@ def validate(cfg):
 def edit_list(cfg, name, args, prepared=None):
     rows = cfg["lists"]
     ident = args.get("id")
-    managed_id = ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
+    managed_id = ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID)
     if managed_id and name not in ("list_destination", "list_get", "list_save"):
         raise ValueError("Built-in Multi-Path lists cannot be removed.")
-    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID) and not any(row["id"] == ident for row in rows):
+    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID) and not any(row["id"] == ident for row in rows):
         rows.append(list_store.china_row() if ident == list_store.CHINA_ID else
-                    list_store.youtube_row() if ident == list_store.YOUTUBE_ID else list_store.netflix_row())
+                    list_store.youtube_row())
     if name == "list_delete":
         row = find(rows, ident)
         for policy in (cfg["network"], cfg.get("default_connection", {}),
@@ -146,7 +147,8 @@ def edit_list(cfg, name, args, prepared=None):
                 list_store.content(row, state.ETC)}
     prior_bytes = sum(list_store.stats(r)[2] for r in rows)
     row = find(rows, ident) if ident else {}
-    if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
+    previous = copy.deepcopy(row) if row else None
+    if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID)
                          for r in rows) >= 16:
         raise ValueError("Remove a custom Multi-Path list before adding another (16 maximum).")
     if name == "list_destination":
@@ -196,7 +198,15 @@ def edit_list(cfg, name, args, prepared=None):
         # Exclude unassigned lists before hydrating blobs and the managed snapshot.
         competing = [r for r in rows if r.get("enabled", True) and r.get("server")]
         if len(competing) > 1:
-            list_store.check_overlap(extras.expand_lists({"lists": competing})["lists"], row["id"])
+            expanded = [dict(item) for item in extras.expand_lists({"lists": competing})["lists"]]
+            if previous and previous.get("server") == row.get("server") and previous.get("enabled", True):
+                old = extras.expand_lists({"lists": [previous]})["lists"][0]
+                current = find(expanded, row["id"])
+                added_domains = set(current.get("domains", [])) - set(old.get("domains", []))
+                added_cidrs = set(current.get("cidrs", [])) - set(old.get("cidrs", []))
+                current["domains"] = sorted(added_domains)
+                current["cidrs"] = sorted(added_cidrs)
+            list_store.check_overlap(expanded, row["id"])
     return {"id": row["id"], "list": list_summary(row, china, youtube, netflix)}
 
 

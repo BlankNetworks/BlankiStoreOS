@@ -44,11 +44,11 @@ def netflix_row():
 def displayed(rows):
     by_id = {row["id"]: row for row in rows}
     managed = []
-    for default in (china_row(), youtube_row(), netflix_row()):
+    for default in (china_row(), youtube_row()):
         row = by_id.get(default["id"], {})
         managed.append({**row, "id": default["id"], "name": default["name"],
                         "builtin": default["builtin"]})
-    return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID, NETFLIX_ID)]
+    return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID)]
 
 
 def stats(row):

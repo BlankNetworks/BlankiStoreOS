@@ -71,16 +71,15 @@ def load():
                            config["tailscale_network"], *config["devices"]]:
                 policy["list_ids"] = [YOUTUBE_ID if item == prior else item for item in policy.get("list_ids", [])]
             break
-    if not any(row.get("id") == NETFLIX_ID for row in config.get("lists", [])):
-        for row in config.get("lists", []):
-            if row.get("builtin") or row.get("name", "").strip().lower() != "netflix":
-                continue
-            prior, server, enabled = row["id"], row.get("server", ""), row.get("enabled", True)
+    for row in config.get("lists", []):
+        if row.get("id") == NETFLIX_ID and row.get("builtin") == "netflix":
+            # Keep the destination and device references while turning the
+            # former managed snapshot into an ordinary editable list.
+            import extras
+            expanded = extras.expand_lists({"lists": [row]})["lists"][0]
             row.clear()
-            row.update(id=NETFLIX_ID, name="Netflix", builtin="netflix", enabled=enabled, server=server)
-            for policy in [config["network"], config.get("default_connection", {}),
-                           config["tailscale_network"], *config["devices"]]:
-                policy["list_ids"] = [NETFLIX_ID if item == prior else item for item in policy.get("list_ids", [])]
+            row.update({key: value for key, value in expanded.items()
+                        if key not in ("builtin", "include", "exclude")})
             break
     return config
 
