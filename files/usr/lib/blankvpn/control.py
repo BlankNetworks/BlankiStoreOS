@@ -18,7 +18,7 @@ import updater
 SAFE_SERVER = ("id","name","enabled","type","provider","core","protocol","host","port","kind","sources","country","lan_socks","location")
 BASE = {"mode","coverage","interfaces","server","kill_switch","list_ids"}
 DEVICE = {"bypass","name","enabled","interface","ip","ipv6","mac","mode","server","kill_switch","list_ids"}
-LIST = {"name","domains","cidrs","server","enabled","builtin"}
+LIST = {"name","domains","cidrs","server","enabled","builtin","include","exclude"}
 GROUP = {"name","servers","enabled"}
 
 def public_server(server):
@@ -41,7 +41,8 @@ def list_summary(row, china, youtube=None, netflix=None):
         dn, cn = info["domains"], info["ipv4"] + info["ipv6"]
     return {**{k: row[k] for k in ("id", "name", "builtin") if k in row},
             "enabled": row.get("enabled", True), "server": row.get("server", ""),
-            "managed": managed, "domain_count": dn, "cidr_count": cn}
+            "managed": managed, "domain_count": dn, "cidr_count": cn,
+            "include_count": len(row.get("include", [])), "exclude_count": len(row.get("exclude", []))}
 
 
 def public(fast=False):
@@ -78,12 +79,12 @@ def fields(args, allowed):
     for k in ("enabled","kill_switch","bypass"):
         if k in data and type(data[k]) is not bool:
             raise ValueError(k+" must be true or false")
-    for k in ("domains","cidrs","interfaces","list_ids","servers"):
+    for k in ("domains","cidrs","interfaces","list_ids","servers","include","exclude"):
         if k in data:
             if k != "list_ids" or data[k] is not None:
                 data[k] = strings(data[k])
     for k,v in data.items():
-        if k not in ("enabled","kill_switch","bypass","domains","cidrs","interfaces","list_ids","servers"):
+        if k not in ("enabled","kill_switch","bypass","domains","cidrs","interfaces","list_ids","servers","include","exclude"):
             if not isinstance(v,str) or len(v)>255:
                 raise ValueError("Invalid "+k)
             data[k] = v.strip()
@@ -108,6 +109,12 @@ def validate(cfg):
         if target in exits and exits[target].get("kind")=="tor" and "mode" in policy and policy.get("mode") in ("full","combined") and not policy.get("kill_switch"):
             raise ValueError("Enable the Kill Switch for Tor routing.")
     counts = [list_store.stats(row) for row in cfg["lists"]]
+    for row in cfg["lists"]:
+        if row.get("builtin"):
+            for key in ("include", "exclude"):
+                values = row.get(key, [])
+                if values != list_store.normalize_managed_edits(values):
+                    raise ValueError("A built-in Multi-Path edit contains invalid entries.")
     if sum(dn + cn for dn, cn, _ in counts) > list_store.MAX_TOTAL:
         raise ValueError("Custom Multi-Path lists exceed 250,000 total destinations.")
     # Blobs were checked before storing, and managed data on download. Validate the
@@ -117,8 +124,9 @@ def validate(cfg):
 def edit_list(cfg, name, args, prepared=None):
     rows = cfg["lists"]
     ident = args.get("id")
-    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID) and name not in ("list_destination", "list_get"):
-        raise ValueError("Built-in list entries are managed by the repository. Use the destination selector.")
+    managed_id = ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID)
+    if managed_id and name not in ("list_destination", "list_get", "list_save"):
+        raise ValueError("Built-in Multi-Path lists cannot be removed.")
     if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.NETFLIX_ID) and not any(row["id"] == ident for row in rows):
         rows.append(list_store.china_row() if ident == list_store.CHINA_ID else
                     list_store.youtube_row() if ident == list_store.YOUTUBE_ID else list_store.netflix_row())
@@ -132,6 +140,8 @@ def edit_list(cfg, name, args, prepared=None):
         return {"id": ident}
     if name == "list_get":
         row = find(rows, ident)
+        if args.get("overrides") and row.get("builtin"):
+            return {"list": {**row, "include": row.get("include", []), "exclude": row.get("exclude", [])}}
         return {"list": extras.expand_lists({"lists": [row]})["lists"][0] if row.get("builtin") else
                 list_store.content(row, state.ETC)}
     prior_bytes = sum(list_store.stats(r)[2] for r in rows)
@@ -143,7 +153,15 @@ def edit_list(cfg, name, args, prepared=None):
         if not row or "server" not in args:
             raise ValueError("Choose a saved Multi-Path list and destination.")
         data = fields(args, {"server"})
+    elif managed_id:
+        data = fields(args, {"include", "exclude"})
+        if "include" not in data or "exclude" not in data:
+            raise ValueError("Send both added and excluded entries when editing a built-in list.")
+        data["include"] = list_store.normalize_managed_edits(data["include"])
+        data["exclude"] = list_store.normalize_managed_edits(data["exclude"])
     else:
+        if "include" in args or "exclude" in args:
+            raise ValueError("Use additions and exclusions only for a built-in Multi-Path list.")
         data = fields(args, LIST)
         if not data.get("name", row.get("name")):
             raise ValueError("Enter a name")

@@ -491,8 +491,8 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
                     expanded.append(row)
                     continue
                 snapshot = json.loads(_bounded_gzip(path.read_bytes(), 24 * 1024 * 1024))
-            row = dict(row, domains=list(dict.fromkeys([*row.get('domains', []), *snapshot['domains']])),
-                       cidrs=list(dict.fromkeys([*row.get('cidrs', []), *snapshot['networks']])))
+            row = list_store.apply_managed_edits(row, [*row.get('domains', []), *snapshot['domains']],
+                                                [*row.get('cidrs', []), *snapshot['networks']])
         elif row.get('builtin') == 'youtube':
             if youtube_snapshot is None:
                 _, path = _youtube_files()
@@ -502,7 +502,8 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
                     expanded.append(row)
                     continue
                 youtube_snapshot = json.loads(_bounded_gzip(path.read_bytes(), 8 * 1024 * 1024))
-            row = dict(row, domains=youtube_snapshot['domains'], cidrs=youtube_snapshot['networks'])
+            row = list_store.apply_managed_edits(row, [*row.get('domains', []), *youtube_snapshot['domains']],
+                                                [*row.get('cidrs', []), *youtube_snapshot['networks']])
         elif row.get('builtin') == 'netflix':
             if netflix_snapshot is None:
                 _, path = _netflix_files()
@@ -512,7 +513,8 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
                     expanded.append(row)
                     continue
                 netflix_snapshot = json.loads(_bounded_gzip(path.read_bytes(), 8 * 1024 * 1024))
-            row = dict(row, domains=netflix_snapshot['domains'], cidrs=netflix_snapshot['networks'])
+            row = list_store.apply_managed_edits(row, [*row.get('domains', []), *netflix_snapshot['domains']],
+                                                [*row.get('cidrs', []), *netflix_snapshot['networks']])
         expanded.append(row)
     return {**config, 'lists': expanded}
 

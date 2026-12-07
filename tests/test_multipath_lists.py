@@ -44,9 +44,10 @@ class MultiPathListTests(unittest.TestCase):
         self.assertEqual(response["list"]["cidr_count"], 1)
         self.assertEqual(response["list"]["domain_count"], 1)
         self.assertEqual(state.load()["lists"][0]["server"], "direct")
-        for action in ("list_save", "list_delete"):
-            with self.assertRaisesRegex(ValueError, "managed"):
-                control.dispatch(action, {"id": ident, "domains": ["hijack.test"]})
+        with self.assertRaisesRegex(ValueError, "Send both"):
+            control.dispatch("list_save", {"id": ident, "domains": ["hijack.test"]})
+        with self.assertRaisesRegex(ValueError, "cannot be removed"):
+            control.dispatch("list_delete", {"id": ident})
         control.dispatch("list_destination", {"id": ident, "server": ""})
         self.assertEqual(control.public(fast=True)["lists"][0]["server"], "")
 
@@ -91,7 +92,7 @@ class MultiPathListTests(unittest.TestCase):
                                            'builtin': 'china', 'enabled': True, 'server': 'direct',
                                            'domains': ['example.cn'], 'cidrs': ['8.0.0.0/8']}]))
             self.assertEqual(choices[0]['id'], list_store.YOUTUBE_ID)
-            with self.assertRaisesRegex(ValueError, 'managed'):
+            with self.assertRaisesRegex(ValueError, 'cannot be removed'):
                 control.dispatch('list_delete', {'id': list_store.YOUTUBE_ID})
 
     def test_netflix_snapshot_migration_and_fixed_row(self):
@@ -112,8 +113,46 @@ class MultiPathListTests(unittest.TestCase):
             self.assertEqual(migrated['devices'][0]['list_ids'], [list_store.NETFLIX_ID])
             expanded = extras.expand_lists({'lists': migrated['lists']})['lists'][0]
             self.assertEqual((len(expanded['domains']), len(expanded['cidrs'])), (243, 40))
-            with self.assertRaisesRegex(ValueError, 'managed'):
+            with self.assertRaisesRegex(ValueError, 'cannot be removed'):
                 control.dispatch('list_delete', {'id': list_store.NETFLIX_ID})
+
+    def test_managed_additions_and_exclusions_survive_snapshot_update(self):
+        self.etc.mkdir()
+        snapshot = self.etc / "china-rules.json.gz"
+        snapshot.write_bytes(gzip.compress(b'{"domains":["example.cn"],"networks":["203.0.113.0/24"]}'))
+        state.save(self.etc / "config.json", state.defaults())
+        ident = list_store.CHINA_ID
+        control.dispatch("list_save", {"id": ident, "include": ["extra.cn", "198.51.100.0/24"],
+                                       "exclude": ["example.cn", "203.0.113.0/24"]})
+        stored = state.load()["lists"][0]
+        self.assertEqual(stored["include"], ["extra.cn", "198.51.100.0/24"])
+        self.assertEqual(control.dispatch("list_get", {"id": ident, "overrides": True})["list"]["exclude"],
+                         ["example.cn", "203.0.113.0/24"])
+        current = control.dispatch("list_get", {"id": ident})["list"]
+        self.assertEqual((current["domains"], current["cidrs"]), (["extra.cn"], ["198.51.100.0/24"]))
+        snapshot.write_bytes(gzip.compress(b'{"domains":["example.cn","new.cn"],"networks":["203.0.113.0/24"]}'))
+        after = control.dispatch("list_get", {"id": ident})["list"]
+        self.assertEqual((after["domains"], after["cidrs"]), (["new.cn", "extra.cn"], ["198.51.100.0/24"]))
+        with patch.object(extras, "_interfaces", return_value={"lan": "br-lan"}):
+            exported = control.dispatch("backup_export", {})
+            state.save(self.etc / "config.json", state.defaults())
+            preview = control.dispatch("backup_preview", exported)
+            control.dispatch("backup_restore", {**exported, **preview})
+        restored = control.dispatch("list_get", {"id": ident, "overrides": True})["list"]
+        self.assertEqual(restored["include"], ["extra.cn", "198.51.100.0/24"])
+        self.assertEqual(restored["exclude"], ["example.cn", "203.0.113.0/24"])
+        with self.assertRaisesRegex(ValueError, "1,000"):
+            control.dispatch("list_save", {"id": ident, "include": [f"site{i}.cn" for i in range(1001)], "exclude": []})
+
+    def test_youtube_and_netflix_edits_apply_to_their_repository_base(self):
+        rows = [dict(list_store.youtube_row(), include=["music.example.com"], exclude=["youtube.com"]),
+                dict(list_store.netflix_row(), include=["tv.example.com"], exclude=["netflix.com"])]
+        expanded = extras.expand_lists({"lists": rows},
+            youtube_snapshot={"domains": ["youtube.com", "googlevideo.com"], "networks": ["203.0.113.0/24"]},
+            netflix_snapshot={"domains": ["netflix.com", "nflxvideo.net"], "networks": []})["lists"]
+        self.assertEqual(expanded[0]["domains"], ["googlevideo.com", "music.example.com"])
+        self.assertEqual(expanded[0]["cidrs"], ["203.0.113.0/24"])
+        self.assertEqual(expanded[1]["domains"], ["nflxvideo.net", "tv.example.com"])
 
     def test_legacy_china_list_keeps_manual_entries_and_policy(self):
         self.etc.mkdir()

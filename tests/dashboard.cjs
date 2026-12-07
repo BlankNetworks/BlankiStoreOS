@@ -82,8 +82,16 @@ async function runChecks(source, localeSource) {
 				}
 				return { ok: true, id: list.id, list: { ...list } };
 			}
-			if (name === 'list_get') return { ok: true, list: { ...state.lists.find(l => l.id === args.id), ...listEntries.get(args.id) } };
+			if (name === 'list_get') return { ok: true, list: args.overrides
+				? { ...state.lists.find(l => l.id === args.id), include: state.lists.find(l => l.id === args.id).include || [],
+					exclude: state.lists.find(l => l.id === args.id).exclude || [] }
+				: { ...state.lists.find(l => l.id === args.id), ...listEntries.get(args.id) } };
 			if (name === 'list_save') {
+				if (args.include && args.exclude) {
+					const saved = state.lists.find(l => l.id === args.id);
+					saved.include = args.include; saved.exclude = args.exclude;
+					return { ok: true, id: saved.id, list: { ...saved } };
+				}
 				const list = { id: args.id || 'fixture-list', name: args.name, server: args.server, enabled: true, domain_count: args.domains.length, cidr_count: args.cidrs.length };
 				listEntries.set(list.id, { domains: args.domains, cidrs: args.cidrs });
 				state.lists = [...state.lists.filter(l => l.id !== list.id), list];
@@ -218,10 +226,18 @@ async function runChecks(source, localeSource) {
 		assert(rowAction(title, 'Test') && (rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
 			rowAction(title, 'Download') &&
 			row(title).querySelector('details summary')?.textContent === 'Details' &&
-			!rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
-			'Every managed Multi-Path service needs Test, Update, Download and Details');
+			rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
+			'Every managed Multi-Path service needs Test, Update, Edit, Download and Details');
 	}
-	assert(!rowAction('China Rules', 'Edit') && !rowAction('China Rules', 'Remove'), 'Managed China row content can be overwritten');
+	rowAction('China Rules', 'Edit').click(); await tick();
+	const managedBoxes = Array.from(root.querySelectorAll('textarea'));
+	assert(managedBoxes.length === 2 && root.textContent.includes('Exclude exact repository entries'),
+		'Editing a managed list must expose additions and exact exclusions.');
+	managedBoxes[0].value = 'extra.cn'; managedBoxes[1].value = 'example.cn';
+	click('Save edits'); await tick();
+	assert(calls.some(c => c.name === 'list_save' && c.args.id === china.id &&
+		c.args.include[0] === 'extra.cn' && c.args.exclude[0] === 'example.cn'),
+		'Built-in list edits were not saved as persistent additions and exclusions.');
 	chooseDestination('China Rules', 'p1030');
 	rowAction('China Rules', 'Save').click();
 	assert(root.textContent.includes('Get the managed rules before assigning'), 'Missing China snapshot was silently assigned');

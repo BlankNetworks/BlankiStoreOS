@@ -921,7 +921,7 @@ return view.extend({
 		const netflix = this.data.netflix || {};
 		const draft = this.listDestinations || (this.listDestinations = new Map());
 		const edit = el('div', {});
-		const get = async id => (await this.api('list_get', { id })).list;
+		const get = async (id, overrides = false) => (await this.api('list_get', { id, overrides })).list;
 		const entries = value => value.split(/\r?\n/).filter(line => !line.trim().startsWith('#'))
 			.flatMap(line => line.split(',')).map(token => token.trim()).filter(Boolean);
 		const exportList = (name, values) => download((name.trim().replace(/[^a-z0-9_.-]+/gi, '-') || 'multi-path') + '.txt',
@@ -966,6 +966,19 @@ return view.extend({
 			if (item.id) node.lastElementChild.append(button('Cancel edit', () => edit.replaceChildren(editor({}))));
 			return section(item.id ? 'Edit Multi-Path list' : 'Add Multi-Path list', node);
 		};
+		const managedEditor = item => {
+			const added = area((item.include || []).join('\n'), 5);
+			const excluded = area((item.exclude || []).join('\n'), 5);
+			for (const box of [added, excluded]) box.maxLength = 128 * 1024;
+			return section('Edit ' + (fixed[item.id]?.name || item.name),
+				form(() => this.mutate('list_save', {
+					id: item.id, include: entries(added.value), exclude: entries(excluded.value)
+				}, 'Built-in list edits saved.'), 'Save edits',
+					field('Add domains, IP addresses or CIDRs', added, true),
+					field('Exclude exact repository entries', excluded, true),
+					el('p', {}, 'Updates refresh the repository list and keep these edits. An exclusion must match a downloaded entry exactly; Download shows the effective list.'),
+					button('Cancel edit', () => edit.replaceChildren())));
+		};
 		if (this.write) edit.append(editor({}));
 		const many = lists.length * ((this.data.servers || []).length + (this.data.groups || []).length) > 2000;
 		const rows = lists.map(item => {
@@ -991,6 +1004,9 @@ return view.extend({
 					: 'Last update failed: ' + info.error);
 				if (info.available) {
 					lines.push('Entries: ' + stats.join(' · ') + '.');
+					if (item.include_count || item.exclude_count) lines.push('Saved edits: ' +
+						(item.include_count || 0) + ' added, ' + (item.exclude_count || 0) +
+						' excluded. Download shows the effective list.');
 					lines.push(isYoutube ? 'Includes the existing YouTube domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: isNetflix ? 'Includes Netflix domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: 'Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
@@ -1037,6 +1053,10 @@ return view.extend({
 				if (managed) {
 					controls.push(button(info.available ? 'Update' : 'Get Rules', () => isYoutube ? this.youtubeUpdate()
 						: isNetflix ? this.netflixUpdate() : this.chinaUpdate()));
+					controls.push(button('Edit', () => this.work(async () => {
+						edit.replaceChildren(managedEditor(await get(item.id, true)));
+						edit.scrollIntoView({ block: 'nearest' });
+					}, false, 'List edits loaded.')));
 					controls.push(button('Download', () => this.work(async () => {
 						const full = await get(item.id);
 						exportList(title, [...(full.domains || []), ...(full.cidrs || [])]);

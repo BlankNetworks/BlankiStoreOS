@@ -19,6 +19,8 @@ MAX_COUNT = 50000
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TOTAL = 250000
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_MANAGED_EDITS = 1000
+MAX_MANAGED_EDIT_BYTES = 131072
 
 
 class ListOverlapError(ValueError):
@@ -77,6 +79,33 @@ def normalize(domains, cidrs):
     if dn + cn > MAX_COUNT or size > MAX_BYTES:
         raise ValueError("A Multi-Path list can contain up to 50,000 destinations and 8 MiB of entries.")
     return row
+
+
+def normalize_managed_edits(values):
+    """Store only user changes; repository snapshots remain the base list."""
+    if not isinstance(values, list) or len(values) > MAX_MANAGED_EDITS or not all(isinstance(v, str) for v in values):
+        raise ValueError("A built-in list can have up to 1,000 edited entries.")
+    if sum(len(v.encode()) + 1 for v in values) > MAX_MANAGED_EDIT_BYTES:
+        raise ValueError("Built-in list edits cannot exceed 128 KiB.")
+    if not values:
+        return []
+    domains, cidrs = [], []
+    for value in values:
+        if "/" in value or re.fullmatch(r"\d+\.\d+\.\d+\.\d+", value) or ":" in value:
+            cidrs.append(value)
+        else:
+            domains.append(value)
+    normalized = normalize(domains, cidrs)
+    return normalized["domains"] + normalized["cidrs"]
+
+
+def apply_managed_edits(row, domains, cidrs):
+    removed = set(row.get("exclude", []))
+    added = row.get("include", [])
+    entries = dict.fromkeys([*domains, *cidrs, *added])
+    effective = [value for value in entries if value not in removed]
+    return {**row, "domains": [v for v in effective if "/" not in v],
+            "cidrs": [v for v in effective if "/" in v]}
 
 
 def check_overlap(rows, edited_id):
