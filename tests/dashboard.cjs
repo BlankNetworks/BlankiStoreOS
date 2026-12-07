@@ -207,7 +207,8 @@ async function runChecks(source, localeSource) {
 		rowAction('China Rules', 'Save').disabled,
 		'China, YouTube and Netflix must be the first three fixed Multi-Path services');
 	for (const title of fixedRows) {
-		assert(rowAction(title, 'Test') && rowAction(title, 'Update') && rowAction(title, 'Download') &&
+		assert(rowAction(title, 'Test') && (rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
+			rowAction(title, 'Download') &&
 			row(title).querySelector('details summary')?.textContent === 'Details' &&
 			!rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
 			'Every managed Multi-Path service needs Test, Update, Download and Details');
@@ -215,7 +216,7 @@ async function runChecks(source, localeSource) {
 	assert(!rowAction('China Rules', 'Edit') && !rowAction('China Rules', 'Remove'), 'Managed China row content can be overwritten');
 	chooseDestination('China Rules', 'p1030');
 	rowAction('China Rules', 'Save').click();
-	assert(root.textContent.includes('Get China Rules before assigning'), 'Missing China snapshot was silently assigned');
+	assert(root.textContent.includes('Get the managed rules before assigning'), 'Missing China snapshot was silently assigned');
 	const originalFetch = window.fetch;
 	window.fetch = async url => ({ ok: true, url, json: async () => url.includes('/commits/')
 		? { sha: 'a'.repeat(40) } : { encoding: 'base64', content: btoa(url.includes('manifest.json') ? '{}' : 'snapshot') } });
