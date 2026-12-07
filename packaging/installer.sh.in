@@ -66,6 +66,16 @@ apk_add_retry() {
         attempt=$((attempt + 1))
     done
 }
+opkg_install_retry() {
+    attempt=1
+    while ! opkg install "$@"; do
+        if [ "$attempt" -ge 3 ]; then return 1; fi
+        echo "Package feed download failed; refreshing and retrying ($attempt/3)." >&2
+        opkg update || :
+        sleep "$((attempt * 3))"
+        attempt=$((attempt + 1))
+    done
+}
 # Full Tor provides tor-basic. Installing the provider first avoids opkg
 # selecting both variants for tor-geoip. Preserve a pre-existing Tor daemon.
 if ! command -v tor >/dev/null; then
@@ -73,7 +83,7 @@ if ! command -v tor >/dev/null; then
         apk_add_retry tor
     else
         if ! opkg --noaction install tor >/dev/null 2>&1; then opkg update; fi
-        opkg install tor
+        opkg_install_retry tor
     fi
 fi
 if [ "@MANAGER@" = apk ]; then
@@ -83,5 +93,5 @@ fi
 if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
     opkg update
 fi
-opkg install "$bundle"/*.ipk
+opkg_install_retry "$bundle"/*.ipk
 exit 0
