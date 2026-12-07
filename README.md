@@ -14,6 +14,8 @@ The custom list presets are **Hulu** and **WhatsApp**. WeChat is already covered
 
 If saving a Multi-Path destination reports an overlap, open **Details** in the error. It names your entry, the other routed list, and its matching entry. Narrow a broad suffix such as `.uk` if it claims a site in another list. A rejected save leaves current routes unchanged.
 
+**Checking a service route:** A domain list needs the client's DNS query and its current resolved address. Cached or encrypted DNS can bypass address learning; a CDN CNAME may resolve to a final hostname outside a narrow list. Add the exact final hostname or an observed, justified IP when needed, then verify the client's actual routed connection. Local and Tailscale clients use the same service only when its scope includes both. The [OPNsense British TV test](https://github.com/BlankNetworks/OPNSenseBlankVPN/blob/main/VALIDATION.md#british-tv-multi-path-live-routing-2026-12-07) illustrates this diagnosis; it is not an iStoreOS live test.
+
 
 ## Download here
 
