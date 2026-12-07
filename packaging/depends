@@ -3,6 +3,7 @@ luci-base
 rpcd
 firewall4
 ip-full
+conntrack
 curl
 ca-bundle
 python3

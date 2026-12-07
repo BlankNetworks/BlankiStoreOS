@@ -99,6 +99,11 @@ def validate(cfg):
             if iface(item) in WAN_NAMES:
                 raise ValueError("Choose a LAN or VLAN for Blank VPN coverage")
         active_rules.append((n, n.get("enabled", not ts) and n.get("coverage") == "whole"))
+    default = cfg.get("default_connection", {"mode": "off"})
+    active_rules.append((default, cfg.get("network", {}).get("enabled", False) and
+        cfg.get("network", {}).get("coverage", "devices") == "devices"))
+    if default.get("mode") == "multipath" and default.get("kill_switch"):
+        raise ValueError("Choose a base server before enabling the default Kill Switch for Multi-Path")
     for r in cfg.get("devices", []):
         scope = "tailscale_network" if r.get("interface") == "tailscale0" else "network"
         active_rules.append((r, r.get("enabled", True) and cfg.get(scope, {}).get("enabled", scope == "network")))
@@ -216,7 +221,73 @@ def policies(cfg, devs):
                                not r.get("ipv6") and ":" not in (r.get("ip") or "") for r in devices)
                 if unknown6:
                     result.append((f'iifname "{devs[name]}" meta nfproto ipv6', {"mode": "blocked"}))
+            if not ts:
+                default = cfg.get("default_connection", {"mode": "off"})
+                if default.get("mode", "off") != "off":
+                    result.extend((f'iifname "{devs[n]}"', default) for n in names)
     return result
+
+
+def reset_saved_connections(before, after, action, result):
+    """Retire only clients affected by a saved policy change after nft is active."""
+    sources = set()
+    device_action = action in {"device_save", "device_delete"}
+    if device_action:
+        ident = result.get("id") or result.get("deleted_id")
+        for cfg in (before, after):
+            for row in cfg.get("devices", []):
+                if row.get("id") == ident:
+                    sources.update(row.get(key) for key in ("ip", "ipv6") if row.get(key))
+        if not sources:
+            mac = next((row.get("mac") for cfg in (before, after) for row in cfg.get("devices", [])
+                if row.get("id") == ident and row.get("mac")), None)
+            if mac:
+                snapshot = state.read(state.RUN / "inventory.json", {})
+                sources.update(row.get("ip") for row in snapshot.get("discovered", [])
+                    if row.get("mac", "").lower() == mac.lower() and row.get("ip"))
+    else:
+        scopes = ("network",) if action == "default_connection_save" else ("network", "tailscale_network")
+        snapshot = state.read(state.RUN / "inventory.json", {})
+        interfaces = {row.get("name"): row for row in snapshot.get("interfaces", [])}
+        for cfg in (before, after):
+            for scope in scopes:
+                net = cfg.get(scope, {})
+                if not net.get("enabled", False):
+                    continue
+                if scope == "tailscale_network":
+                    sources.update(("100.64.0.0/10", "fd7a:115c:a1e0::/48"))
+                    continue
+                for name in net.get("interfaces", []):
+                    row = interfaces.get(name, {})
+                    for address in row.get("addresses", []):
+                        try:
+                            network = ipaddress.ip_interface(address).network
+                        except ValueError:
+                            continue
+                        if (network.version == 4 and network.prefixlen >= 8) or (network.version == 6 and network.prefixlen >= 32):
+                            sources.add(str(network))
+    failed = []
+    for source in sorted(sources):
+        try:
+            address = ipaddress.ip_network(source, strict=False)
+        except ValueError:
+            continue
+        family = "ipv4" if address.version == 4 else "ipv6"
+        response = command(["conntrack", "-D", "-f", family, "--orig-src", str(address)], check=False)
+        if response.returncode not in (0, 1):
+            failed.append(source)
+    if failed:
+        raise RuntimeError("Previous connections could not be reset for " + ", ".join(failed[:4]))
+    for path in sorted(RUN.glob("dns-*.pid")):
+        try:
+            port = int(path.stem[4:])
+        except ValueError:
+            continue
+        pid = process_id(port)
+        if pid:
+            # A HUP clears this managed dnsmasq cache without restarting DNS.
+            os.kill(pid, signal.SIGHUP)
+    return len(sources)
 
 
 def uses_list(rule, group):

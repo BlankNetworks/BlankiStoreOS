@@ -15,6 +15,7 @@ def defaults():
     base = {"coverage": "devices", "interfaces": ["lan"], "mode": "off",
             "server": "", "kill_switch": True, "enabled": False}
     return {"format": 1, "enabled": False, "network": base,
+            "default_connection": {"mode": "off", "server": "", "kill_switch": False},
             "tailscale_network": dict(base, enabled=False, interfaces=["tailscale0"]),
             "servers": [], "devices": [], "groups": [], "lists": [], "subscriptions": []}
 

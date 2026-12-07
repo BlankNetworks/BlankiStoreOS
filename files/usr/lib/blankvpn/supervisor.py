@@ -50,6 +50,8 @@ def assignments(cfg):
         names = ["tailscale0"] if tail else net.get("interfaces",[])
         policies = [net] if net.get("coverage")=="whole" else [
             d for d in cfg["devices"] if d.get("enabled",True) and d.get("interface","lan") in names]
+        if not tail and net.get("coverage") != "whole" and cfg.get("default_connection", {}).get("mode") != "off":
+            policies.append(cfg["default_connection"])
         for r in policies:
             mode = r.get("mode","off")
             if mode in ("full","combined"):

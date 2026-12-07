@@ -39,6 +39,18 @@ class ControlTests(unittest.TestCase):
         control.edit(cfg,"disable",{})
         self.assertFalse(any(cfg[k]["enabled"] for k in ("network","tailscale_network")))
 
+    def test_default_connection_is_durable_and_validated(self):
+        cfg = state.defaults()
+        cfg["servers"] = [{"id": "s", "kind": "vpn", "name": "Saved"}]
+        control.edit(cfg, "default_connection_save", {"mode": "full", "server": "s", "kill_switch": True})
+        control.validate(cfg)
+        state.save(state.ETC / "config.json", cfg)
+        self.assertEqual(state.load()["default_connection"]["server"], "s")
+        self.assertEqual(control.public(fast=True)["default_connection"]["mode"], "full")
+        control.edit(cfg, "default_connection_save", {"mode": "off"})
+        self.assertEqual(cfg["default_connection"]["server"], "")
+        self.assertFalse(cfg["default_connection"]["kill_switch"])
+
     def test_private_config_and_no_public_credentials(self):
         c = state.defaults()
         c["servers"] = [dict(id="s1",name="Example",kind="vpn",private={"password":"never_return"},

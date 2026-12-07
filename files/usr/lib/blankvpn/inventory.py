@@ -28,6 +28,11 @@ def collect():
                 continue
             addresses.append(str(subnet))
             subnets.append((subnet.network, name))
+        for ip in row.get("ipv6-address", []):
+            try:
+                addresses.append(str(ipaddress.ip_interface("%s/%s" % (ip["address"], ip["mask"]))))
+            except (KeyError, ValueError):
+                continue
         interfaces.append({"name": name, "device": device, "addresses": addresses})
         by_device[device] = name
     hosts = {}

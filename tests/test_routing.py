@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import unittest
+import signal
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -35,6 +36,37 @@ class Routing(unittest.TestCase):
         self.assertIn("server=/example.com/\n", next(iter(dns)))
         self.assertNotIn("1.1.1.1@bv1", next(iter(dns)))
         self.assertIn("server=10.64.0.1@wg0", next(iter(dns)))
+
+    def test_default_connection_follows_explicit_device_rule(self):
+        self.cfg["network"].update(coverage="devices", enabled=True)
+        self.cfg["default_connection"] = {"mode": "combined", "server": "west", "kill_switch": True}
+        self.cfg["devices"] = [{"interface": "lan", "ip": "192.168.1.20", "mode": "off"}]
+        nft, _, _ = self.render()
+        explicit = 'iifname "br-lan" ip saddr 192.168.1.20 goto'
+        fallback = 'iifname "br-lan" goto'
+        self.assertLess(nft.index(explicit), nft.index(fallback))
+        self.assertIn('meta nfproto ipv4 meta mark set', nft)
+        self.assertEqual(len([s for s, _ in r.policies(self.cfg, self.devs) if s == 'iifname "br-lan"']), 1)
+
+    def test_saved_connection_reset_is_scoped(self):
+        before = {"network": {"enabled": True, "interfaces": ["lan"]}, "devices": []}
+        after = dict(before, default_connection={"mode": "full", "server": "west"})
+        snapshot = {"interfaces": [{"name": "lan", "addresses": ["192.168.1.1/24", "2001:db8:1::1/64"]}]}
+        with patch.object(r.state, "read", return_value=snapshot), patch.object(r, "command",
+                return_value=SimpleNamespace(returncode=0)) as call:
+            self.assertEqual(r.reset_saved_connections(before, after, "default_connection_save", {}), 2)
+        targets = [item.args[0][-1] for item in call.call_args_list]
+        self.assertEqual(set(targets), {"192.168.1.0/24", "2001:db8:1::/64"})
+
+    def test_saved_connection_flushes_only_managed_dns(self):
+        with tempfile.TemporaryDirectory() as temp:
+            run = Path(temp)
+            (run / "dns-45550.pid").write_text("123")
+            with patch.object(r, "RUN", run), patch.object(r, "process_id", return_value=123) as pid, \
+                    patch.object(r.os, "kill") as kill:
+                r.reset_saved_connections({"devices": []}, {"devices": []}, "device_save", {})
+            pid.assert_called_once_with(45550)
+            kill.assert_called_once_with(123, signal.SIGHUP)
 
     def test_match_order_lifecycle(self):
         first, _, dns = self.render()

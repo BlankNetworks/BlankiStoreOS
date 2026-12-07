@@ -52,7 +52,7 @@ def public(fast=False):
     china = extras.china_info()
     return {**snapshot, "china":china, "ok": True, "version": state.VERSION,
             "update":updater.status(), "tor_update":updater.tor_status(),
-            **{k:cfg[k] for k in ("enabled","network","tailscale_network","devices","groups")},
+            **{k:cfg[k] for k in ("enabled","network","default_connection","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
             "lists":[list_summary(row, china) for row in list_store.displayed(cfg["lists"])],
             "subscriptions":proxies.public_subscriptions(cfg),
@@ -96,7 +96,8 @@ def validate(cfg):
         members = group.get("servers",[])
         if not members or any(m not in exits or exits[m].get("kind")=="tor" for m in members):
             raise ValueError("Groups require saved VPN or proxy servers. Remove group references before deleting a server.")
-    for policy in [cfg["network"], cfg["tailscale_network"], *cfg["devices"], *cfg["lists"]]:
+    for policy in [cfg["network"], cfg.get("default_connection", {"mode": "off"}),
+                   cfg["tailscale_network"], *cfg["devices"], *cfg["lists"]]:
         target = policy.get("server")
         if target and target not in ("blocked","direct") and target not in exits and target not in groups:
             raise ValueError("A routing assignment uses this exit. Change the assignment before removing it.")
@@ -118,7 +119,8 @@ def edit_list(cfg, name, args, prepared=None):
         rows.append(list_store.china_row())
     if name == "list_delete":
         row = find(rows, ident)
-        for policy in (cfg["network"], cfg["tailscale_network"], *cfg["devices"]):
+        for policy in (cfg["network"], cfg.get("default_connection", {}),
+                       cfg["tailscale_network"], *cfg["devices"]):
             if ident in policy.get("list_ids", []):
                 policy["list_ids"] = [key for key in policy["list_ids"] if key != ident]
         rows.remove(row)
@@ -187,6 +189,17 @@ def edit(cfg, name, args):
             enabled = fields(args, {"enabled"})["enabled"]
             net["enabled"] = enabled
             cfg["enabled"] = cfg["network"].get("enabled",False) or cfg["tailscale_network"].get("enabled",False)
+    elif name == "default_connection_save":
+        if cfg["network"].get("coverage", "devices") != "devices":
+            raise ValueError("Choose individual device coverage before setting a default connection.")
+        cfg["default_connection"].update(fields(args, {"mode", "server", "kill_switch", "list_ids"}))
+        if cfg["default_connection"].get("mode") in ("off", "blocked", "multipath"):
+            cfg["default_connection"]["server"] = ""
+        if cfg["default_connection"].get("mode") in ("off", "blocked"):
+            cfg["default_connection"]["kill_switch"] = False
+            cfg["default_connection"].pop("list_ids", None)
+        if cfg["default_connection"].get("list_ids") is None:
+            cfg["default_connection"].pop("list_ids", None)
     elif name in ("list_save","list_destination","list_get","list_delete"):
         return edit_list(cfg, name, args)
     elif name in ("device_save","group_save"):
@@ -207,6 +220,8 @@ def edit(cfg, name, args):
     elif name in ("device_delete","group_delete","server_delete"):
         rows = cfg[name.split("_")[0]+"s"]
         rows.remove(find(rows,args.get("id")))
+        if name == "device_delete":
+            return {"deleted_id": args.get("id")}
     elif name == "inventory_refresh":
         state.save(state.RUN / state.PUBLIC_STATUS,public())
     elif name == "server_delete_many":
@@ -289,6 +304,12 @@ def dispatch(name,args):
             if rt.get("revision")==rev:
                 if rt.get("errors"):
                     raise ValueError("Settings saved. " + " ".join(rt["errors"])[:440])
+                if dirty and name in {"device_save", "device_delete", "default_connection_save",
+                                      "list_save", "list_destination", "list_delete", "network_save", "group_save", "group_delete"}:
+                    try:
+                        result["connections_reset"] = routing.reset_saved_connections(old, cfg, name, result)
+                    except (OSError, RuntimeError) as error:
+                        result["warning"] = str(error)[:240]
                 return result
             time.sleep(.3)
         raise ValueError("Settings saved. The routing service has not confirmed this change yet.")

@@ -1029,7 +1029,7 @@ return view.extend({
 		return section('Multi-Path Settings', edit, el('h3', {}, 'Saved Multi-Path lists'),
 			table(['List', 'Destination', 'Routing', 'Test result', 'Actions'], rows, 'No saved lists.'));
 	},
-	ruleFields: function(rule) {
+	ruleFields: function(rule, allowBareKill = true) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
 		const kill = check(rule.kill_switch !== false), filter = check(Array.isArray(rule.list_ids));
 		const lists = (this.data.lists || []).map(list => [list, check((rule.list_ids || []).includes(list.id))]);
@@ -1039,7 +1039,7 @@ return view.extend({
 		const update = () => {
 			const useExit = ['full', 'combined'].includes(mode.value), useLists = ['multipath', 'combined'].includes(mode.value);
 			serverField.hidden = !useExit;
-			killField.hidden = !useExit && !useLists;
+			killField.hidden = !useExit && !(useLists && allowBareKill);
 			filterField.hidden = !useLists; listField.hidden = !useLists || !filter.checked;
 		};
 		mode.onchange = filter.onchange = update; update();
@@ -1048,7 +1048,8 @@ return view.extend({
 			read: () => {
 				const out = {
 					mode: mode.value, server: ['full', 'combined'].includes(mode.value) ? nonempty(target, 'Choose a default server.') : '',
-					kill_switch: kill.checked, list_ids: null
+					kill_switch: (['full', 'combined'].includes(mode.value) ||
+						allowBareKill && mode.value === 'multipath') && kill.checked, list_ids: null
 				};
 				if (['multipath', 'combined'].includes(mode.value) && filter.checked) out.list_ids = lists.filter(([, n]) => n.checked).map(([l]) => l.id);
 				return out;
@@ -1137,11 +1138,23 @@ return view.extend({
 			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Kill Switch', 'Actions'], rows,
 				'No devices or saved rules.'));
 	},
+	defaultConnectionPanel: function() {
+		const policy = this.data.default_connection || { mode: 'off', server: '', kill_switch: false };
+		const fields = this.ruleFields(policy, false);
+		const available = (this.data.network || {}).coverage !== 'whole';
+		const save = button('Save', () => this.mutate('default_connection_save', () => fields.read(),
+			'Default Connection saved. Existing device rules keep their own settings.'));
+		save.disabled = !available;
+		return section('Default Connection', el('p', { class: 'bv-help' },
+			'New and other unassigned Local devices use this connection. Saved device rules take priority.'),
+			!available && el('p', { class: 'bv-help' }, 'Select Only Devices I choose in Local routing to use a default connection.'),
+			this.write && fields.nodes, this.write && actions(save));
+	},
 	networkPage: function() {
 		const errors = (this.data.runtime || {}).errors || [];
 		return el('div', {}, errors.length > 0 && section('Routing needs attention',
 			el('ul', {}, errors.map(e => el('li', {}, typeof e === 'string' ? e : e.message || JSON.stringify(e))))),
-			this.networkPanel(false), this.devicePanel(false));
+			this.networkPanel(false), this.defaultConnectionPanel(), this.devicePanel(false));
 	},
 	tailscalePage: function() {
 		const ts = this.data.tailscale || {}, links = [];

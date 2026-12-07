@@ -23,7 +23,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 STATE = Path('/etc/blankvpn')
-POLICY = ('network', 'tailscale_network', 'devices', 'lists', 'groups')
+POLICY = ('network', 'default_connection', 'tailscale_network', 'devices', 'lists', 'groups')
 PRIVATE = ('servers', 'subscriptions', 'providers')
 SESSION_NAME = re.compile(r'(?:mullvad-account-binding|(?:mullvad-login|mullvad-registration|mysterium|ivpn|azire-registration|vpn-login-(?:azire|nord|pia))-[a-f0-9]{64})\.json\Z')
 MAX_BACKUP = 32 * 1024 * 1024
@@ -325,7 +325,7 @@ def _selected(config, keys):
 
 
 def _route_ids(policy):
-    rows = [policy.get('network', {}), policy.get('tailscale_network', {}),
+    rows = [policy.get('network', {}), policy.get('default_connection', {}), policy.get('tailscale_network', {}),
             *policy.get('devices', []), *policy.get('lists', [])]
     ids = {row[key] for row in rows for key in ('server', 'backup', 'backup_server')
             if isinstance(row.get(key), str) and row[key] not in ('', 'direct', 'blocked', 'bypass', 'wan')}
@@ -534,6 +534,7 @@ def _restore(config, private, args, preview):
     for field in fields:
         config.pop(field, None)
     config.update(copy.deepcopy(patch))
+    config.setdefault('default_connection', {'mode': 'off', 'server': '', 'kill_switch': False})
     config['enabled'] = False
     for scope in ('network', 'tailscale_network'):
         if scope in config:

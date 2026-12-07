@@ -10,11 +10,11 @@
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-17/blankvpn-0.2.0-17-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-18/blankvpn-0.2.0-18-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -33,7 +33,7 @@
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-17/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-18/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 **TOR Login** 集中管理 Tor 客户端、SOCKS5 接入、组件更新与独立的公共出口中继托管。公共出口托管默认关闭。Snowflake 是协助受审查用户接入 Tor 的志愿代理，不是 Tor 出口中继；目前尚未在本路由器平台验证其原生软件包及 WebRTC/NAT 连通性，因此不提供 Snowflake 开关。
@@ -54,13 +54,15 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 | TOR 登录 | **启用 TOR** 控制 Tor 路由和受限的 SOCKS5 访问；**测试状态** 显示启动进度和出口验证。Tor 原生软件包从路由器已配置并签名的软件源检查和更新。公共出口中继需另行启用。 |
 | 服务器组 | 按顺序组织出口，分配给设备或目的地；运行中的成员会占用路由器内存。 |
 | 多路径设置 | 在顶部添加列表，在下方管理已保存列表；为域名、IP/CIDR 或中国规则选择 VPN、代理、服务器组或本地网络出口。中国规则从 OPNsense 仓库的清单和压缩数据更新，安装前校验大小、哈希和条目数量；失败时保留旧快照。 |
-| 本地网络 | 设置局域网范围、设备规则、直连/阻止、多路径和断线保护。 |
+| 本地网络 | 设置局域网范围、设备规则、直连/阻止、多路径和断线保护。**Default Connection** 为新设备及未单独设置规则的设备提供默认出口；已保存的设备规则优先。 |
 | Tailscale 网络 | 使用已有的 Tailscale 服务配置路由器出口节点和 tailnet 设备规则；客户端还需单独选择并批准出口节点。 |
 | 系统设置 | 选择日间、夜间或跟随系统外观，更新应用和核心，管理备份与恢复。 |
 
 **更新来源：** 应用及四个内置核心来自 [BlankiStoreOS 发布版](https://github.com/BlankNetworks/BlankiStoreOS/releases/latest)；Tor 客户端、中继和 GeoIP 来自路由器的 `apk`/`opkg` 软件源；中国规则来自 [OPNSenseBlankVPN 的数据目录](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/china-rules)；代理订阅来自用户保存的 HTTPS 地址；VPN 服务器目录来自各服务商。检查失败不会替换已验证的中国规则。软件包及 Tor 更新需要路由器能访问相应软件源；中国规则在路由器 DNS 失败时可经已登录的浏览器下载后交由路由器校验。
 
 **DNS 与断线保护：** 已分配的服务使用所选出口对应的 DNS 监听器；代理客户端的 DNS 经代理使用 DNS-over-HTTPS。启用路由前请关闭软件和硬件流量卸载。基于域名的规则需要支持 nftset 的 dnsmasq（通常为 `dnsmasq-full`）；客户端自带加密 DNS 或缓存可能绕过域名识别。IPv4 专用出口应配合断线保护，并在客户端检查 IPv6。首次测试全网路由时保持第二条本地管理连接。
+
+**保存路由后：** 路由器清除受影响的连接跟踪状态及 Blank VPN 管理的 DNS 缓存。它不能清除手机或应用内的 DNS、连接缓存；如仍使用旧地址，请重新打开应用。客户端加密 DNS 也可能使路由器无法学习目标地址。
 
 **重启后的多路径规则：** 路由器会将正在使用的域名列表已学习到的公网地址保存到有容量限制的磁盘快照，并在启动时将仍有效、且与当前列表匹配的地址恢复到防火墙规则。本地网络和 Tailscale 共用这些地址。如果客户端通过加密 DNS 获取地址，而路由器从未看到该地址，则无法恢复；需要所有目标都走指定出口时，请设置基础 VPN。
 
