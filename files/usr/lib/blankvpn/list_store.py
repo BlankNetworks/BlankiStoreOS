@@ -56,7 +56,7 @@ def displayed(rows):
     managed = []
     for default in (china_row(), youtube_row(), apple_row(), google_row()):
         row = by_id.get(default["id"], {})
-        managed.append({**row, "id": default["id"], "name": default["name"],
+        managed.append({**default, **row, "id": default["id"], "name": default["name"],
                         "builtin": default["builtin"]})
     return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID, APPLE_ID, GOOGLE_ID)]
 
