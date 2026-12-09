@@ -16,9 +16,11 @@ import secrets
 import socket
 import list_store
 import relay
+import state
 import shutil
 import subprocess
 import tempfile
+import time
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -42,13 +44,17 @@ STATIC_DIGESTS = {
 }
 
 
-@lru_cache(maxsize=2)
 def static_rules(kind):
     if kind not in STATIC_DIGESTS:
         raise ValueError('Unknown bundled Multi-Path list.')
-    raw = (STATIC_BUNDLE / (kind + '-rules.txt')).read_bytes()
-    if len(raw) > 131072 or hashlib.sha256(raw).hexdigest() != STATIC_DIGESTS[kind]:
-        raise ValueError('Bundled ' + kind + ' rules failed their integrity check.')
+    manifest = state.read(STATE / (kind + '-rules-info.json'))
+    if manifest is None:
+        raw = (STATIC_BUNDLE / (kind + '-rules.txt')).read_bytes()
+        if len(raw) > 131072 or hashlib.sha256(raw).hexdigest() != STATIC_DIGESTS[kind]:
+            raise ValueError('Bundled ' + kind + ' rules failed their integrity check.')
+    else:
+        raw = (STATE / (kind + '-rules.txt')).read_bytes()
+        _check_static(kind, manifest, raw)
     entries = [line.strip() for line in raw.decode('ascii').splitlines() if line.strip() and not line.startswith('#')]
     domains = [entry for entry in entries if '/' not in entry]
     cidrs = [entry for entry in entries if '/' in entry]
@@ -60,9 +66,65 @@ def static_rules(kind):
 
 def static_info(kind):
     values = static_rules(kind)
+    manifest = state.read(STATE / (kind + '-rules-info.json'))
     return {'available': True, 'domains': len(values['domains']),
             'ipv4': sum(':' not in item for item in values['cidrs']),
-            'ipv6': sum(':' in item for item in values['cidrs'])}
+            'ipv6': sum(':' in item for item in values['cidrs']),
+            'updated': manifest.get('updated') if isinstance(manifest, dict) else None,
+            'source': 'repository' if manifest else 'bundled'}
+
+
+def _check_static(kind, manifest, raw):
+    if (not isinstance(manifest, dict) or manifest.get('format') != 1 or
+            manifest.get('kind') != kind or manifest.get('bytes') != len(raw) or
+            len(raw) > 262144 or hashlib.sha256(raw).hexdigest() != manifest.get('sha256')):
+        raise ValueError('The ' + kind + ' repository list failed its checksum check.')
+    entries = raw.decode('ascii').splitlines()
+    if (not entries or len(entries) != manifest.get('entries') or
+            len(entries) != len(set(entries)) or any(not item or item.startswith('#') for item in entries)):
+        raise ValueError('The ' + kind + ' repository list has invalid entries.')
+    parsed = list_store.normalize([item for item in entries if '/' not in item],
+                                  [item for item in entries if '/' in item])
+    if (len(parsed['domains']) != manifest.get('domains') or
+            sum(':' not in item for item in parsed['cidrs']) != manifest.get('ipv4') or
+            sum(':' in item for item in parsed['cidrs']) != manifest.get('ipv6') or
+            len(parsed['domains']) + len(parsed['cidrs']) != len(entries)):
+        raise ValueError('The ' + kind + ' repository list has invalid destinations.')
+    return parsed
+
+
+def update_static(kind, config=None):
+    if kind not in STATIC_DIGESTS:
+        raise ValueError('Unknown built-in list.')
+    base = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/' + kind + '-rules/'
+    with urlopen(base + 'manifest.json', timeout=15) as stream:
+        if stream.geturl() != base + 'manifest.json':
+            raise ValueError('Unexpected built-in list manifest location.')
+        manifest_raw = stream.read(8193)
+    with urlopen(base + 'rules.txt', timeout=15) as stream:
+        if stream.geturl() != base + 'rules.txt':
+            raise ValueError('Unexpected built-in list location.')
+        raw = stream.read(262145)
+    if len(manifest_raw) > 8192 or len(raw) > 262144:
+        raise ValueError('The built-in list download is oversized.')
+    manifest = json.loads(manifest_raw)
+    parsed = _check_static(kind, manifest, raw)
+    if len(parsed['domains']) + len(parsed['cidrs']) < (20 if kind == 'apple' else 1000):
+        raise ValueError('The built-in list is incomplete.')
+    if config is not None:
+        assigned = [row for row in config.get('lists', []) if row.get('server') and row.get('enabled', True)]
+        if any(row.get('builtin') == kind for row in assigned):
+            expanded = expand_lists({'lists': assigned}, static_override={kind: parsed})['lists']
+            for row in expanded:
+                if row.get('builtin') == kind:
+                    list_store.check_overlap(expanded, row['id'])
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if shutil.disk_usage(STATE).free < 2 * len(raw) + 1024 * 1024:
+        raise ValueError('Insufficient writable storage for the built-in list.')
+    _install(STATE / (kind + '-rules.txt'), raw)
+    manifest['updated'] = int(time.time())
+    _install(STATE / (kind + '-rules-info.json'), _encode(manifest))
+    return static_info(kind)
 DOMAIN = re.compile(r'(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 
 
@@ -505,7 +567,7 @@ def import_china(config, args):
     return update_china(config, manifest.encode(), raw)
 
 
-def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=None):
+def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=None, static_override=None):
     rows = config.get('lists', [])
     expanded = []
     for stored in rows:
@@ -533,7 +595,7 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
             row = list_store.apply_managed_edits(row, [*row.get('domains', []), *youtube_snapshot['domains']],
                                                 [*row.get('cidrs', []), *youtube_snapshot['networks']])
         elif row.get('builtin') in STATIC_DIGESTS:
-            bundled = static_rules(row['builtin'])
+            bundled = (static_override or {}).get(row['builtin']) or static_rules(row['builtin'])
             row = list_store.apply_managed_edits(row, [*row.get('domains', []), *bundled['domains']],
                                                 [*row.get('cidrs', []), *bundled['cidrs']])
         elif row.get('builtin') == 'netflix':
@@ -554,6 +616,39 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
 def status(config):
     return {'tailscale': tailscale_status(), 'relay': relay.status(config), 'china': china_info(),
             'youtube': youtube_info(), 'netflix': netflix_info()}
+
+
+def router_address():
+    """Read the router's WAN IP without using a browser or a saved VPN route."""
+    def interface(name):
+        return _json_command('ubus', 'call', 'network.interface.' + name, 'status', timeout=2)
+
+    def ipv4(info):
+        for row in info.get('ipv4-address', []):
+            try:
+                return str(ipaddress.IPv4Address(row['address']))
+            except (KeyError, ValueError, TypeError):
+                continue
+        return ''
+
+    local = ipv4(interface('lan'))
+    wan = interface('wan')
+    address = ipv4(wan)
+    if address and ipaddress.IPv4Address(address).is_global:
+        return {'address': address, 'scope': 'public'}
+    device = wan.get('l3_device') or wan.get('device')
+    if device and re.fullmatch(r'[a-zA-Z0-9_.-]{1,32}', device) and shutil.which('curl'):
+        try:
+            response = subprocess.run(
+                ['curl', '-4', '--fail', '--silent', '--show-error', '--max-time', '3',
+                 '--interface', device, '--noproxy', '*', 'https://api.ipify.org'],
+                capture_output=True, text=True, timeout=4, check=True)
+            candidate = response.stdout.strip()
+            if ipaddress.IPv4Address(candidate).is_global:
+                return {'address': candidate, 'scope': 'public'}
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    return {'address': local, 'scope': 'local'}
 
 
 def _selected(config, keys):

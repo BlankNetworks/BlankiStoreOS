@@ -293,7 +293,13 @@ def edit(cfg, name, args):
             with state.lock("runtime"):
                 return proxies.action(cfg,name,args)
         return proxies.action(cfg,name,args)
-    elif name in ("china_update", "china_import", "youtube_update", "netflix_update"):
+    elif name in ("china_update", "china_import", "youtube_update", "netflix_update", "apple_update", "google_update"):
+        if name in ("apple_update", "google_update"):
+            kind = name.split('_')[0]
+            updated = extras.update_static(kind, cfg)
+            ident = list_store.APPLE_ID if kind == 'apple' else list_store.GOOGLE_ID
+            row = find(list_store.displayed(cfg["lists"]), ident)
+            return {**updated, kind: updated, "list": list_summary(row, extras.china_info(), extras.youtube_info(), extras.netflix_info())}
         if name == "netflix_update":
             netflix = extras.update_netflix(cfg)
             row = find(list_store.displayed(cfg["lists"]), list_store.NETFLIX_ID)
@@ -317,6 +323,8 @@ def edit(cfg, name, args):
 def dispatch(name,args):
     if not isinstance(args,dict) or not isinstance(name,str):
         raise ValueError("Invalid action")
+    if name == "router_address":
+        return extras.router_address()
     if name in ("update_check", "update_install", "update_status",
                 "tor_update_check", "tor_update_install", "tor_update_status"):
         # Release and feed requests have their own updater lock; do not hold the
@@ -343,9 +351,11 @@ def dispatch(name,args):
             row["id"] == result["id"] and row.get("server") and row.get("enabled", True)
             for config in (old, cfg) for row in config["lists"])
         reload_change = dirty and (not list_change or assigned_change)
-        active_china = name in ("china_update", "china_import", "youtube_update", "netflix_update") and cfg.get("enabled") and any(
+        active_china = name in ("china_update", "china_import", "youtube_update", "netflix_update", "apple_update", "google_update") and cfg.get("enabled") and any(
             row.get("builtin") == ("youtube" if name == "youtube_update" else
-                                   "netflix" if name == "netflix_update" else "china") and
+                                   "netflix" if name == "netflix_update" else
+                                   "apple" if name == "apple_update" else
+                                   "google" if name == "google_update" else "china") and
             row.get("server") and row.get("enabled", True) for row in cfg["lists"])
         force = active_china or name in ("apply","disable","proxy_tor","relay_save") or (dirty and name=="network_save")
         if dirty or force:

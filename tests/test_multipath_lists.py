@@ -1,4 +1,6 @@
 import gzip
+import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -71,7 +73,6 @@ class MultiPathListTests(unittest.TestCase):
     def test_apple_google_bundles_and_existing_exit_migration(self):
         bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn'
         with patch.object(extras, 'STATIC_BUNDLE', bundle):
-            extras.static_rules.cache_clear()
             apple = extras.static_rules('apple')
             google = extras.static_rules('google')
             self.assertIn('apple.com', apple['domains'])
@@ -94,6 +95,37 @@ class MultiPathListTests(unittest.TestCase):
             self.assertIn('extra.example.com', migrated['lists'][0]['include'])
             self.assertEqual(migrated['devices'][0]['list_ids'],
                              [list_store.APPLE_ID, list_store.GOOGLE_ID])
+
+    def test_apple_repository_update_preserves_saved_edits(self):
+        bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/apple-rules.txt'
+        raw = bundle.read_bytes()
+        base = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/apple-rules/'
+        manifest = {'format': 1, 'kind': 'apple', 'bytes': len(raw),
+                    'sha256': hashlib.sha256(raw).hexdigest(), 'entries': 27,
+                    'domains': 23, 'ipv4': 1, 'ipv6': 3}
+        class Response(io.BytesIO):
+            def __init__(self, url, content):
+                super().__init__(content)
+                self.url = url
+            def geturl(self):
+                return self.url
+        def download(url, timeout):
+            content = json.dumps(manifest).encode() if url.endswith('manifest.json') else raw
+            return Response(url, content)
+        with patch.object(extras, 'urlopen', side_effect=download):
+            result = extras.update_static('apple')
+        self.assertEqual(result['source'], 'repository')
+        cfg = {'lists': [{**list_store.apple_row(), 'include': ['extra.example.com'],
+                          'exclude': ['apple.com'], 'server': 'direct'}]}
+        expanded = extras.expand_lists(cfg)['lists'][0]
+        self.assertIn('extra.example.com', expanded['domains'])
+        self.assertNotIn('apple.com', expanded['domains'])
+        self.assertEqual(expanded['server'], 'direct')
+        manifest['sha256'] = '0' * 64
+        with patch.object(extras, 'urlopen', side_effect=download):
+            with self.assertRaisesRegex(ValueError, 'checksum'):
+                extras.update_static('apple')
+        self.assertEqual(extras.static_info('apple')['source'], 'repository')
 
     def test_youtube_snapshot_migration_and_direct_precedence(self):
         bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/youtube-rules'

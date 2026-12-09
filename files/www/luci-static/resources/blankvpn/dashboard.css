@@ -2,6 +2,7 @@
 .blankvpn .bv-head, .blankvpn .bv-actions, .blankvpn .bv-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
 .blankvpn .bv-head { justify-content:space-between; margin-bottom:.9rem; }
 .blankvpn .bv-head h2, .blankvpn .bv-head p { margin:.2rem 0; }
+.blankvpn .bv-router-address { color:var(--bv-muted, #506078); font-size:.6em; font-weight:500; letter-spacing:0; white-space:nowrap; }
 .blankvpn .bv-tabs { border-bottom:1px solid var(--bv-line); margin:1.1rem 0; gap:.25rem; }
 .blankvpn .bv-tabs button { background:transparent; color:inherit; border:0; border-bottom:3px solid transparent; border-radius:.4rem .4rem 0 0; cursor:pointer; font:inherit; padding:.65rem .8rem; }
 .blankvpn .bv-tabs button:hover { background:rgba(128,128,128,.1); }
