@@ -857,7 +857,7 @@ return view.extend({
 			};
 			body.replaceChildren(table(heads, visible.map(s => {
 				const row = [s.name || s.id, [s.host, s.port].filter(Boolean).join(':'), s.protocol || s.type || s.provider || kind,
-				s.enabled === false ? 'Disabled' : 'Enabled', tests[s.id] || '—'];
+				s.enabled === false ? 'Disabled' : 'Enabled', tests[s.id] || ''];
 				if (canSelect) {
 					const choice = check(selected.has(s.id));
 					choice.setAttribute('aria-label', 'Select ' + (s.name || s.id));
@@ -1114,7 +1114,7 @@ return view.extend({
 					controls.push(exportButton, button('Remove', () => this.remove('list', item, 'list_delete')));
 				}
 			}
-			const pingResult = el('span', { role: 'status' }, this.tests[saved] || '—');
+			const pingResult = el('span', { role: 'status' }, this.tests[saved] || '');
 			const status = item.enabled === false ? 'Disabled' : !saved ? 'Unassigned' : this.data.enabled ? 'Assigned' : 'Assigned · routing off';
 			return [heading, destination, status, pingResult, this.write && actions(...controls)];
 		});
