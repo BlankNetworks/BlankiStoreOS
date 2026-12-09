@@ -77,6 +77,10 @@ function button(text, fn, primary) {
 		onclick: fn
 	}, localLabel(text));
 }
+function routingLink(screen) {
+	return el('button', { type: 'button', class: 'bv-route-link',
+		onclick: () => { screen.page = 'network'; screen.redraw(); } }, '(Choose routing)');
+}
 function section(title, ...children) { return el('section', {}, el('h3', {}, localLabel(title)), children); }
 function detail(title, ...children) { return el('details', {}, el('summary', {}, localLabel(title)), children); }
 function table(heads, rows, empty, className) {
@@ -403,9 +407,11 @@ return view.extend({
 		const key = this.provider;
 		const parts = [];
 		if (this.write) {
-			parts.push(section('VPN Service', field('VPN service', provider),
+			const service = section('VPN Service', field('VPN service', provider),
 				loginFields[key] && this.providerAccount(key),
-				key === 'ivpn' && el('p', {}, 'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.')));
+				key === 'ivpn' && el('p', {}, 'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.'));
+			service.querySelector('h3').append(routingLink(this));
+			parts.push(service);
 			parts.push(this.importVPN(key));
 			parts.push(this.manualOpenVPN(key));
 			parts.push(this.attachVPN(key));
@@ -628,7 +634,7 @@ return view.extend({
 			'Add interface', grid(field('Tunnel name', name), field('Linux interface', device), field('VPN DNS resolver (IPv4)', dns))));
 	},
 	proxyPage: function() {
-		const panels = [];
+		const panels = [el('div', { class: 'bv-page-heading' }, el('h3', {}, 'Proxies'), routingLink(this))];
 		if (this.write) {
 			const raw = area('', 5), name = input('');
 			raw.required = true;
@@ -1198,6 +1204,13 @@ return view.extend({
 		})) :
 			(this.data.discovered || []).filter(d => d.interface !== 'tailscale0');
 		const edit = el('div', {});
+		const helpTitle = el('h3', { id: 'bv-device-mode-help-title' });
+		const helpText = el('p', {});
+		const helpDialog = el('dialog', { class: 'bv-mode-dialog', 'aria-labelledby': 'bv-device-mode-help-title' },
+			helpTitle, helpText, button('Close', () => helpDialog.close()));
+		const helpHeading = (title, description) => el('button', { type: 'button', class: 'bv-mode-help-link',
+			onclick: () => { helpTitle.textContent = localLabel(title); helpText.textContent = localLabel(description); helpDialog.showModal(); }
+		}, title);
 		const open = rule => {
 			const names = tail ? [['tailscale0', 'tailscale0']] :
 				(this.data.interfaces || []).map(i => [i.name, i.name + (i.device && i.device !== i.name ? ' (' + i.device + ')' : '')]);
@@ -1238,7 +1251,7 @@ return view.extend({
 				({ ...rule, kill_switch: kill.checked }), 'Device rule saved.');
 			return [device.name || rule?.name || '—',
 				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
-				online ? 'On network' : 'Saved',
+				online ? 'Online' : 'Offline',
 				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
 				torrent,
 				kill,
@@ -1247,10 +1260,13 @@ return view.extend({
 		};
 		const rows = discovered.map(device => row(device, rules.find(rule => matches(rule, device)), true));
 		for (const rule of rules) if (!seen.has(rule.id)) rows.push(row(rule, rule, false));
-		return section('Devices and routing rules', el('p', { class: 'bv-help' },
+		return section('Devices and routing rules', helpDialog, el('p', { class: 'bv-help' },
 			'Choose a device and set its server. Edit opens its routing options.'),
 			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))), edit,
-			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Torrent Mode', 'Kill Switch', 'Actions'], rows,
+			table(['Device', 'Address', 'Availability', 'Server', 'Routing',
+				helpHeading('Torrent Mode', 'For All traffic routes only. Public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.'),
+				helpHeading('Kill Switch', 'If the selected VPN or proxy fails, public traffic cannot fall back to the local ISP. Explicit Bypass destinations may still use the ISP unless Torrent Mode is enabled. Local network access remains.'),
+				'Settings'], rows,
 				'No devices or saved rules.', 'bv-device-table'));
 	},
 	defaultConnectionPanel: function() {

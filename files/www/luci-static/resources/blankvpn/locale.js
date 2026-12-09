@@ -9,6 +9,7 @@ const zhCN = {
 	'Local Network': '本地网络', 'Tailscale Network': 'Tailscale 网络',
 	'System Settings': '系统设置', 'Update app & cores': '更新应用与核心',
 	'VPN Service': 'VPN 服务', 'VPN service': 'VPN 服务',
+	'Proxies': '代理服务器', '(Choose routing)': '（选择路由）',
 	'Import a VPN configuration': '导入 VPN 配置', 'Import into': '导入至',
 	'Use an existing VPN interface': '使用现有 VPN 接口',
 	'Set up OpenVPN manually': '手动配置 OpenVPN',
@@ -50,6 +51,12 @@ const zhCN = {
 	'Bandwidth limit (KBytes/s)': '带宽上限（KB/秒）',
 	'Group name': '组名', 'Add to group': '添加到组', 'Default server': '默认服务器',
 	'Add device rule': '添加设备规则', 'Devices and routing rules': '设备与路由规则',
+	'Availability': '在线状态', 'Online': '在线', 'Offline': '离线',
+	'Torrent Mode': '种子模式', 'Settings': '设置', 'Close': '关闭',
+	'For All traffic routes only. Public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.':
+		'仅适用于全流量路由。公网流量和 DNS 都使用所选隧道，绕过规则与多路径列表不生效，断线保护保持开启；隧道故障时公网连接停止，本地网络仍可访问。',
+	'If the selected VPN or proxy fails, public traffic cannot fall back to the local ISP. Explicit Bypass destinations may still use the ISP unless Torrent Mode is enabled. Local network access remains.':
+		'所选 VPN 或代理故障时，公网流量不会回退至本地运营商。除非启用种子模式，明确设置的绕过目标仍可使用运营商网络。本地网络仍可访问。',
 	'Who should use these routing rules?': '哪些设备使用这些路由规则？',
 	'Bypass Whole-Network coverage for this device': '此设备绕过全网路由',
 	'Choose specific Multi-Path lists': '选择指定多路径列表',

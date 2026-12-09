@@ -141,9 +141,19 @@ async function runChecks(source, localeSource) {
 	const services = ['AirVPN', 'AzireVPN', 'ExpressVPN', 'hide.me', 'IVPN', 'Mullvad', 'Mysterium VPN', 'NordVPN', 'OpenVPN', 'Other VPN', 'OVPN', 'Private Internet Access', 'Proton VPN', 'URnetwork', 'VyprVPN', 'Windscribe'];
 	const picker = labeled('VPN service');
 	assert(picker.value === 'mullvad' && Array.from(picker.options, o => o.textContent).join('|') === services.join('|'), 'VPN services or order differ from OPNsense');
-	assert(root.querySelector('section h3')?.textContent === 'VPN Service' &&
+	assert(root.querySelector('section h3')?.textContent.startsWith('VPN Service') &&
+		root.querySelector('section h3 .bv-route-link')?.textContent === '(Choose routing)' &&
 		!Array.from(root.querySelectorAll('section h3')).some(h => h.textContent === 'Mullvad'),
 		'Selected VPN service was repeated as a panel title');
+	click('(Choose routing)');
+	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
+		'VPN Choose routing must open Local Network');
+	click('VPN Login');
+	click('Proxy Login');
+	root.querySelector('.bv-page-heading .bv-route-link').click();
+	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
+		'Proxy Choose routing must open Local Network');
+	click('VPN Login');
 	await tick();
 	assert(button('Sign out'), 'Saved Mullvad login was not recovered');
 	for (const [provider, label] of [['azire','AzireVPN API token'], ['nord','NordVPN router login token'], ['pia','PIA password'], ['ivpn','IVPN account ID']]) {
@@ -332,6 +342,12 @@ async function runChecks(source, localeSource) {
 	fallback.querySelector('.bv-actions button').click(); await tick();
 	assert(calls.at(-1)?.name === 'default_connection_save' && calls.at(-1)?.args.mode === 'full' &&
 		calls.at(-1)?.args.server === 'p1030', 'Default Connection did not save the selected exit');
+	const savedDefault = Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Default Connection');
+	savedDefault.querySelector('select').value = 'multipath'; savedDefault.querySelector('select').onchange();
+	savedDefault.querySelector('.bv-actions button').click(); await tick();
+	assert(state.default_connection.mode === 'multipath' &&
+		Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Default Connection').querySelector('select').value === 'multipath',
+		'Saved Multi-Path Default Connection was reset on dashboard refresh');
 	state.devices.push({ id: 'phone-rule', name: 'Phone', interface: 'lan', ip: '192.168.1.9',
 		mac: '02:00:00:00:00:01', mode: 'full', server: 'p1030', kill_switch: true });
 	page.data = state; page.redraw();
@@ -340,11 +356,15 @@ async function runChecks(source, localeSource) {
 	const localDevice = Array.from(root.querySelectorAll('section')).find(s =>
 		s.querySelector('h3')?.textContent === 'Devices and routing rules');
 	assert(Array.from(localDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
-		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Actions' &&
+		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Settings' &&
 		localDevice.querySelector('table').classList.contains('bv-device-table') &&
-		[5, 6].every(i => getComputedStyle(localDevice.querySelector('thead tr').children[i]).textAlign === 'center' &&
+		[2, 5, 6].every(i => getComputedStyle(localDevice.querySelector('thead tr').children[i]).textAlign === 'center' &&
 			getComputedStyle(localDevice.querySelector('tbody tr').children[i]).textAlign === 'center'),
 		'Local device columns are not aligned with their settings');
+	localDevice.querySelector('.bv-mode-help-link').click();
+	assert(localDevice.querySelector('dialog').open && localDevice.querySelector('dialog').textContent.includes('Bypass and Multi-Path lists are ignored'),
+		'Torrent Mode help must explain that bypass is disabled');
+	localDevice.querySelector('dialog button').click();
 	const torrentToggle = Array.from(localDevice.querySelectorAll('tbody tr')).find(tr =>
 		tr.textContent.includes('Phone')).querySelector('input[type=checkbox]');
 	assert(torrentToggle && !torrentToggle.disabled && !torrentToggle.checked,
@@ -366,7 +386,7 @@ async function runChecks(source, localeSource) {
 	const tailDevice = Array.from(root.querySelectorAll('section')).find(s =>
 		s.querySelector('h3')?.textContent === 'Devices and routing rules');
 	assert(Array.from(tailDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
-		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Actions' &&
+		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Settings' &&
 		tailDevice.querySelector('table').classList.contains('bv-device-table') &&
 		[5, 6].every(i => getComputedStyle(tailDevice.querySelector('thead tr').children[i]).textAlign === 'center'),
 		'Tailscale device columns differ from Local Network');
@@ -414,7 +434,8 @@ async function runChecks(source, localeSource) {
 	document.body.appendChild(chinese);
 	assert(chinese.querySelector('.bv-tabs button')?.textContent === 'VPN 登录' &&
 		chinese.querySelector('.bv-head-actions button')?.textContent === '更新应用与核心' &&
-		Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === 'VPN 服务'),
+		Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent.startsWith('VPN 服务') &&
+			h.querySelector('.bv-route-link')?.textContent === '（选择路由）'),
 		'Simplified Chinese dashboard labels did not follow the LuCI language');
 	chinese.querySelector('.bv-head-actions button').click();
 	assert(Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === '软件包更新'),
