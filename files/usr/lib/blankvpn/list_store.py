@@ -14,6 +14,8 @@ import routing
 
 CHINA_ID = "030a8fd7-4a18-4a2b-9b82-a4e67c397102"
 YOUTUBE_ID = "b8d4493f-1cf5-486d-92c5-c365ea3c7b13"
+APPLE_ID = "fc9bf87f-ea37-4864-94ce-68e45752b660"
+GOOGLE_ID = "e02b2e11-2bb6-4bbc-b30e-3df0f6d5c7c3"
 NETFLIX_ID = "c86dbf82-a3ed-431d-a166-7c61f5dfa451"
 MAX_COUNT = 50000
 MAX_BYTES = 8 * 1024 * 1024
@@ -37,6 +39,14 @@ def youtube_row():
     return {"id": YOUTUBE_ID, "name": "Youtube + (TV & Music)", "builtin": "youtube", "enabled": True, "server": ""}
 
 
+def apple_row():
+    return {"id": APPLE_ID, "name": "Apple", "builtin": "apple", "enabled": True, "server": ""}
+
+
+def google_row():
+    return {"id": GOOGLE_ID, "name": "Google", "builtin": "google", "enabled": True, "server": ""}
+
+
 def netflix_row():
     return {"id": NETFLIX_ID, "name": "Netflix", "builtin": "netflix", "enabled": True, "server": ""}
 
@@ -44,11 +54,11 @@ def netflix_row():
 def displayed(rows):
     by_id = {row["id"]: row for row in rows}
     managed = []
-    for default in (china_row(), youtube_row()):
+    for default in (china_row(), youtube_row(), apple_row(), google_row()):
         row = by_id.get(default["id"], {})
         managed.append({**row, "id": default["id"], "name": default["name"],
                         "builtin": default["builtin"]})
-    return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID)]
+    return managed + [row for row in rows if row["id"] not in (CHINA_ID, YOUTUBE_ID, APPLE_ID, GOOGLE_ID)]
 
 
 def stats(row):

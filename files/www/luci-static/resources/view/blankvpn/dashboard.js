@@ -912,12 +912,16 @@ return view.extend({
 		const fixed = {
 			'030a8fd7-4a18-4a2b-9b82-a4e67c397102': { order: 0, name: 'China Rules', kind: 'china' },
 			'b8d4493f-1cf5-486d-92c5-c365ea3c7b13': { order: 1, name: 'Youtube + (TV & Music)', kind: 'youtube' },
+			'fc9bf87f-ea37-4864-94ce-68e45752b660': { order: 2, name: 'Apple', kind: 'apple' },
+			'e02b2e11-2bb6-4bbc-b30e-3df0f6d5c7c3': { order: 3, name: 'Google', kind: 'google' },
 			// Netflix is a normal editable list when saved by the user.
 		};
 		const lists = [...(this.data.lists || [])].sort((a, b) =>
-			(fixed[a.id]?.order ?? 3) - (fixed[b.id]?.order ?? 3));
+			(fixed[a.id]?.order ?? 4) - (fixed[b.id]?.order ?? 4));
 		const china = this.data.china || {};
 		const youtube = this.data.youtube || {};
+		const apple = this.data.apple || {};
+		const google = this.data.google || {};
 		const netflix = this.data.netflix || {};
 		const draft = this.listDestinations || (this.listDestinations = new Map());
 		const edit = el('div', {});
@@ -975,8 +979,8 @@ return view.extend({
 					id: item.id, include: entries(added.value), exclude: entries(excluded.value)
 				}, 'Built-in list edits saved.'), 'Save edits',
 					field('Add domains, IP addresses or CIDRs', added, true),
-					field('Exclude exact repository entries', excluded, true),
-					el('p', {}, 'Updates refresh the repository list and keep these edits. An exclusion must match a downloaded entry exactly; Download shows the effective list.'),
+					field('Exclude exact base entries', excluded, true),
+					el('p', {}, 'Updates keep these edits. An exclusion must match a downloaded entry exactly; Download shows the effective list.'),
 					button('Cancel edit', () => edit.replaceChildren())));
 		};
 		if (this.write) edit.append(editor({}));
@@ -985,8 +989,10 @@ return view.extend({
 			const saved = item.server || '', title = fixed[item.id]?.name || item.name;
 			const managed = !!fixed[item.id];
 			const isYoutube = fixed[item.id]?.kind === 'youtube';
+			const isApple = fixed[item.id]?.kind === 'apple';
+			const isGoogle = fixed[item.id]?.kind === 'google';
 			const isNetflix = fixed[item.id]?.kind === 'netflix';
-			const info = isYoutube ? youtube : isNetflix ? netflix : china;
+			const info = isYoutube ? youtube : isApple ? apple : isGoogle ? google : isNetflix ? netflix : china;
 			const sum = (Number(item.domain_count) || 0) + (Number(item.cidr_count) || 0);
 			const count = sum.toLocaleString() + (sum === 1 ? ' entry' : ' entries');
 			const chinaTotal = (Number(info.domains) || 0) + (Number(info.ipv4) || 0) + (Number(info.ipv6) || 0);
@@ -1007,7 +1013,9 @@ return view.extend({
 					if (item.include_count || item.exclude_count) lines.push('Saved edits: ' +
 						(item.include_count || 0) + ' added, ' + (item.exclude_count || 0) +
 						' excluded. Download shows the effective list.');
-					lines.push(isYoutube ? 'Includes the existing YouTube domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
+					lines.push(isApple ? 'Bundled Apple domains and address ranges. China-specific .cn Apple domains remain in China Rules.'
+						: isGoogle ? 'Bundled Google destinations, separate from YouTube.'
+						: isYoutube ? 'Includes the existing YouTube domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: isNetflix ? 'Includes Netflix domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: 'Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
 					if (typeof info.regexSuffixDomains === 'number') lines.push(info.regexSuffixDomains.toLocaleString() + ' regex rules were converted to suffix rules.');
@@ -1051,7 +1059,7 @@ return view.extend({
 				ping.setAttribute('aria-label', 'Test destination for ' + title);
 				controls.push(ping);
 				if (managed) {
-					controls.push(button(info.available ? 'Update' : 'Get Rules', () => isYoutube ? this.youtubeUpdate()
+					if (!isApple && !isGoogle) controls.push(button(info.available ? 'Update' : 'Get Rules', () => isYoutube ? this.youtubeUpdate()
 						: isNetflix ? this.netflixUpdate() : this.chinaUpdate()));
 					controls.push(button('Edit', () => this.work(async () => {
 						edit.replaceChildren(managedEditor(await get(item.id, true)));

@@ -26,12 +26,14 @@ class MultiPathListTests(unittest.TestCase):
             self.addCleanup(context.stop)
 
     def test_reserved_row_get_assign_unassign_and_contents_guard(self):
-        managed, youtube = control.public(fast=True)["lists"]
+        managed, youtube, apple, google = control.public(fast=True)["lists"]
         ident = managed["id"]
         self.assertEqual(ident, list_store.CHINA_ID)
         self.assertTrue(managed["managed"])
         self.assertEqual(youtube["id"], list_store.YOUTUBE_ID)
         self.assertTrue(youtube["managed"])
+        self.assertEqual((apple["id"], google["id"]), (list_store.APPLE_ID, list_store.GOOGLE_ID))
+        self.assertTrue(apple["managed"] and google["managed"])
         with self.assertRaisesRegex(ValueError, "Download China"):
             control.dispatch("list_destination", {"id": ident, "server": "direct"})
         self.assertEqual(state.load()["lists"], [])
@@ -58,10 +60,40 @@ class MultiPathListTests(unittest.TestCase):
         self.assertEqual([(row["id"], row["name"], row["server"]) for row in shown],
                          [(list_store.CHINA_ID, "China Rules", "china-exit"),
                           (list_store.YOUTUBE_ID, "Youtube + (TV & Music)", "youtube-exit"),
+                          (list_store.APPLE_ID, "Apple", ""),
+                          (list_store.GOOGLE_ID, "Google", ""),
                           (list_store.NETFLIX_ID, "Netflix", "netflix-exit"),
                           ("custom", "Custom", "custom-exit")])
-        self.assertEqual([row.get("builtin") for row in shown[:3]], ["china", "youtube", None])
+        self.assertEqual([row.get("builtin") for row in shown[:5]],
+                         ["china", "youtube", "apple", "google", None])
         self.assertEqual(rows[0]["name"], "Netflix")
+
+    def test_apple_google_bundles_and_existing_exit_migration(self):
+        bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn'
+        with patch.object(extras, 'STATIC_BUNDLE', bundle):
+            extras.static_rules.cache_clear()
+            apple = extras.static_rules('apple')
+            google = extras.static_rules('google')
+            self.assertIn('apple.com', apple['domains'])
+            self.assertIn('2403:300::/32', apple['cidrs'])
+            self.assertGreaterEqual(len(google['domains']), 1000)
+            self.assertNotIn('youtube.com', google['domains'])
+            cfg = state.defaults()
+            cfg['lists'] = [
+                {'id': 'old-apple', 'name': 'Apple', 'server': 'direct',
+                 'enabled': True, 'domains': ['apple.com', 'extra.example.com'], 'cidrs': []},
+                {'id': 'old-google', 'name': 'Google Services', 'server': 'google-exit',
+                 'enabled': True, 'domains': ['google.com'], 'cidrs': []},
+            ]
+            cfg['devices'] = [{'id': 'phone', 'list_ids': ['old-apple', 'old-google']}]
+            state.save(self.etc / 'config.json', cfg)
+            migrated = state.load()
+            self.assertEqual([row['id'] for row in migrated['lists']],
+                             [list_store.APPLE_ID, list_store.GOOGLE_ID])
+            self.assertEqual([row['server'] for row in migrated['lists']], ['direct', 'google-exit'])
+            self.assertIn('extra.example.com', migrated['lists'][0]['include'])
+            self.assertEqual(migrated['devices'][0]['list_ids'],
+                             [list_store.APPLE_ID, list_store.GOOGLE_ID])
 
     def test_youtube_snapshot_migration_and_direct_precedence(self):
         bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/youtube-rules'
@@ -181,7 +213,7 @@ class MultiPathListTests(unittest.TestCase):
         cfg["lists"] = [{"id": "old", "name": "Mine", "server": "direct", "builtin": "china", "domains": ["my.site"]}]
         cfg["network"]["list_ids"] = ["old"]
         state.save(self.etc / "config.json", cfg)
-        managed, youtube, old = control.public(fast=True)["lists"]
+        managed, youtube, apple, google, old = control.public(fast=True)["lists"]
         self.assertFalse(old["managed"])
         self.assertTrue(managed["managed"])
         self.assertEqual(extras.expand_lists(cfg)["lists"][0]["domains"], ["my.site", "example.cn"])

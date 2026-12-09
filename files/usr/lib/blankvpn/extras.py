@@ -35,6 +35,34 @@ YOUTUBE_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankV
 YOUTUBE_BUNDLE = Path('/usr/share/blankvpn/youtube-rules')
 NETFLIX_SOURCE = 'https://raw.githubusercontent.com/BlankNetworks/OPNSenseBlankVPN/main/data/netflix-rules/'
 NETFLIX_BUNDLE = Path('/usr/share/blankvpn/netflix-rules')
+STATIC_BUNDLE = Path(__file__).resolve().parents[2] / 'share/blankvpn'
+STATIC_DIGESTS = {
+    'apple': '2ab0ca4c71db3ed0c63b9e3131054598f0e9c1c55e8e564f69a04ebd9c7b75b1',
+    'google': 'bf831f6a3d2c837a125fabec25ed1e82d90ca3966a797ede61bf3c0eeeaf3d8d',
+}
+
+
+@lru_cache(maxsize=2)
+def static_rules(kind):
+    if kind not in STATIC_DIGESTS:
+        raise ValueError('Unknown bundled Multi-Path list.')
+    raw = (STATIC_BUNDLE / (kind + '-rules.txt')).read_bytes()
+    if len(raw) > 131072 or hashlib.sha256(raw).hexdigest() != STATIC_DIGESTS[kind]:
+        raise ValueError('Bundled ' + kind + ' rules failed their integrity check.')
+    entries = [line.strip() for line in raw.decode('ascii').splitlines() if line.strip() and not line.startswith('#')]
+    domains = [entry for entry in entries if '/' not in entry]
+    cidrs = [entry for entry in entries if '/' in entry]
+    normalized = list_store.normalize(domains, cidrs)
+    if len(normalized['domains']) + len(normalized['cidrs']) != len(entries):
+        raise ValueError('Bundled ' + kind + ' rules contain duplicate entries.')
+    return normalized
+
+
+def static_info(kind):
+    values = static_rules(kind)
+    return {'available': True, 'domains': len(values['domains']),
+            'ipv4': sum(':' not in item for item in values['cidrs']),
+            'ipv6': sum(':' in item for item in values['cidrs'])}
 DOMAIN = re.compile(r'(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 
 
@@ -504,6 +532,10 @@ def expand_lists(config, snapshot=None, youtube_snapshot=None, netflix_snapshot=
                 youtube_snapshot = json.loads(_bounded_gzip(path.read_bytes(), 8 * 1024 * 1024))
             row = list_store.apply_managed_edits(row, [*row.get('domains', []), *youtube_snapshot['domains']],
                                                 [*row.get('cidrs', []), *youtube_snapshot['networks']])
+        elif row.get('builtin') in STATIC_DIGESTS:
+            bundled = static_rules(row['builtin'])
+            row = list_store.apply_managed_edits(row, [*row.get('domains', []), *bundled['domains']],
+                                                [*row.get('cidrs', []), *bundled['cidrs']])
         elif row.get('builtin') == 'netflix':
             if netflix_snapshot is None:
                 _, path = _netflix_files()

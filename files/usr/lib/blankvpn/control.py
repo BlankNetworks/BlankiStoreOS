@@ -35,9 +35,12 @@ def public_server(server):
 def list_summary(row, china, youtube=None, netflix=None):
     dn, cn, _ = list_store.stats(row)
     managed = (row.get("id"), row.get("builtin")) in (
-        (list_store.CHINA_ID, "china"), (list_store.YOUTUBE_ID, "youtube"))
+        (list_store.CHINA_ID, "china"), (list_store.YOUTUBE_ID, "youtube"),
+        (list_store.APPLE_ID, "apple"), (list_store.GOOGLE_ID, "google"))
     if managed:
-        info = youtube if row["id"] == list_store.YOUTUBE_ID else netflix if row["id"] == list_store.NETFLIX_ID else china
+        info = (youtube if row["id"] == list_store.YOUTUBE_ID else
+                extras.static_info('apple') if row["id"] == list_store.APPLE_ID else
+                extras.static_info('google') if row["id"] == list_store.GOOGLE_ID else china)
         info = info or {'domains': 0, 'ipv4': 0, 'ipv6': 0}
         dn, cn = info["domains"], info["ipv4"] + info["ipv6"]
     return {**{k: row[k] for k in ("id", "name", "builtin") if k in row},
@@ -56,7 +59,9 @@ def public(fast=False):
     china = extras.china_info()
     youtube = extras.youtube_info()
     netflix = extras.netflix_info()
-    return {**snapshot, "china":china, "youtube":youtube, "netflix":netflix, "ok": True, "version": state.VERSION,
+    return {**snapshot, "china":china, "youtube":youtube, "netflix":netflix,
+            "apple":extras.static_info('apple'), "google":extras.static_info('google'),
+            "ok": True, "version": state.VERSION,
             "update":updater.status(), "tor_update":updater.tor_status(),
             **{k:cfg[k] for k in ("enabled","network","default_connection","tailscale_network","devices","groups")},
             "servers":[public_server(s) for s in cfg["servers"]],
@@ -125,12 +130,14 @@ def validate(cfg):
 def edit_list(cfg, name, args, prepared=None):
     rows = cfg["lists"]
     ident = args.get("id")
-    managed_id = ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID)
+    managed_id = ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID, list_store.APPLE_ID, list_store.GOOGLE_ID)
     if managed_id and name not in ("list_destination", "list_get", "list_save"):
         raise ValueError("Built-in Multi-Path lists cannot be removed.")
-    if ident in (list_store.CHINA_ID, list_store.YOUTUBE_ID) and not any(row["id"] == ident for row in rows):
-        rows.append(list_store.china_row() if ident == list_store.CHINA_ID else
-                    list_store.youtube_row())
+    if managed_id and not any(row["id"] == ident for row in rows):
+        rows.append({list_store.CHINA_ID: list_store.china_row,
+                     list_store.YOUTUBE_ID: list_store.youtube_row,
+                     list_store.APPLE_ID: list_store.apple_row,
+                     list_store.GOOGLE_ID: list_store.google_row}[ident]())
     if name == "list_delete":
         row = find(rows, ident)
         for policy in (cfg["network"], cfg.get("default_connection", {}),
@@ -148,7 +155,8 @@ def edit_list(cfg, name, args, prepared=None):
     prior_bytes = sum(list_store.stats(r)[2] for r in rows)
     row = find(rows, ident) if ident else {}
     previous = copy.deepcopy(row) if row else None
-    if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID)
+    if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID,
+                                            list_store.APPLE_ID, list_store.GOOGLE_ID)
                          for r in rows) >= 16:
         raise ValueError("Remove a custom Multi-Path list before adding another (16 maximum).")
     if name == "list_destination":

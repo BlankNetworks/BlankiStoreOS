@@ -56,6 +56,7 @@ def load():
     config = dict(defaults(), **config)
     # Preserve the selected exit and list references when the old YouTube preset
     # becomes a repository managed destination.
+    import list_store
     from list_store import YOUTUBE_ID, NETFLIX_ID
     if not any(row.get("id") == YOUTUBE_ID for row in config.get("lists", [])):
         for row in config.get("lists", []):
@@ -70,6 +71,30 @@ def load():
             for policy in [config["network"], config.get("default_connection", {}),
                            config["tailscale_network"], *config["devices"]]:
                 policy["list_ids"] = [YOUTUBE_ID if item == prior else item for item in policy.get("list_ids", [])]
+            break
+    for kind, ident, names in (
+            ('apple', list_store.APPLE_ID, ('apple',)),
+            ('google', list_store.GOOGLE_ID, ('google', 'google services'))):
+        if any(row.get('id') == ident for row in config.get('lists', [])):
+            continue
+        for row in config.get('lists', []):
+            if row.get('builtin') or row.get('name', '').strip().lower() not in names:
+                continue
+            import extras
+            prior = row['id']
+            full = dict(list_store.content(row, ETC))
+            base = extras.static_rules(kind)
+            included = [entry for key in ('domains', 'cidrs') for entry in full.get(key, [])
+                        if entry not in base[key]]
+            if len(included) > list_store.MAX_MANAGED_EDITS:
+                break  # Preserve an oversized custom list instead of discarding entries.
+            row.clear()
+            row.update(id=ident, name=kind.capitalize(), builtin=kind,
+                       enabled=full.get('enabled', True), server=full.get('server', ''),
+                       include=list_store.normalize_managed_edits(included), exclude=[])
+            for policy in (config['network'], config.get('default_connection', {}),
+                           config['tailscale_network'], *config['devices']):
+                policy['list_ids'] = [ident if item == prior else item for item in policy.get('list_ids', [])]
             break
     for row in config.get("lists", []):
         if row.get("id") == NETFLIX_ID and row.get("builtin") == "netflix":

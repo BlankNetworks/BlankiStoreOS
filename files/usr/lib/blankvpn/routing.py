@@ -317,7 +317,7 @@ def list_data(items):
 
 def selected(rule, groups):
     choices = [g for g in groups if uses_list(rule, g)]
-    choices.sort(key=lambda g: 0 if g.get("builtin") in ("youtube", "netflix") and g["server"] != "direct"
+    choices.sort(key=lambda g: 0 if g.get("builtin") in ("youtube", "apple", "google", "netflix") and g["server"] != "direct"
                  else 1 if g["server"] == "direct" else 2)
     for i, a in enumerate(choices):
         for b in choices[i+1:]:
@@ -510,9 +510,9 @@ def render(cfg, exits, slots, devs, local, old_objects, migrations=None):
             lines.append(f"add chain inet {TABLE} {name}")
             # Fixed streaming routes precede broad China bypass prefixes.
             # Other direct exceptions retain their existing priority.
-            partitions = ([g for g in choices if g.get("builtin") in ("youtube", "netflix") and g["server"] != "direct"],
+            partitions = ([g for g in choices if g.get("builtin") in ("youtube", "apple", "google", "netflix") and g["server"] != "direct"],
                           [g for g in choices if g["server"] == "direct"],
-                          [g for g in choices if g["server"] != "direct" and g.get("builtin") not in ("youtube", "netflix")])
+                          [g for g in choices if g["server"] != "direct" and g.get("builtin") not in ("youtube", "apple", "google", "netflix")])
             for group_set in partitions:
                 for prefix in ("n", "d"):
                     for group in group_set:
