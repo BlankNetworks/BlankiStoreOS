@@ -54,6 +54,7 @@ async function runChecks(source, localeSource) {
 		status: async () => state,
 		action: async (name, args) => {
 			calls.push({ name, args });
+			if (name === 'router_address') return { ok: true, address: '198.51.100.42', scope: 'public' };
 			if (name === 'tor_update_check') {
 				state.tor_update = { stage: 'checked', message: 'Native Tor update available.', available: true,
 					installed: { tor: '0.4.9.13-r1', 'tor-geoip': '0.4.9.13-r1' }, packages: ['tor'] };
@@ -121,7 +122,7 @@ async function runChecks(source, localeSource) {
 	const root = page.render(await page.load());
 	document.body.appendChild(root);
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
-		root.querySelector('.bv-head h2')?.textContent === 'Blank VPN & Proxy',
+		root.querySelector('.bv-head h2')?.textContent.startsWith('Blank VPN & Proxy'),
 		'The title must avoid Argon theme header styling and its full-width blue bar');
 	assert(Array.from(root.querySelectorAll('.bv-head button')).some(b => b.textContent === 'Update app & cores'),
 		'In-dashboard package update path is not visible');
