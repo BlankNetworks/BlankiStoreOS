@@ -36,13 +36,17 @@ async function runChecks(source, localeSource) {
 	state.china = { available: false };
 	const china = { id: '030a8fd7-4a18-4a2b-9b82-a4e67c397102', name: 'China Rules', builtin: 'china', managed: true, server: '', enabled: true };
 	const youtube = { id: 'b8d4493f-1cf5-486d-92c5-c365ea3c7b13', name: 'Youtube + (TV & Music)', builtin: 'youtube', managed: true, server: '', enabled: true };
+	const apple = { id: 'fc9bf87f-ea37-4864-94ce-68e45752b660', name: 'Apple', builtin: 'apple', managed: true, server: '', enabled: true };
+	const google = { id: 'e02b2e11-2bb6-4bbc-b30e-3df0f6d5c7c3', name: 'Google', builtin: 'google', managed: true, server: '', enabled: true };
 	const netflix = { id: 'c86dbf82-a3ed-431d-a166-7c61f5dfa451', name: 'Netflix', managed: false,
 		server: '', enabled: true, domain_count: 243, cidr_count: 40 };
 	youtube.name = 'China Rules';
 	state.youtube = { available: true, domains: 8, ipv4: 17205, ipv6: 17052 };
+	state.apple = { available: true, domains: 23, ipv4: 1, ipv6: 3 };
+	state.google = { available: true, domains: 1209, ipv4: 0, ipv6: 0 };
 	state.netflix = { available: true, domains: 243, ipv4: 25, ipv6: 15 };
 	const custom = { id: 'television', name: 'British TV', server: '', enabled: true, domain_count: 2, cidr_count: 0 };
-	state.lists.push(custom, netflix, china, youtube);
+	state.lists.push(custom, netflix, china, youtube, apple, google);
 	const listEntries = new Map([[custom.id, { domains: ['channel4.com', 'bbc.co.uk'], cidrs: [] }],
 		[youtube.id, { domains: ['youtube.com'], cidrs: ['142.250.0.0/16'] }],
 		[netflix.id, { domains: ['netflix.com'], cidrs: ['198.51.100.0/24'] }]]);
@@ -218,22 +222,24 @@ async function runChecks(source, localeSource) {
 		dropdown.dispatchEvent(new Event('change'));
 		assert(dropdown.value === value, title + ' destination unavailable: ' + value);
 	};
-	const fixedRows = Array.from(root.querySelectorAll('tbody tr')).slice(0, 2).map(n => n.querySelector('strong')?.textContent);
-	assert(fixedRows.join('|') === 'China Rules|Youtube + (TV & Music)' &&
+	const fixedRows = Array.from(root.querySelectorAll('tbody tr')).slice(0, 4).map(n => n.querySelector('strong')?.textContent);
+	assert(fixedRows.join('|') === 'China Rules|Youtube + (TV & Music)|Apple|Google' &&
 		rowAction('China Rules', 'Save').disabled,
-		'China and YouTube must be the first two fixed Multi-Path services');
+		'China, YouTube, Apple, and Google must be the first four fixed Multi-Path services');
 	for (const title of fixedRows) {
-		assert(rowAction(title, 'Test') && (rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
+		assert(rowAction(title, 'Test') &&
+			(['Apple', 'Google'].includes(title) ? !rowAction(title, 'Update') :
+				(rowAction(title, 'Update') || rowAction(title, 'Get Rules'))) &&
 			rowAction(title, 'Download') &&
 			row(title).querySelector('details summary')?.textContent === 'Details' &&
 			rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
-			'Every managed Multi-Path service needs Test, Update, Edit, Download and Details');
+			'Every managed Multi-Path service needs Test, Edit, Download and Details');
 	}
 	assert(rowAction('Netflix', 'Edit') && rowAction('Netflix', 'Remove') && !rowAction('Netflix', 'Update'),
 		'Netflix must behave as a normal editable and removable Multi-Path list.');
 	rowAction('China Rules', 'Edit').click(); await tick();
 	const managedBoxes = Array.from(root.querySelectorAll('textarea'));
-	assert(managedBoxes.length === 2 && root.textContent.includes('Exclude exact repository entries'),
+	assert(managedBoxes.length === 2 && root.textContent.includes('Exclude exact base entries'),
 		'Editing a managed list must expose additions and exact exclusions.');
 	managedBoxes[0].value = 'extra.cn'; managedBoxes[1].value = 'example.cn';
 	click('Save edits'); await tick();
