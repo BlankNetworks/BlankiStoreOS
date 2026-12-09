@@ -326,6 +326,10 @@ return view.extend({
 	youtubeUpdate: function() {
 		return this.work(() => this.api('youtube_update', {}), true, 'YouTube rules updated.');
 	},
+	staticRulesUpdate: function(kind) {
+		return this.work(() => this.api(kind + '_update', {}), true,
+			(kind === 'apple' ? 'Apple' : 'Google') + ' rules updated.');
+	},
 	netflixUpdate: function() {
 		return this.work(() => this.api('netflix_update', {}), true, 'Netflix rules updated.');
 	},
@@ -1038,8 +1042,8 @@ return view.extend({
 					if (item.include_count || item.exclude_count) lines.push('Saved edits: ' +
 						(item.include_count || 0) + ' added, ' + (item.exclude_count || 0) +
 						' excluded. Download shows the effective list.');
-					lines.push(isApple ? 'Bundled Apple domains and address ranges. China-specific .cn Apple domains remain in China Rules.'
-						: isGoogle ? 'Bundled Google destinations, separate from YouTube.'
+					lines.push(isApple ? 'Apple domains and address ranges. China-specific .cn Apple domains remain in China Rules. Update pulls the verified repository base.'
+						: isGoogle ? 'Google destinations, separate from YouTube. Update pulls the verified repository base.'
 						: isYoutube ? 'Includes the existing YouTube domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: isNetflix ? 'Includes Netflix domains and user supplied IPv4 and IPv6 ranges. IPs may be shared or stale.'
 						: 'Includes domain and subdomain rules, IPv4 and IPv6 network ranges, GeoSite CN hostname data, and GeoIP CN ranges.');
@@ -1084,8 +1088,9 @@ return view.extend({
 				ping.setAttribute('aria-label', 'Test destination for ' + title);
 				controls.push(ping);
 				if (managed) {
-					if (!isApple && !isGoogle) controls.push(button(info.available ? 'Update' : 'Get Rules', () => isYoutube ? this.youtubeUpdate()
-						: isNetflix ? this.netflixUpdate() : this.chinaUpdate()));
+					controls.push(button(info.available ? 'Update' : 'Get Rules', () => isApple || isGoogle
+						? this.staticRulesUpdate(isApple ? 'apple' : 'google')
+						: isYoutube ? this.youtubeUpdate() : isNetflix ? this.netflixUpdate() : this.chinaUpdate()));
 					controls.push(button('Edit', () => this.work(async () => {
 						edit.replaceChildren(managedEditor(await get(item.id, true)));
 						edit.scrollIntoView({ block: 'nearest' });

@@ -54,7 +54,6 @@ async function runChecks(source, localeSource) {
 		status: async () => state,
 		action: async (name, args) => {
 			calls.push({ name, args });
-			if (name === 'router_address') return { ok: true, address: '198.51.100.42', scope: 'public' };
 			if (name === 'tor_update_check') {
 				state.tor_update = { stage: 'checked', message: 'Native Tor update available.', available: true,
 					installed: { tor: '0.4.9.13-r1', 'tor-geoip': '0.4.9.13-r1' }, packages: ['tor'] };
@@ -122,7 +121,7 @@ async function runChecks(source, localeSource) {
 	const root = page.render(await page.load());
 	document.body.appendChild(root);
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
-		root.querySelector('.bv-head h2')?.textContent.startsWith('Blank VPN & Proxy'),
+		root.querySelector('.bv-head h2')?.textContent === 'Blank VPN & Proxy',
 		'The title must avoid Argon theme header styling and its full-width blue bar');
 	assert(Array.from(root.querySelectorAll('.bv-head button')).some(b => b.textContent === 'Update app & cores'),
 		'In-dashboard package update path is not visible');
@@ -229,13 +228,16 @@ async function runChecks(source, localeSource) {
 		'China, YouTube, Apple, and Google must be the first four fixed Multi-Path services');
 	for (const title of fixedRows) {
 		assert(rowAction(title, 'Test') &&
-			(['Apple', 'Google'].includes(title) ? !rowAction(title, 'Update') :
-				(rowAction(title, 'Update') || rowAction(title, 'Get Rules'))) &&
+			(rowAction(title, 'Update') || rowAction(title, 'Get Rules')) &&
 			rowAction(title, 'Download') &&
 			row(title).querySelector('details summary')?.textContent === 'Details' &&
 			rowAction(title, 'Edit') && !rowAction(title, 'Remove'),
-			'Every managed Multi-Path service needs Test, Edit, Download and Details');
+			'Every managed Multi-Path service needs Test, Edit, Update, Download and Details');
 	}
+	rowAction('Apple', 'Update').click(); await tick();
+	rowAction('Google', 'Update').click(); await tick();
+	assert(calls.some(c => c.name === 'apple_update') && calls.some(c => c.name === 'google_update'),
+		'Apple and Google Update must request their repository base lists.');
 	assert(rowAction('Netflix', 'Edit') && rowAction('Netflix', 'Remove') && !rowAction('Netflix', 'Update'),
 		'Netflix must behave as a normal editable and removable Multi-Path list.');
 	rowAction('China Rules', 'Edit').click(); await tick();

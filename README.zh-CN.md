@@ -4,11 +4,11 @@
 
 在 iStoreOS 的 LuCI 页面中，为指定设备、整个局域网或指定域名和 IP 选择 VPN、代理或 Tor 出口。支持软件包、内置代理核心、Tor 组件和中国规则的页面内更新。项目以 [OPNsense 版 Blank VPN & Proxy](https://github.com/BlankNetworks/OPNSenseBlankVPN) 为功能和界面参考；底层实现使用 OpenWrt 的 LuCI、rpcd、procd、firewall4 和 Linux 策略路由。
 
-Multi-Path 顶部固定显示 **China Rules**、**Youtube + (TV & Music)**、**Apple** 和 **Google**。四者可选择出口，并提供 **Test**、**Edit**、**Download** 和规则详情；China 和 YouTube 还提供 **Update**。YouTube 包含原有域名与用户提供的 34,257 个 IP 网段。仓库快照经过校验；地址可能共用或过期，请验证客户端实际路由。
+Multi-Path 顶部固定显示 **China Rules**、**Youtube + (TV & Music)**、**Apple** 和 **Google**。四者可选择出口，并提供 **Test**、**Edit**、**Download** 和规则详情；四者均提供 **Update**。YouTube 包含原有域名与用户提供的 34,257 个 IP 网段。仓库快照经过校验；地址可能共用或过期，请验证客户端实际路由。
 
-China Rules 和 YouTube 的仓库快照仍是基础清单，Apple 和 Google 使用软件包内置清单；四项均可通过 **Edit** 添加或排除准确条目。编辑会在 **Update**、重启和设置备份/恢复后保留。**Download** 导出实际生效的清单。每个固定清单最多添加 1,000 条、排除 1,000 条，每个输入栏最多 128 KiB。**Netflix 现为普通自定义清单**：升级时保留已有条目和出口，新安装不会自动创建。可直接编辑或删除，不再自动更新。
+四项均保留仓库基础清单；Apple 和 Google 首次使用软件包内置清单，也可通过 **Update** 从 OPNsense 仓库拉取校验后的更新；四项均可通过 **Edit** 添加或排除准确条目。编辑会在 **Update**、重启和设置备份/恢复后保留。**Download** 导出实际生效的清单。每个固定清单最多添加 1,000 条、排除 1,000 条，每个输入栏最多 128 KiB。**Netflix 现为普通自定义清单**：升级时保留已有条目和出口，新安装不会自动创建。可直接编辑或删除，不再自动更新。
 
-China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`、`aaplimg.com`、`apple-mapkit.com`、`cdn-apple.com`、`mzstatic.com` 等通用 Apple 域名已排除，可在独立 Apple 清单中选择出口；`apple.cn`、`apple.com.cn`、`icloud.com.cn` 仍保留。Apple 和 Google 随软件包提供，可增补或排除条目；升级时保留原有 Apple 和 Google Services 的出口，新安装默认不指定出口。点击 China Rules 的 **Update** 加载新快照。[可下载的自定义清单](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/streaming-lists)提供 British Streaming（BBC iPlayer、ITVX、Channel 4）、Netflix 和 USA Streaming（Hulu、Peacock、Paramount+、Max、Prime Video 及 Disney 账号端点）。
+China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`、`aaplimg.com`、`apple-mapkit.com`、`cdn-apple.com`、`mzstatic.com` 等通用 Apple 域名已排除，可在独立 Apple 清单中选择出口；`apple.cn`、`apple.com.cn`、`icloud.com.cn` 仍保留。Apple 和 Google 随软件包提供，可增补或排除条目；升级时保留原有 Apple 和 Google Services 的出口，新安装默认不指定出口。点击任一内置清单的 **Update**，即可加载仓库中校验后的基础清单。[可下载的自定义清单](https://github.com/BlankNetworks/OPNSenseBlankVPN/tree/main/data/streaming-lists)提供 British Streaming（BBC iPlayer、ITVX、Channel 4）、Netflix 和 USA Streaming（Hulu、Peacock、Paramount+、Max、Prime Video 及 Disney 账号端点）。
 
 自定义列表预设仅有 **Hulu** 和 **WhatsApp**；WeChat 已包含在 China Rules 中。WhatsApp 预设包含 `whatsapp.com`、`whatsapp.net` 和 `wa.me`，Multi-Path 会学习这些域名当前解析得到的 IP。WhatsApp 与其他 Meta 服务共用网段，因此不内置宽泛的静态 Meta IP 网段。使用其他域名或直接 IP 的通话及客户端可能需要补充规则，请在客户端核实实际路由。
 
@@ -67,7 +67,7 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 | 代理登录 | 添加链接或手动服务器，导入 Clash YAML、Base64 列表或 HTTPS 订阅；已保存订阅在开机恢复路由策略后刷新一次，也可按需刷新或启用每六小时自动刷新；失败后间隔 30 分钟重试，旧节点保留。已保存的服务器显示“测试、编辑、移除”；“编辑”修改显示名称，连接参数需要重新导入配置。内置 Mihomo、Xray、sing-box 和 tun2socks。 |
 | TOR 登录 | **启用 TOR** 控制 Tor 路由和受限的 SOCKS5 访问；**测试状态** 显示启动进度和出口验证。Tor 原生软件包从路由器已配置并签名的软件源检查和更新。公共出口中继需另行启用。 |
 | 服务器组 | 按顺序组织出口，分配给设备或目的地；运行中的成员会占用路由器内存。 |
-| 多路径设置 | China Rules、Youtube + (TV & Music)、Apple 和 Google 固定显示在顶部，提供 Test、Edit、Download 和 Details；China 和 YouTube 另有 Update。Netflix 为普通可编辑清单。仓库快照更新失败时保留旧数据。 |
+| 多路径设置 | China Rules、Youtube + (TV & Music)、Apple 和 Google 固定显示在顶部，提供 Test、Edit、Download 和 Details；四者均有 Update。Netflix 为普通可编辑清单。仓库快照更新失败时保留旧数据。 |
 | 本地网络 | 设置局域网范围、设备规则、直连/阻止、多路径和断线保护。**Default Connection** 为新设备及未单独设置规则的设备提供默认出口；已保存的设备规则优先。 |
 | Tailscale 网络 | 使用已有的 Tailscale 服务配置路由器出口节点和 tailnet 设备规则；客户端还需单独选择并批准出口节点。 |
 | 系统设置 | 选择日间、夜间或跟随系统外观，更新应用和核心，管理备份与恢复。 |
