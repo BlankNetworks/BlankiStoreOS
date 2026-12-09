@@ -179,6 +179,7 @@ class Routing(unittest.TestCase):
         self.assertNotIn("example.cn", "".join(dns))
         self.assertIn("server=10.64.0.1@wg0", "".join(dns))
         self.assertIn('oifname != "wg0" counter drop', nft)
+        self.assertIn('meta nfproto ipv6 drop', nft)
         self.assertTrue(any(g["id"] == "china" for g in self.cfg["lists"]))
 
     def test_missing_tunnel_dns_and_explicit_offline_fallback(self):

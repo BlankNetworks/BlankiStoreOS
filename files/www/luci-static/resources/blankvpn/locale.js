@@ -53,8 +53,10 @@ const zhCN = {
 	'Add device rule': '添加设备规则', 'Devices and routing rules': '设备与路由规则',
 	'Availability': '在线状态', 'Online': '在线', 'Offline': '离线',
 	'Torrent Mode': '种子模式', 'Settings': '设置', 'Close': '关闭',
-	'For All traffic routes only. Public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.':
-		'仅适用于全流量路由。公网流量和 DNS 都使用所选隧道，绕过规则与多路径列表不生效，断线保护保持开启；隧道故障时公网连接停止，本地网络仍可访问。',
+	'IPv4 only. Public IPv6 is blocked; IPv6 torrent support is planned for a future update.':
+		'目前种子模式仅支持 IPv4。公网 IPv6 已阻止；未来更新计划支持 IPv6 种子流量。',
+	'For All traffic routes only. Torrent Mode currently supports IPv4 only; public IPv6 is blocked. IPv6 torrent support is planned for a future update. IPv4 public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.':
+		'仅适用于全流量路由。目前种子模式仅支持 IPv4，公网 IPv6 已阻止；未来更新计划支持 IPv6 种子流量。IPv4 公网流量和 DNS 都使用所选隧道，绕过规则与多路径列表不生效，断线保护保持开启；隧道故障时公网连接停止，本地网络仍可访问。',
 	'If the selected VPN or proxy fails, public traffic cannot fall back to the local ISP. Explicit Bypass destinations may still use the ISP unless Torrent Mode is enabled. Local network access remains.':
 		'所选 VPN 或代理故障时，公网流量不会回退至本地运营商。除非启用种子模式，明确设置的绕过目标仍可使用运营商网络。本地网络仍可访问。',
 	'Who should use these routing rules?': '哪些设备使用这些路由规则？',

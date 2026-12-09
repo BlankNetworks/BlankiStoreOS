@@ -364,7 +364,8 @@ async function runChecks(source, localeSource) {
 			getComputedStyle(localDevice.querySelector('tbody tr').children[i]).textAlign === 'center'),
 		'Local device columns are not aligned with their settings');
 	localDevice.querySelector('.bv-mode-help-link').click();
-	assert(localDevice.querySelector('dialog').open && localDevice.querySelector('dialog').textContent.includes('Bypass and Multi-Path lists are ignored'),
+	assert(localDevice.querySelector('dialog').open && localDevice.querySelector('dialog').textContent.includes('Bypass and Multi-Path lists are ignored') &&
+		localDevice.querySelector('dialog').textContent.includes('public IPv6 is blocked'),
 		'Torrent Mode help must explain that bypass is disabled');
 	localDevice.querySelector('dialog button').click();
 	const torrentToggle = Array.from(localDevice.querySelectorAll('tbody tr')).find(tr =>

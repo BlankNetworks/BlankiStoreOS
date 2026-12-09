@@ -1135,6 +1135,8 @@ return view.extend({
 		const serverField = field('Default server', target);
 		const killField = checkLabel('Kill Switch', kill), filterField = checkLabel('Choose specific Multi-Path lists', filter);
 		const torrentField = torrent && checkLabel('Torrent Mode', torrent);
+		const torrentNote = torrent && el('p', { class: 'bv-help' },
+			'IPv4 only. Public IPv6 is blocked; IPv6 torrent support is planned for a future update.');
 		const listField = el('div', { class: 'bv-checks' }, lists.map(([list, node]) => checkLabel(list.name, node)));
 		const update = () => {
 			const useExit = ['full', 'combined'].includes(mode.value), useLists = ['multipath', 'combined'].includes(mode.value);
@@ -1152,7 +1154,7 @@ return view.extend({
 		if (torrent) torrent.onchange = update;
 		update();
 		return {
-			nodes: el('div', {}, grid(field('Routing mode', mode), serverField), actions(killField, torrentField, filterField), listField),
+			nodes: el('div', {}, grid(field('Routing mode', mode), serverField), actions(killField, torrentField, filterField), torrentNote, listField),
 			read: () => {
 				const out = {
 					mode: mode.value, server: ['full', 'combined'].includes(mode.value) ? nonempty(target, 'Choose a default server.') : '',
@@ -1264,7 +1266,7 @@ return view.extend({
 			'Choose a device and set its server. Edit opens its routing options.'),
 			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))), edit,
 			table(['Device', 'Address', 'Availability', 'Server', 'Routing',
-				helpHeading('Torrent Mode', 'For All traffic routes only. Public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.'),
+				helpHeading('Torrent Mode', 'For All traffic routes only. Torrent Mode currently supports IPv4 only; public IPv6 is blocked. IPv6 torrent support is planned for a future update. IPv4 public traffic and DNS use the selected tunnel. Bypass and Multi-Path lists are ignored, Kill Switch stays on, and public internet stops if the tunnel fails. Local network access remains.'),
 				helpHeading('Kill Switch', 'If the selected VPN or proxy fails, public traffic cannot fall back to the local ISP. Explicit Bypass destinations may still use the ISP unless Torrent Mode is enabled. Local network access remains.'),
 				'Settings'], rows,
 				'No devices or saved rules.', 'bv-device-table'));
