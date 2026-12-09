@@ -24,11 +24,11 @@ China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`�
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-26/blankvpn-0.2.0-26-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-27/blankvpn-0.2.0-27-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -47,7 +47,7 @@ China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`�
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-26/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-27/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 **TOR Login** 集中管理 Tor 客户端、SOCKS5 接入、组件更新与独立的公共出口中继托管。公共出口托管默认关闭。Snowflake 是协助受审查用户接入 Tor 的志愿代理，不是 Tor 出口中继；目前尚未在本路由器平台验证其原生软件包及 WebRTC/NAT 连通性，因此不提供 Snowflake 开关。
@@ -59,7 +59,7 @@ ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.
 3. 在 **本地网络** 中选择局域网/VLAN 和“仅所选设备”，刷新设备列表并为设备分配出口。需要断线时停止上网的设备可启用 **断线保护**。
 4. 保存并启用路由，在该设备上检查公网 IP，同时确认未分配设备仍可正常上网。若要覆盖所选局域网中的所有设备，请改用“所选局域网的每台设备”。
 
-**Torrent Mode（种子模式）：**在本地网络或 Tailscale 网络中，为设备选择“全部流量”并指定 VPN 或代理，然后在设备行勾选 Torrent Mode 并保存。此模式同时开启断线保护，并仅对该设备忽略直连 Bypass 清单（包括中国规则中的目的地址）；中国规则清单本身不变。Multi-Path 不能启用此模式。使用前应在实际设备上核对 DNS、IPv4、IPv6 和隧道断开时的行为。
+**Torrent Mode（种子模式）：**在本地网络或 Tailscale 网络中，为设备选择“全部流量”并指定 VPN 或代理，然后在设备行勾选 Torrent Mode 并保存。两个设备表格的 Torrent Mode 和 Kill Switch 列都与相应的控制项对齐，也可直接在设备行更改 Kill Switch。此模式同时开启断线保护，并仅对该设备忽略直连 Bypass 清单（包括中国规则中的目的地址）；中国规则清单本身不变。Multi-Path 不能启用此模式。使用前应在实际设备上核对 DNS、IPv4、IPv6 和隧道断开时的行为。
 
 ## 页面与更新来源
 

@@ -349,7 +349,16 @@ async function runChecks(source, localeSource) {
 		tr.textContent.includes('Phone')).querySelector('input[type=checkbox]');
 	assert(torrentToggle && !torrentToggle.disabled && !torrentToggle.checked,
 		'Torrent Mode is unavailable for a saved All traffic device');
-	torrentToggle.checked = true; torrentToggle.onchange(); await tick();
+	const killToggle = Array.from(localDevice.querySelectorAll('tbody tr')).find(tr =>
+		tr.textContent.includes('Phone')).querySelectorAll('input[type=checkbox]')[1];
+	assert(killToggle?.checked && !killToggle.disabled, 'Kill Switch is not editable in the device row');
+	killToggle.checked = false; killToggle.onchange(); await tick();
+	assert(calls.at(-1)?.name === 'device_save' && calls.at(-1).args.kill_switch === false,
+		'Inline Kill Switch did not save its new state');
+	const refreshedTorrent = Array.from(root.querySelectorAll('section')).find(s =>
+		s.querySelector('h3')?.textContent === 'Devices and routing rules')
+		.querySelector('tbody tr input[type=checkbox]');
+	refreshedTorrent.checked = true; refreshedTorrent.onchange(); await tick();
 	assert(calls.at(-1)?.name === 'device_save' && calls.at(-1).args.torrent_mode === true &&
 		calls.at(-1).args.kill_switch === true, 'Torrent Mode did not save with Kill Switch');
 	state.devices.pop(); page.data = state; page.redraw();

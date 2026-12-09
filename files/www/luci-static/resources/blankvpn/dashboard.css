@@ -183,7 +183,7 @@
 .blankvpn th, .blankvpn td { overflow-wrap:anywhere; }
 .blankvpn .bv-device-table :is(th, td):nth-child(6),
 .blankvpn .bv-device-table :is(th, td):nth-child(7) { width:7.5rem; text-align:center; white-space:nowrap; }
-.blankvpn .bv-device-table td:nth-child(6) input[type=checkbox] { margin-right:0; }
+.blankvpn .bv-device-table :is(td:nth-child(6), td:nth-child(7)) input[type=checkbox] { margin-right:0; }
 .blankvpn td .bv-actions { margin:0; gap:.35rem; }
 .blankvpn td .bv-actions button { min-height:2.2rem; padding:.35rem .55rem; }
 .blankvpn .bv-list-destination { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }

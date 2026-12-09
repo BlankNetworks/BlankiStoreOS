@@ -1231,12 +1231,17 @@ return view.extend({
 			if (!torrent.disabled) torrent.onchange = () => this.mutate('device_save', () =>
 				({ ...rule, torrent_mode: torrent.checked, kill_switch: torrent.checked || rule.kill_switch === true }),
 				'Device rule saved.');
+			const kill = check(rule?.kill_switch === true);
+			kill.disabled = !this.write || !rule || !['full', 'combined', 'multipath'].includes(rule.mode) ||
+				scope.coverage !== 'devices' || rule.torrent_mode === true;
+			if (!kill.disabled) kill.onchange = () => this.mutate('device_save', () =>
+				({ ...rule, kill_switch: kill.checked }), 'Device rule saved.');
 			return [device.name || rule?.name || '—',
 				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
 				online ? 'On network' : 'Saved',
 				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
 				torrent,
-				rule ? (rule.kill_switch ? 'On' : 'Off') : '—',
+				kill,
 				this.write && actions(rule ? button('Edit', () => open(rule)) : button('Assign', () => open(device)),
 					rule && button('Remove', () => this.remove('device rule', rule, 'device_delete')))];
 		};
