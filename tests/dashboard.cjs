@@ -358,6 +358,8 @@ async function runChecks(source, localeSource) {
 	assert(Array.from(localDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
 		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Settings' &&
 		localDevice.querySelector('table').classList.contains('bv-device-table') &&
+		getComputedStyle(localDevice.querySelector('thead th:last-child')).textAlign === 'center' &&
+		getComputedStyle(localDevice.querySelector('tbody td:last-child .bv-actions')).justifyContent === 'center' &&
 		[2, 5, 6].every(i => getComputedStyle(localDevice.querySelector('thead tr').children[i]).textAlign === 'center' &&
 			getComputedStyle(localDevice.querySelector('tbody tr').children[i]).textAlign === 'center'),
 		'Local device columns are not aligned with their settings');
@@ -388,6 +390,7 @@ async function runChecks(source, localeSource) {
 	assert(Array.from(tailDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
 		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Settings' &&
 		tailDevice.querySelector('table').classList.contains('bv-device-table') &&
+		getComputedStyle(tailDevice.querySelector('thead th:last-child')).textAlign === 'center' &&
 		[5, 6].every(i => getComputedStyle(tailDevice.querySelector('thead tr').children[i]).textAlign === 'center'),
 		'Tailscale device columns differ from Local Network');
 	click('Local Network');

@@ -185,7 +185,8 @@
 .blankvpn .bv-device-table :is(th, td):nth-child(7) { width:9rem; padding-inline:1rem; text-align:center; white-space:nowrap; }
 .blankvpn .bv-device-table :is(th, td):nth-child(3) { width:7.5rem; text-align:center; white-space:nowrap; }
 .blankvpn .bv-device-table :is(td:nth-child(6), td:nth-child(7)) input[type=checkbox] { margin-right:0; }
-.blankvpn .bv-device-table th:last-child { text-align:right; }
+.blankvpn .bv-device-table th:last-child { text-align:center; }
+.blankvpn .bv-device-table td:last-child .bv-actions { justify-content:center; }
 .blankvpn .bv-page-heading { display:flex; align-items:baseline; gap:.6rem; margin:0 0 .8rem; }
 .blankvpn .bv-page-heading h3 { margin:0; }
 .blankvpn .bv-route-link,.blankvpn .bv-mode-help-link {
