@@ -268,6 +268,9 @@ def edit(cfg, name, args):
         if key in ("groups","lists") and not data.get("name", row.get("name")):
             raise ValueError("Enter a name")
         row.update(data)
+        if key == "devices" and row.get("mode") == "inherit":
+            row.update(server="", kill_switch=False, torrent_mode=False, bypass=False)
+            row.pop("list_ids", None)
         if key == "devices" and row.get("torrent_mode"):
             if row.get("mode") != "full" or not row.get("server") or row.get("bypass"):
                 raise ValueError("Torrent Mode requires All traffic through one server or group.")

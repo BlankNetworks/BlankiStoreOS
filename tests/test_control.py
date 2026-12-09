@@ -55,6 +55,21 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(cfg["default_connection"]["server"], "")
         self.assertFalse(cfg["default_connection"]["kill_switch"])
 
+    def test_named_device_inherits_default_connection(self):
+        cfg = state.defaults()
+        cfg["default_connection"] = {"mode": "multipath", "server": "", "kill_switch": False}
+        control.edit(cfg, "device_save", {"interface": "lan", "ip": "192.168.1.44",
+                                           "mac": "02:00:00:00:00:44", "name": "Deeper Air",
+                                           "mode": "inherit", "server": "stale", "kill_switch": True})
+        control.validate(cfg)
+        saved = cfg["devices"][0]
+        self.assertEqual(saved["mode"], "inherit")
+        self.assertEqual(saved["server"], "")
+        self.assertFalse(saved["kill_switch"])
+        state.save(state.ETC / "config.json", cfg)
+        self.assertEqual(state.load()["devices"][0]["name"], "Deeper Air")
+        self.assertEqual(state.load()["default_connection"]["mode"], "multipath")
+
     def test_torrent_mode_requires_full_tunnel_and_survives_save(self):
         cfg = state.defaults()
         cfg["servers"] = [{"id": "s", "kind": "vpn", "name": "Saved"}]

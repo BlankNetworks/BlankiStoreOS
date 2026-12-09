@@ -348,6 +348,17 @@ async function runChecks(source, localeSource) {
 	assert(state.default_connection.mode === 'multipath' &&
 		Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Default Connection').querySelector('select').value === 'multipath',
 		'Saved Multi-Path Default Connection was reset on dashboard refresh');
+	state.network.enabled = true;
+	state.discovered.push({ name: 'Deeper Air', ip: '192.168.1.44', mac: '02:00:00:00:00:44', interface: 'lan' });
+	state.devices.push({ id: 'named-device', name: 'Deeper Air', interface: 'lan', ip: '192.168.1.44',
+		mac: '02:00:00:00:00:44', mode: 'inherit' });
+	page.data = state; page.redraw();
+	const namedRow = Array.from(root.querySelectorAll('tbody tr')).find(tr => tr.textContent.includes('Deeper Air'));
+	assert(namedRow?.textContent.includes('Multi-Path · Default Connection') &&
+		namedRow?.textContent.includes('Multi-Path'),
+		'Naming a new device must preserve and display the saved Multi-Path Default Connection');
+	state.devices.pop(); state.discovered.pop(); state.network.enabled = false;
+	page.data = state; page.redraw();
 	state.devices.push({ id: 'phone-rule', name: 'Phone', interface: 'lan', ip: '192.168.1.9',
 		mac: '02:00:00:00:00:01', mode: 'full', server: 'p1030', kill_switch: true });
 	page.data = state; page.redraw();

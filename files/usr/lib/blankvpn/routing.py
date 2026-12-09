@@ -106,7 +106,8 @@ def validate(cfg):
         raise ValueError("Choose a base server before enabling the default Kill Switch for Multi-Path")
     for r in cfg.get("devices", []):
         scope = "tailscale_network" if r.get("interface") == "tailscale0" else "network"
-        active_rules.append((r, r.get("enabled", True) and cfg.get(scope, {}).get("enabled", scope == "network")))
+        if r.get("mode") != "inherit":
+            active_rules.append((r, r.get("enabled", True) and cfg.get(scope, {}).get("enabled", scope == "network")))
         if iface(r.get("interface", "lan")) in WAN_NAMES:
             raise ValueError("Select a LAN, VLAN or Tailscale interface")
         if not any(r.get(k) for k in ("ip", "mac", "ipv6")):
@@ -196,6 +197,8 @@ def policies(cfg, devs):
             name = r.get("interface", "lan")
             if name not in names:
                 continue
+            if r.get("mode") == "inherit":
+                continue
             if whole and not (r.get("bypass") and not net.get("kill_switch") and net.get("mode") != "blocked"):
                 continue
             rule = dict(r, mode="off") if whole else r
@@ -219,7 +222,7 @@ def policies(cfg, devs):
             for name in names:
                 unknown6 = any(r.get("interface", "lan") == name and
                                (r.get("kill_switch") or r.get("mode") == "blocked") and
-                               r.get("mode") != "off" and not (r.get("mac") and not ts) and
+                               r.get("mode") not in ("off", "inherit") and not (r.get("mac") and not ts) and
                                not r.get("ipv6") and ":" not in (r.get("ip") or "") for r in devices)
                 if unknown6:
                     result.append((f'iifname "{devs[name]}" meta nfproto ipv6', {"mode": "blocked"}))

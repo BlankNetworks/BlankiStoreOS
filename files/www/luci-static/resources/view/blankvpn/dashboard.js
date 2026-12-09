@@ -1127,8 +1127,10 @@ return view.extend({
 		return section('Multi-Path Settings', edit, el('h3', {}, 'Saved Multi-Path lists'),
 			table(['List', 'Destination', 'Routing', 'Test result', 'Actions'], rows, 'No saved lists.'));
 	},
-	ruleFields: function(rule, allowBareKill = true, allowTorrent = false) {
-		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
+	ruleFields: function(rule, allowBareKill = true, allowTorrent = false, allowInherit = false) {
+		const choices = allowInherit ? [['inherit', 'Use Default Connection'], ...modes] : modes;
+		const mode = select(choices, rule.mode || (allowInherit ? 'inherit' : 'off'));
+		const target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
 		const kill = check(rule.kill_switch !== false), filter = check(Array.isArray(rule.list_ids));
 		const torrent = allowTorrent ? check(rule.torrent_mode === true) : null;
 		const lists = (this.data.lists || []).map(list => [list, check((rule.list_ids || []).includes(list.id))]);
@@ -1190,7 +1192,8 @@ return view.extend({
 		const explain = () => {
 			help.textContent = coverage.value === 'whole'
 				? 'All devices on the selected LANs use the rule below. Add a device rule to override it.'
-				: 'Only devices with a saved rule below use Blank VPN routing. Other devices keep their normal connection.';
+				: tail ? 'Only devices with a saved rule below use Blank VPN routing. Other devices keep their normal connection.'
+					: 'Devices without an individual rule follow Default Connection.';
 			rules.nodes.hidden = coverage.value !== 'whole';
 		};
 		coverage.onchange = explain; explain();
@@ -1222,7 +1225,7 @@ return view.extend({
 			const ipv6 = input(rule.ipv6 || '');
 			const bypass = check(rule.bypass);
 			const allowBypass = scope.coverage === 'whole' && !scope.kill_switch && scope.mode !== 'blocked';
-			const rf = this.ruleFields(rule, true, scope.coverage === 'devices');
+			const rf = this.ruleFields(rule, true, scope.coverage === 'devices', true);
 			const editor = form(() => this.mutate('device_save', () => Object.assign({
 				id: rule.id, interface: iface.value,
 				ip: nonempty(ip, 'Enter an IP address.'), ipv6: ipv6.value.trim(), mac: tail ? '' : mac.value.trim(),
@@ -1235,18 +1238,22 @@ return view.extend({
 				button('Cancel', () => edit.replaceChildren())));
 			edit.scrollIntoView({ block: 'nearest' });
 		};
-		const mname = id => { const m = modes.find(p => p[0] === id); return m ? m[1] : id; };
-		const matches = (rule, device) => rule.interface === device.interface && ((device.mac && rule.mac &&
-			device.mac.toLowerCase() === rule.mac.toLowerCase()) || (device.ip && device.ip === rule.ip));
+		const mname = id => { const m = modes.find(p => p[0] === id); return id === 'inherit' ? 'Use Default Connection' : m ? m[1] : id; };
+		const matches = (rule, device) => rule.interface === device.interface &&
+			(device.mac && rule.mac ? device.mac.toLowerCase() === rule.mac.toLowerCase() : device.ip && device.ip === rule.ip);
 		const seen = new Set();
 		const row = (device, rule, online) => {
 			if (rule) seen.add(rule.id);
+			const fallback = this.data.default_connection || { mode: 'off' };
+			const explicit = rule && rule.enabled !== false && rule.mode !== 'inherit';
+			const defaultApplies = !tail && scope.enabled && scope.coverage === 'devices' &&
+				fallback.mode !== 'off' && !explicit;
 			const torrent = check(rule?.torrent_mode === true);
 			torrent.disabled = !this.write || !rule || rule.mode !== 'full' || scope.coverage !== 'devices';
 			if (!torrent.disabled) torrent.onchange = () => this.mutate('device_save', () =>
 				({ ...rule, torrent_mode: torrent.checked, kill_switch: torrent.checked || rule.kill_switch === true }),
 				'Device rule saved.');
-			const kill = check(rule?.kill_switch === true);
+			const kill = check(defaultApplies ? fallback.kill_switch === true : rule?.kill_switch === true);
 			kill.disabled = !this.write || !rule || !['full', 'combined', 'multipath'].includes(rule.mode) ||
 				scope.coverage !== 'devices' || rule.torrent_mode === true;
 			if (!kill.disabled) kill.onchange = () => this.mutate('device_save', () =>
@@ -1254,7 +1261,10 @@ return view.extend({
 			return [device.name || rule?.name || '—',
 				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
 				online ? 'Online' : 'Offline',
-				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
+				defaultApplies && fallback.server ? this.labelFor(fallback.server)
+					: defaultApplies && fallback.mode === 'multipath' ? 'Multi-Path'
+						: rule?.server ? this.labelFor(rule.server) : '—',
+				defaultApplies ? mname(fallback.mode) + ' · Default Connection' : rule ? mname(rule.mode) : 'No rule',
 				torrent,
 				kill,
 				this.write && actions(rule ? button('Edit', () => open(rule)) : button('Assign', () => open(device)),

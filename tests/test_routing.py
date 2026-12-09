@@ -48,6 +48,18 @@ class Routing(unittest.TestCase):
         self.assertIn('meta nfproto ipv4 meta mark set', nft)
         self.assertEqual(len([s for s, _ in r.policies(self.cfg, self.devs) if s == 'iifname "br-lan"']), 1)
 
+    def test_named_device_inherits_default_route(self):
+        self.cfg["network"].update(coverage="devices", enabled=True)
+        self.cfg["default_connection"] = {"mode": "multipath", "server": "", "kill_switch": False}
+        self.cfg["devices"] = [{"interface": "lan", "ip": "192.168.1.44",
+                                "mac": "02:00:00:00:00:44", "name": "Deeper Air", "mode": "inherit"}]
+        policies = r.policies(self.cfg, self.devs)
+        self.assertEqual([selector for selector, _ in policies], ['iifname "br-lan"'])
+        self.assertEqual(policies[0][1]["mode"], "multipath")
+        nft, _, _ = self.render()
+        self.assertIn('iifname "br-lan" goto', nft)
+        self.assertNotIn('ether saddr 02:00:00:00:00:44 goto', nft)
+
     def test_saved_connection_reset_is_scoped(self):
         before = {"network": {"enabled": True, "interfaces": ["lan"]}, "devices": []}
         after = dict(before, default_connection={"mode": "full", "server": "west"})

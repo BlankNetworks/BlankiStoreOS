@@ -7,6 +7,8 @@ const zhCN = {
 	'VPN Login': 'VPN 登录', 'Proxy Login': '代理登录', 'TOR Login': 'TOR 登录',
 	'Group Lists': '服务器组', 'Multi-Path Settings': '多路径设置',
 	'Local Network': '本地网络', 'Tailscale Network': 'Tailscale 网络',
+	'Use Default Connection': '使用默认连接',
+	'Devices without an individual rule follow Default Connection.': '没有单独规则的设备使用默认连接。',
 	'System Settings': '系统设置', 'Update app & cores': '更新应用与核心',
 	'VPN Service': 'VPN 服务', 'VPN service': 'VPN 服务',
 	'Proxies': '代理服务器', '(Choose routing)': '（选择路由）',
