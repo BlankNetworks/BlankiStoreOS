@@ -1121,28 +1121,39 @@ return view.extend({
 		return section('Multi-Path Settings', edit, el('h3', {}, 'Saved Multi-Path lists'),
 			table(['List', 'Destination', 'Routing', 'Test result', 'Actions'], rows, 'No saved lists.'));
 	},
-	ruleFields: function(rule, allowBareKill = true) {
+	ruleFields: function(rule, allowBareKill = true, allowTorrent = false) {
 		const mode = select(modes, rule.mode || 'off'), target = select(this.choices(rule.server, 'Choose a server'), rule.server || '');
 		const kill = check(rule.kill_switch !== false), filter = check(Array.isArray(rule.list_ids));
+		const torrent = allowTorrent ? check(rule.torrent_mode === true) : null;
 		const lists = (this.data.lists || []).map(list => [list, check((rule.list_ids || []).includes(list.id))]);
 		const serverField = field('Default server', target);
 		const killField = checkLabel('Kill Switch', kill), filterField = checkLabel('Choose specific Multi-Path lists', filter);
+		const torrentField = torrent && checkLabel('Torrent Mode', torrent);
 		const listField = el('div', { class: 'bv-checks' }, lists.map(([list, node]) => checkLabel(list.name, node)));
 		const update = () => {
 			const useExit = ['full', 'combined'].includes(mode.value), useLists = ['multipath', 'combined'].includes(mode.value);
 			serverField.hidden = !useExit;
 			killField.hidden = !useExit && !(useLists && allowBareKill);
+			if (torrent) {
+				torrent.disabled = mode.value !== 'full';
+				if (torrent.disabled) torrent.checked = false;
+				kill.disabled = torrent.checked;
+				if (torrent.checked) kill.checked = true;
+			}
 			filterField.hidden = !useLists; listField.hidden = !useLists || !filter.checked;
 		};
-		mode.onchange = filter.onchange = update; update();
+		mode.onchange = filter.onchange = update;
+		if (torrent) torrent.onchange = update;
+		update();
 		return {
-			nodes: el('div', {}, grid(field('Routing mode', mode), serverField), actions(killField, filterField), listField),
+			nodes: el('div', {}, grid(field('Routing mode', mode), serverField), actions(killField, torrentField, filterField), listField),
 			read: () => {
 				const out = {
 					mode: mode.value, server: ['full', 'combined'].includes(mode.value) ? nonempty(target, 'Choose a default server.') : '',
 					kill_switch: (['full', 'combined'].includes(mode.value) ||
-						allowBareKill && mode.value === 'multipath') && kill.checked, list_ids: null
+						allowBareKill && mode.value === 'multipath') && (kill.checked || torrent?.checked), list_ids: null
 				};
+				if (torrent) out.torrent_mode = mode.value === 'full' && torrent.checked;
 				if (['multipath', 'combined'].includes(mode.value) && filter.checked) out.list_ids = lists.filter(([, n]) => n.checked).map(([l]) => l.id);
 				return out;
 			}
@@ -1181,6 +1192,7 @@ return view.extend({
 	},
 	devicePanel: function(tail) {
 		const rules = (this.data.devices || []).filter(d => (d.interface === 'tailscale0') === tail);
+		const scope = (tail ? this.data.tailscale_network : this.data.network) || {};
 		const discovered = tail ? ((this.data.tailscale || {}).peers || []).map(p => ({
 			interface: 'tailscale0', name: p.name, ip: p.ip || (p.ips || []).find(x => !x.includes(':')) || (p.ips || [])[0]
 		})) :
@@ -1193,14 +1205,14 @@ return view.extend({
 			const iface = select(names, rule.interface || 'lan'), ip = input(rule.ip || '', { required: true }),
 				mac = input(rule.mac || ''), name = input(rule.name || ''), enabled = check(rule.enabled !== false);
 			const ipv6 = input(rule.ipv6 || '');
-			const scope = (tail ? this.data.tailscale_network : this.data.network) || {};
 			const bypass = check(rule.bypass);
 			const allowBypass = scope.coverage === 'whole' && !scope.kill_switch && scope.mode !== 'blocked';
-			const rf = this.ruleFields(rule);
+			const rf = this.ruleFields(rule, true, scope.coverage === 'devices');
 			const editor = form(() => this.mutate('device_save', () => Object.assign({
 				id: rule.id, interface: iface.value,
 				ip: nonempty(ip, 'Enter an IP address.'), ipv6: ipv6.value.trim(), mac: tail ? '' : mac.value.trim(),
-				name: name.value.trim() || ip.value.trim(), enabled: enabled.checked, bypass: allowBypass && bypass.checked
+				name: name.value.trim() || ip.value.trim(), enabled: enabled.checked, bypass: allowBypass && bypass.checked,
+				torrent_mode: scope.coverage === 'devices' && rule.torrent_mode === true
 			}, rf.read()),
 				'Device rule saved.'), 'Save rule', grid(field('Device name', name), field('IP address', ip), field('IPv6 address (optional)', ipv6), field('Interface', iface),
 					!tail && field('MAC address (optional)', mac)), actions(checkLabel('Enabled', enabled), allowBypass && checkLabel('Bypass Whole-Network coverage for this device', bypass)), rf.nodes);
@@ -1214,11 +1226,17 @@ return view.extend({
 		const seen = new Set();
 		const row = (device, rule, online) => {
 			if (rule) seen.add(rule.id);
+			const torrent = check(rule?.torrent_mode === true);
+			torrent.disabled = !this.write || !rule || rule.mode !== 'full' || scope.coverage !== 'devices';
+			if (!torrent.disabled) torrent.onchange = () => this.mutate('device_save', () =>
+				({ ...rule, torrent_mode: torrent.checked, kill_switch: torrent.checked || rule.kill_switch === true }),
+				'Device rule saved.');
 			return [device.name || rule?.name || '—',
 				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
 				online ? 'On network' : 'Saved',
 				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
 				rule ? (rule.kill_switch ? 'On' : 'Off') : '—',
+				torrent,
 				this.write && actions(rule ? button('Edit', () => open(rule)) : button('Assign', () => open(device)),
 					rule && button('Remove', () => this.remove('device rule', rule, 'device_delete')))];
 		};
@@ -1227,7 +1245,7 @@ return view.extend({
 		return section('Devices and routing rules', el('p', { class: 'bv-help' },
 			'Choose a device and set its server. Edit opens its routing options.'),
 			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))), edit,
-			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Kill Switch', 'Actions'], rows,
+			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Kill Switch', 'Torrent Mode', 'Actions'], rows,
 				'No devices or saved rules.'));
 	},
 	defaultConnectionPanel: function() {

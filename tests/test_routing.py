@@ -168,6 +168,19 @@ class Routing(unittest.TestCase):
         self.assertIn("server=/example.com/127.0.0.1#53\n", next(iter(dns)))
         self.assertRegex(nft, r"ip daddr @n4_[0-9a-f]+ return")
 
+    def test_torrent_mode_keeps_direct_lists_out_of_device_policy(self):
+        self.cfg["network"].update(coverage="devices", enabled=True)
+        self.cfg["devices"] = [{"interface": "lan", "ip": "192.168.1.206", "mode": "full",
+                                "server": "west", "kill_switch": True, "torrent_mode": True}]
+        self.cfg["lists"].append({"id": "china", "server": "direct", "enabled": True,
+                                  "domains": ["example.cn"], "cidrs": ["14.16.0.0/12"]})
+        nft, _, dns = self.render()
+        self.assertNotIn("14.16.0.0/12", nft)
+        self.assertNotIn("example.cn", "".join(dns))
+        self.assertIn("server=10.64.0.1@wg0", "".join(dns))
+        self.assertIn('oifname != "wg0" counter drop', nft)
+        self.assertTrue(any(g["id"] == "china" for g in self.cfg["lists"]))
+
     def test_missing_tunnel_dns_and_explicit_offline_fallback(self):
         self.cfg["lists"][0]["server"] = "west"
         for value in (None, "", "invalid", "127.0.0.1", "::1", "224.0.0.1"):

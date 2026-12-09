@@ -199,6 +199,8 @@ def policies(cfg, devs):
             if whole and not (r.get("bypass") and not net.get("kill_switch") and net.get("mode") != "blocked"):
                 continue
             rule = dict(r, mode="off") if whole else r
+            if not whole and rule.get("torrent_mode"):
+                rule = dict(rule, mode="full", kill_switch=True)
             if ts:
                 rule = dict(rule, dns_scope="tailscale")
             selector = f'iifname "{devs[name]}"'
@@ -295,7 +297,7 @@ def uses_list(rule, group):
         return False
     mode = rule.get("mode")
     if group["server"] == "direct":
-        return mode in ("full", "combined", "multipath") and not rule.get("kill_switch")
+        return mode in ("full", "combined", "multipath") and not rule.get("kill_switch") and not rule.get("torrent_mode")
     return mode in ("combined", "multipath")
 
 
@@ -316,7 +318,8 @@ def list_data(items):
 
 
 def selected(rule, groups):
-    choices = [g for g in groups if uses_list(rule, g)]
+    choices = [g for g in groups if uses_list(rule, g) and
+               not (rule.get("torrent_mode") and g["server"] == "direct")]
     choices.sort(key=lambda g: 0 if g.get("builtin") in ("youtube", "apple", "google", "netflix") and g["server"] != "direct"
                  else 1 if g["server"] == "direct" else 2)
     for i, a in enumerate(choices):
@@ -492,7 +495,7 @@ def render(cfg, exits, slots, devs, local, old_objects, migrations=None):
     rules = {}
     for selector, r in selectors:
         raw = json.dumps([r.get("mode", "off"), r.get("server"), r.get("kill_switch", False),
-                          r.get("list_ids"), r.get("dns_scope")])
+                          r.get("list_ids"), r.get("dns_scope"), r.get("torrent_mode", False)])
         name = "p_" + digest(raw)
         if name not in rules:
             choices = selected(r, groups)

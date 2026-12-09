@@ -17,7 +17,7 @@ import updater
 
 SAFE_SERVER = ("id","name","enabled","type","provider","core","protocol","host","port","kind","sources","country","lan_socks","location")
 BASE = {"mode","coverage","interfaces","server","kill_switch","list_ids"}
-DEVICE = {"bypass","name","enabled","interface","ip","ipv6","mac","mode","server","kill_switch","list_ids"}
+DEVICE = {"bypass","name","enabled","interface","ip","ipv6","mac","mode","server","kill_switch","torrent_mode","list_ids"}
 LIST = {"name","domains","cidrs","server","enabled","builtin","include","exclude"}
 GROUP = {"name","servers","enabled"}
 
@@ -82,7 +82,7 @@ def strings(value, limit=50000):
 
 def fields(args, allowed):
     data = {k:args[k] for k in allowed if k in args}
-    for k in ("enabled","kill_switch","bypass"):
+    for k in ("enabled","kill_switch","bypass","torrent_mode"):
         if k in data and type(data[k]) is not bool:
             raise ValueError(k+" must be true or false")
     for k in ("domains","cidrs","interfaces","list_ids","servers","include","exclude"):
@@ -90,7 +90,7 @@ def fields(args, allowed):
             if k != "list_ids" or data[k] is not None:
                 data[k] = strings(data[k])
     for k,v in data.items():
-        if k not in ("enabled","kill_switch","bypass","domains","cidrs","interfaces","list_ids","servers","include","exclude"):
+        if k not in ("enabled","kill_switch","bypass","torrent_mode","domains","cidrs","interfaces","list_ids","servers","include","exclude"):
             if not isinstance(v,str) or len(v)>255:
                 raise ValueError("Invalid "+k)
             data[k] = v.strip()
@@ -114,6 +114,10 @@ def validate(cfg):
             raise ValueError("A routing assignment uses this exit. Change the assignment before removing it.")
         if target in exits and exits[target].get("kind")=="tor" and "mode" in policy and policy.get("mode") in ("full","combined") and not policy.get("kill_switch"):
             raise ValueError("Enable the Kill Switch for Tor routing.")
+    for rule in cfg["devices"]:
+        if rule.get("torrent_mode") and (rule.get("mode") != "full" or not rule.get("server") or
+                                         not rule.get("kill_switch") or rule.get("bypass")):
+            raise ValueError("Torrent Mode requires All traffic through one server with Kill Switch enabled.")
     counts = [list_store.stats(row) for row in cfg["lists"]]
     for row in cfg["lists"]:
         if row.get("builtin"):
@@ -264,6 +268,10 @@ def edit(cfg, name, args):
         if key in ("groups","lists") and not data.get("name", row.get("name")):
             raise ValueError("Enter a name")
         row.update(data)
+        if key == "devices" and row.get("torrent_mode"):
+            if row.get("mode") != "full" or not row.get("server") or row.get("bypass"):
+                raise ValueError("Torrent Mode requires All traffic through one server or group.")
+            row["kill_switch"] = True
         if row.get("list_ids") is None:
             row.pop("list_ids",None)
         return {"id":row["id"]}

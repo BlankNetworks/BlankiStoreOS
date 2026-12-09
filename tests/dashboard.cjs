@@ -337,6 +337,15 @@ async function runChecks(source, localeSource) {
 	page.data = state; page.redraw();
 	assert(Array.from(root.querySelectorAll('tbody tr')).filter(tr => tr.textContent.includes('Phone')).length === 1 &&
 		root.textContent.includes('Server 1030'), 'Saved device and discovery appear as duplicate rows');
+	const localDevice = Array.from(root.querySelectorAll('section')).find(s =>
+		s.querySelector('h3')?.textContent === 'Devices and routing rules');
+	const torrentToggle = Array.from(localDevice.querySelectorAll('tbody tr')).find(tr =>
+		tr.textContent.includes('Phone')).querySelector('input[type=checkbox]');
+	assert(torrentToggle && !torrentToggle.disabled && !torrentToggle.checked,
+		'Torrent Mode is unavailable for a saved All traffic device');
+	torrentToggle.checked = true; torrentToggle.onchange(); await tick();
+	assert(calls.at(-1)?.name === 'device_save' && calls.at(-1).args.torrent_mode === true &&
+		calls.at(-1).args.kill_switch === true, 'Torrent Mode did not save with Kill Switch');
 	state.devices.pop(); page.data = state; page.redraw();
 	click('Assign');
 	assert(root.textContent.includes('Add device rule'), 'Device editor failed to open');

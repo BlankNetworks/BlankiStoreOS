@@ -51,6 +51,19 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(cfg["default_connection"]["server"], "")
         self.assertFalse(cfg["default_connection"]["kill_switch"])
 
+    def test_torrent_mode_requires_full_tunnel_and_survives_save(self):
+        cfg = state.defaults()
+        cfg["servers"] = [{"id": "s", "kind": "vpn", "name": "Saved"}]
+        control.edit(cfg, "device_save", {"interface": "lan", "ip": "192.168.1.206",
+                                           "mode": "full", "server": "s", "torrent_mode": True})
+        control.validate(cfg)
+        self.assertTrue(cfg["devices"][0]["kill_switch"])
+        state.save(state.ETC / "config.json", cfg)
+        self.assertTrue(state.load()["devices"][0]["torrent_mode"])
+        cfg["devices"][0]["mode"] = "multipath"
+        with self.assertRaisesRegex(ValueError, "Torrent Mode"):
+            control.validate(cfg)
+
     def test_private_config_and_no_public_credentials(self):
         c = state.defaults()
         c["servers"] = [dict(id="s1",name="Example",kind="vpn",private={"password":"never_return"},
