@@ -8,6 +8,8 @@ Multi-Path 顶部固定显示 **China Rules** 和 **Youtube + (TV & Music)**。�
 
 China Rules 和 YouTube 的仓库快照仍是基础清单；可通过 **Edit** 添加条目或排除下载清单中的准确条目。编辑会在 **Update**、重启和设置备份/恢复后保留。**Download** 导出实际生效的清单。每个固定清单最多添加 1,000 条、排除 1,000 条，每个输入栏最多 128 KiB。**Netflix 现为普通自定义清单**：升级时保留已有条目和出口，新安装不会自动创建。可直接编辑或删除，不再自动更新。
 
+China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`、`aaplimg.com`、`apple-mapkit.com`、`cdn-apple.com`、`mzstatic.com` 等通用 Apple 域名已排除，可在独立 Apple 清单中选择出口；中国专用 `.cn` 域名仍可保留。点击 China Rules 的 **Update** 加载新快照。
+
 自定义列表预设仅有 **Hulu** 和 **WhatsApp**；WeChat 已包含在 China Rules 中。WhatsApp 预设包含 `whatsapp.com`、`whatsapp.net` 和 `wa.me`，Multi-Path 会学习这些域名当前解析得到的 IP。WhatsApp 与其他 Meta 服务共用网段，因此不内置宽泛的静态 Meta IP 网段。使用其他域名或直接 IP 的通话及客户端可能需要补充规则，请在客户端核实实际路由。
 
 新启动的 VPN 或代理出口可能需要短暂建立连接；首次受保护测试会进行一次重试，已运行但故障的出口仍会尽快报告失败。保存路由会等待路由器完成应用，较大的状态页面随后在后台刷新。这些调整已通过软件包测试，仍需在 iStoreOS 实机上验证。
