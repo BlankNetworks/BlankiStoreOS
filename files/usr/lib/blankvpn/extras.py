@@ -556,6 +556,39 @@ def status(config):
             'youtube': youtube_info(), 'netflix': netflix_info()}
 
 
+def router_address():
+    """Read the router's WAN IP without using a browser or a saved VPN route."""
+    def interface(name):
+        return _json_command('ubus', 'call', 'network.interface.' + name, 'status', timeout=2)
+
+    def ipv4(info):
+        for row in info.get('ipv4-address', []):
+            try:
+                return str(ipaddress.IPv4Address(row['address']))
+            except (KeyError, ValueError, TypeError):
+                continue
+        return ''
+
+    local = ipv4(interface('lan'))
+    wan = interface('wan')
+    address = ipv4(wan)
+    if address and ipaddress.IPv4Address(address).is_global:
+        return {'address': address, 'scope': 'public'}
+    device = wan.get('l3_device') or wan.get('device')
+    if device and re.fullmatch(r'[a-zA-Z0-9_.-]{1,32}', device) and shutil.which('curl'):
+        try:
+            response = subprocess.run(
+                ['curl', '-4', '--fail', '--silent', '--show-error', '--max-time', '3',
+                 '--interface', device, '--noproxy', '*', 'https://api.ipify.org'],
+                capture_output=True, text=True, timeout=4, check=True)
+            candidate = response.stdout.strip()
+            if ipaddress.IPv4Address(candidate).is_global:
+                return {'address': candidate, 'scope': 'public'}
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    return {'address': local, 'scope': 'local'}
+
+
 def _selected(config, keys):
     return {name: config[name] for name in keys if name in config}
 

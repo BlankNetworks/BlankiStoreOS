@@ -317,6 +317,8 @@ def edit(cfg, name, args):
 def dispatch(name,args):
     if not isinstance(args,dict) or not isinstance(name,str):
         raise ValueError("Invalid action")
+    if name == "router_address":
+        return extras.router_address()
     if name in ("update_check", "update_install", "update_status",
                 "tor_update_check", "tor_update_install", "tor_update_status"):
         # Release and feed requests have their own updater lock; do not hold the

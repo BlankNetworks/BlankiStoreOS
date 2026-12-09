@@ -144,6 +144,7 @@ return view.extend({
 
 	render: function(status) {
 		this.data = status;
+		this.routerAddressPublic = false;
 		this.statusGeneration = (this.statusGeneration || 0) + 1;
 		this.write = L.hasViewPermission() === true;
 		this.page = 'vpn';
@@ -166,14 +167,38 @@ return view.extend({
 		this.content = el('div', {});
 		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
 			el('link', { rel: 'stylesheet', href: L.resource('blankvpn/dashboard.css') }),
-			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy'),
+			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy ',
+				this.routerAddress = el('span', { class: 'bv-router-address' })),
 				el('div', { class: 'bv-head-actions' }, button('Update app & cores', () => {
 					this.page = 'system'; this.notice(''); this.redraw();
 				}))),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
 			this.nav, this.banner, this.content);
 		this.redraw();
+		this.showRouterAddress(this.localRouterAddress(), 'local');
+		this.refreshRouterAddress();
 		return this.base;
+	},
+	localRouterAddress: function() {
+		for (const row of this.data.interfaces || []) {
+			if (row.name !== 'lan') continue;
+			for (const entry of row.addresses || []) {
+				const address = String(entry).split('/')[0];
+				if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return address;
+			}
+		}
+		return '';
+	},
+	showRouterAddress: function(address, scope) {
+		if (!this.routerAddress || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address || '')) return;
+		this.routerAddress.textContent = '(' + address + ')';
+		this.routerAddress.title = scope === 'public' ? 'Router WAN public IP' : 'Router local IP';
+		this.routerAddressPublic = scope === 'public';
+	},
+	refreshRouterAddress: function() {
+		this.api('router_address', {}).then(result => {
+			this.showRouterAddress(result.address, result.scope);
+		}).catch(() => { /* Keep the local address when WAN lookup is unavailable. */ });
 	},
 	redraw: function() {
 		const d = this.data;
