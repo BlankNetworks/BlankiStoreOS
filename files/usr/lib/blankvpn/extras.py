@@ -636,12 +636,11 @@ def router_address():
     address = ipv4(wan)
     if address and ipaddress.IPv4Address(address).is_global:
         return {'address': address, 'scope': 'public'}
-    device = wan.get('l3_device') or wan.get('device')
-    if device and re.fullmatch(r'[a-zA-Z0-9_.-]{1,32}', device) and shutil.which('curl'):
+    if address and shutil.which('curl'):
         try:
             response = subprocess.run(
                 ['curl', '-4', '--fail', '--silent', '--show-error', '--max-time', '3',
-                 '--interface', device, '--noproxy', '*', 'https://api.ipify.org'],
+                 '--interface', address, '--noproxy', '*', 'https://api.ipify.org'],
                 capture_output=True, text=True, timeout=4, check=True)
             candidate = response.stdout.strip()
             if ipaddress.IPv4Address(candidate).is_global:

@@ -127,6 +127,18 @@ class MultiPathListTests(unittest.TestCase):
                 extras.update_static('apple')
         self.assertEqual(extras.static_info('apple')['source'], 'repository')
 
+    def test_router_public_lookup_binds_wan_address(self):
+        def interface(*args, **kwargs):
+            return {'ipv4-address': [{'address': '10.0.0.1'}]} if 'network.interface.lan' in args else {
+                'ipv4-address': [{'address': '192.168.2.240'}]}
+        with patch.object(extras, '_json_command', side_effect=interface), \
+             patch.object(extras.shutil, 'which', return_value='/usr/bin/curl'), \
+             patch.object(extras.subprocess, 'run') as run:
+            run.return_value.stdout = '8.8.8.8\n'
+            self.assertEqual(extras.router_address(), {'address': '8.8.8.8', 'scope': 'public'})
+            self.assertEqual(run.call_args.args[0][run.call_args.args[0].index('--interface') + 1],
+                             '192.168.2.240')
+
     def test_youtube_snapshot_migration_and_direct_precedence(self):
         bundle = Path(__file__).resolve().parents[1] / 'files/usr/share/blankvpn/youtube-rules'
         with patch.object(extras, 'YOUTUBE_BUNDLE', bundle):
