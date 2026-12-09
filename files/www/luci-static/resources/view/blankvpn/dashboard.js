@@ -79,8 +79,8 @@ function button(text, fn, primary) {
 }
 function section(title, ...children) { return el('section', {}, el('h3', {}, localLabel(title)), children); }
 function detail(title, ...children) { return el('details', {}, el('summary', {}, localLabel(title)), children); }
-function table(heads, rows, empty) {
-	return el('div', { class: 'bv-scroll' }, el('table', {},
+function table(heads, rows, empty, className) {
+	return el('div', { class: 'bv-scroll' }, el('table', { class: className },
 		el('thead', {}, el('tr', {}, heads.map(h => el('th', { scope: 'col' }, typeof h === 'string' ? localLabel(h) : h)))),
 		el('tbody', {}, rows.length ? rows.map(row => el('tr', {}, row.map(cell => el('td', {}, cell)))) :
 			el('tr', {}, el('td', { colspan: heads.length }, empty || 'No entries.')))));
@@ -1235,8 +1235,8 @@ return view.extend({
 				[device.ip || rule?.ip, device.mac || rule?.mac, device.interface || rule?.interface].filter(Boolean).join(' · ') || '—',
 				online ? 'On network' : 'Saved',
 				rule?.server ? this.labelFor(rule.server) : '—', rule ? mname(rule.mode) : 'No rule',
-				rule ? (rule.kill_switch ? 'On' : 'Off') : '—',
 				torrent,
+				rule ? (rule.kill_switch ? 'On' : 'Off') : '—',
 				this.write && actions(rule ? button('Edit', () => open(rule)) : button('Assign', () => open(device)),
 					rule && button('Remove', () => this.remove('device rule', rule, 'device_delete')))];
 		};
@@ -1245,8 +1245,8 @@ return view.extend({
 		return section('Devices and routing rules', el('p', { class: 'bv-help' },
 			'Choose a device and set its server. Edit opens its routing options.'),
 			actions(button('Refresh', () => this.refresh()), this.write && button('Add device rule', () => open({}))), edit,
-			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Kill Switch', 'Torrent Mode', 'Actions'], rows,
-				'No devices or saved rules.'));
+			table(['Device', 'Address', 'Availability', 'Server', 'Routing', 'Torrent Mode', 'Kill Switch', 'Actions'], rows,
+				'No devices or saved rules.', 'bv-device-table'));
 	},
 	defaultConnectionPanel: function() {
 		const policy = this.data.default_connection || { mode: 'off', server: '', kill_switch: false };

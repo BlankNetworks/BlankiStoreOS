@@ -339,6 +339,12 @@ async function runChecks(source, localeSource) {
 		root.textContent.includes('Server 1030'), 'Saved device and discovery appear as duplicate rows');
 	const localDevice = Array.from(root.querySelectorAll('section')).find(s =>
 		s.querySelector('h3')?.textContent === 'Devices and routing rules');
+	assert(Array.from(localDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
+		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Actions' &&
+		localDevice.querySelector('table').classList.contains('bv-device-table') &&
+		[5, 6].every(i => getComputedStyle(localDevice.querySelector('thead tr').children[i]).textAlign === 'center' &&
+			getComputedStyle(localDevice.querySelector('tbody tr').children[i]).textAlign === 'center'),
+		'Local device columns are not aligned with their settings');
 	const torrentToggle = Array.from(localDevice.querySelectorAll('tbody tr')).find(tr =>
 		tr.textContent.includes('Phone')).querySelector('input[type=checkbox]');
 	assert(torrentToggle && !torrentToggle.disabled && !torrentToggle.checked,
@@ -347,6 +353,15 @@ async function runChecks(source, localeSource) {
 	assert(calls.at(-1)?.name === 'device_save' && calls.at(-1).args.torrent_mode === true &&
 		calls.at(-1).args.kill_switch === true, 'Torrent Mode did not save with Kill Switch');
 	state.devices.pop(); page.data = state; page.redraw();
+	click('Tailscale Network');
+	const tailDevice = Array.from(root.querySelectorAll('section')).find(s =>
+		s.querySelector('h3')?.textContent === 'Devices and routing rules');
+	assert(Array.from(tailDevice.querySelectorAll('thead th'), th => th.textContent).join('|') ===
+		'Device|Address|Availability|Server|Routing|Torrent Mode|Kill Switch|Actions' &&
+		tailDevice.querySelector('table').classList.contains('bv-device-table') &&
+		[5, 6].every(i => getComputedStyle(tailDevice.querySelector('thead tr').children[i]).textAlign === 'center'),
+		'Tailscale device columns differ from Local Network');
+	click('Local Network');
 	click('Assign');
 	assert(root.textContent.includes('Add device rule'), 'Device editor failed to open');
 	const localRouting = Array.from(root.querySelectorAll('section')).find(s => s.querySelector('h3')?.textContent === 'Local routing');
