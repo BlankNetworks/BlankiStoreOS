@@ -105,18 +105,21 @@ final class Urnetwork
         throw new DomainException('This hosted HTTPS proxy is no longer available in the URnetwork account.');
     }
 
-    public function create(string $locationId, string $name): array
+    public function create(string $locationId, string $name, string $mode = 'auto'): array
     {
-        if (!self::uuid($locationId)) throw new DomainException('Choose a location from the URnetwork search results.');
+        if ($locationId !== 'best' && !self::uuid($locationId)) throw new DomainException('Choose Best Available or a location from the URnetwork search results.');
+        if (!in_array($mode, ['auto', 'quality', 'speed'], true)) throw new DomainException('Choose Auto, Web or Streaming connection mode.');
         $name = trim($name);
         if ($name === '' || strlen($name) > 64 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
             throw new DomainException('Enter a proxy name of up to 64 characters.');
         }
         // The API validates the location ID independently; it may have changed since search.
+        $connectLocation = $locationId === 'best' ? ['best_available' => true] : ['location_id' => $locationId];
         $data = self::request('POST', '/network/auth-client', [
             'description' => $name,
             'proxy_config' => ['initial_device_state' => ['location' => [
-                'connect_location_id' => ['location_id' => $locationId]]]],
+                'connect_location_id' => $connectLocation],
+                'performance_profile' => ['window_type' => $mode, 'allow_direct' => false]]],
         ], $this->key());
         return self::endpoint((string)($data['proxy_config_result']['https_proxy_url'] ?? ''), $name);
     }

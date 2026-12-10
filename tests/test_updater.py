@@ -19,6 +19,16 @@ spec.loader.exec_module(build_ipk)
 
 
 class UpdateTest(unittest.TestCase):
+    def test_opkg_status_read_retries_a_busy_database(self):
+        busy = subprocess.CompletedProcess([], 255, '', 'database locked')
+        ready = subprocess.CompletedProcess([], 0,
+            'Package: luci-app-blankvpn\nVersion: 0.2.0-38\nStatus: install user installed\n', '')
+        with patch.object(updater, '_run', side_effect=[busy, ready]) as command, \
+             patch.object(updater.time, 'sleep') as pause:
+            self.assertEqual(updater._installed('opkg', 'luci-app-blankvpn'), '0.2.0-38')
+        self.assertEqual(command.call_count, 2)
+        pause.assert_called_once()
+
     def test_opkg_uses_firmware_abi_when_arch_list_omits_it(self):
         metadata = "DISTRIB_RELEASE='24.10.4'\nDISTRIB_ARCH='aarch64_cortex-a72'\n"
         incomplete = subprocess.CompletedProcess([], 0, "arch all 1\narch aarch64_generic 10\n", "")

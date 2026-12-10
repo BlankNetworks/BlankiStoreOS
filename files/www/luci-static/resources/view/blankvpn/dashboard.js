@@ -147,6 +147,11 @@ return view.extend({
 	load: function() { return transport.status().then(checked); },
 
 	render: function(status) {
+		// LuCI inserts the view under maincontent. A stylesheet nested in the returned
+		// view can be ignored by browsers and themes, leaving a flat LuCI form.
+		if (!document.getElementById('blankvpn-dashboard-style'))
+			document.head.appendChild(el('link', { id: 'blankvpn-dashboard-style', rel: 'stylesheet',
+				href: L.resource('blankvpn/dashboard.css') }));
 		this.data = status;
 		this.routerAddressPublic = false;
 		this.statusGeneration = (this.statusGeneration || 0) + 1;
@@ -171,12 +176,8 @@ return view.extend({
 		this.nav = el('nav', { class: 'bv-tabs', 'aria-label': 'Blank VPN & Proxy pages' });
 		this.content = el('div', {});
 		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
-			el('link', { rel: 'stylesheet', href: L.resource('blankvpn/dashboard.css') }),
 			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy ',
-				this.routerAddress = el('span', { class: 'bv-router-address' })),
-				el('div', { class: 'bv-head-actions' }, button('Update app & cores', () => {
-					this.page = 'system'; this.notice(''); this.redraw();
-				}))),
+				this.routerAddress = el('span', { class: 'bv-router-address' }))),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
 			this.nav, this.banner, this.content);
 		this.redraw();
@@ -410,10 +411,16 @@ return view.extend({
 		if (this.write) {
 			const service = section('VPN Service', field('VPN service', provider),
 				loginFields[key] && this.providerAccount(key),
+				key === 'urnetwork' && el('div', { class: 'bv-provider-body' },
+					el('h4', {}, 'URnetwork router setup'),
+					el('p', {}, 'For a free account, save an API key in Proxy Login, choose Best Available or a location, then create an HTTPS proxy. For a UR Pro VPN tunnel, download a WireGuard configuration from URnetwork and import it below.'),
+					actions(button('Open URnetwork API key and locations', () => { this.page = 'proxy'; this.redraw(); }),
+						el('a', { href: 'https://ur.io/docs/hosted-proxies', target: '_blank', rel: 'noreferrer noopener' }, 'Provider setup guide'))),
 				key === 'ivpn' && el('p', {}, 'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.'));
 			service.querySelector('h3').append(routingLink(this));
 			parts.push(service);
-			parts.push(this.importVPN(key));
+			parts.push(el('details', { class: 'bv-panel-disclosure' },
+				el('summary', {}, 'Add from a VPN configuration'), this.importVPN(key)));
 			parts.push(this.manualOpenVPN(key));
 			parts.push(this.attachVPN(key));
 		}
@@ -589,7 +596,7 @@ return view.extend({
 		destination.onchange = () => { name.required = !destination.value; };
 		update();
 		const upload = fileToArea(config, '.conf,.ovpn,.txt', 1024 * 1024, err => this.notice(err.message, true));
-		return section('Import a VPN configuration',
+		return el('div', { class: 'bv-import-body' },
 			provider === 'ivpn' && el('p', {}, 'IVPN OpenVPN: download a current .ovpn profile from IVPN. Use your case-sensitive IVPN Account ID as the username and any nonempty VPN password. If the profile has no DNS, 10.0.254.1 is used.'),
 			provider === 'urnetwork' && el('p', {}, 'Free account API key and location-selected HTTPS proxies are under Proxy Login. For a UR Pro WireGuard tunnel, ',
 				el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' }, 'open URnetwork Proxies'),
@@ -701,18 +708,20 @@ return view.extend({
 				this.ur = Object.assign(this.ur, await this.api('urnetwork_logout', {}), { proxies: [] });
 			}, true, 'Saved API key removed. Imported proxy routes remain.'))));
 			const query = input('', { maxlength: 64, placeholder: 'Canada' });
-			const location = select((state.locations || []).map(item => [item.id,
-				item.name + ' (' + item.type + ', ' + item.providers + ' providers)']));
-			const name = input(state.locations?.[0]?.name || '', { required: true, maxlength: 64, placeholder: 'URnetwork Canada' });
+			const location = select([['best', 'Best Available'], ...(state.locations || []).map(item => [item.id,
+				item.name + ' (' + item.type + ', ' + item.providers + ' providers)'])], 'best');
+			const name = input(state.locations?.[0]?.name || 'URnetwork Best Available', { required: true, maxlength: 64, placeholder: 'URnetwork Canada' });
+			const mode = select([['auto', 'Auto'], ['quality', 'Web'], ['speed', 'Streaming']], 'auto');
 			parts.push(grid(field('Search country, region or city', query), field('Available location', location)),
 				actions(button('Find locations', () => this.work(async () => {
 					this.ur.locations = (await this.api('urnetwork_locations', { query: query.value.trim() })).locations || [];
 				}, true, () => this.ur.locations.length + ' locations available.'))),
 				form(() => {
-					if (!location.value) { this.notice('Find and choose a location first.', true); return; }
-					this.mutate('urnetwork_create', { location: location.value, name: name.value.trim() },
+					if (!location.value) { this.notice('Choose Best Available or a location.', true); return; }
+					this.mutate('urnetwork_create', { location: location.value, mode: mode.value, name: name.value.trim() },
 						'URnetwork HTTPS proxy created and saved.');
-				}, 'Create HTTPS proxy here', field('Proxy name', name)),
+				}, 'Create HTTPS proxy here', grid(field('Proxy name', name), field('Connection mode', mode))),
+				el('p', { class: 'bv-help' }, 'Best Available selects nearby providers. Strong Anonymization is always on for hosted proxies. Post Quantum Encryption requires the native URnetwork app or SDK and is unavailable through a hosted proxy.'),
 				el('p', {}, 'On the free plan, import your existing proxy or remove it on URnetwork before creating another. The proxy URL is a credential.'));
 			const existing = select((state.proxies || []).map(item => [item.id, item.name]));
 			parts.push(grid(field('Existing hosted HTTPS proxy', existing)), actions(

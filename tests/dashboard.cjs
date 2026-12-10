@@ -129,7 +129,12 @@ async function runChecks(source, localeSource) {
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
 		root.querySelector('.bv-head h2')?.textContent.startsWith('Blank VPN & Proxy'),
 		'The title must avoid Argon theme header styling and its full-width blue bar');
-	assert(Array.from(root.querySelectorAll('.bv-head button')).some(b => b.textContent === 'Update app & cores'),
+	assert(document.head.querySelector('#blankvpn-dashboard-style') &&
+		!root.querySelector('link[rel="stylesheet"]') &&
+		window.getComputedStyle(root).backgroundColor === 'rgb(245, 247, 251)' &&
+		window.getComputedStyle(root.querySelector('section')).borderTopStyle === 'solid',
+		'The OPNsense-style dashboard shell and panels must load under LuCI');
+	assert(root.querySelector('.bv-tabs button:last-child')?.textContent === 'System Settings',
 		'In-dashboard package update path is not visible');
 	const buttons = () => Array.from(root.querySelectorAll('button'));
 	const button = text => {
@@ -162,10 +167,20 @@ async function runChecks(source, localeSource) {
 		'URnetwork API key was not sent to the router');
 	labeled('Search country, region or city').value = 'Canada'; click('Find locations'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_locations' && c.args.query === 'Canada') &&
-		labeled('Available location').value === 'location-1', 'URnetwork location search did not populate selection');
-	labeled('Proxy name').value = 'Canada'; click('Create HTTPS proxy here'); await tick();
-	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1'),
-		'URnetwork selected location was not used to create a proxy');
+		Array.from(labeled('Available location').options).some(o => o.value === 'location-1') &&
+		labeled('Available location').value === 'best', 'URnetwork locations must retain Best Available');
+	labeled('Proxy name').value = 'Best'; click('Create HTTPS proxy here'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'best' && c.args.mode === 'auto'),
+		'URnetwork Best Available auto proxy was not created');
+	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
+		'URnetwork connection modes differ from the app');
+	labeled('Available location').value = 'location-1';
+	labeled('Connection mode').value = 'quality'; click('Create HTTPS proxy here'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality'),
+		'URnetwork Web mode was not sent to the router');
+	labeled('Connection mode').value = 'speed'; click('Create HTTPS proxy here'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.mode === 'speed'),
+		'URnetwork Streaming mode was not sent to the router');
 	root.querySelector('.bv-page-heading .bv-route-link').click();
 	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
 		'Proxy Choose routing must open Local Network');
@@ -464,11 +479,11 @@ async function runChecks(source, localeSource) {
 	const chinese = page.render(await page.load());
 	document.body.appendChild(chinese);
 	assert(chinese.querySelector('.bv-tabs button')?.textContent === 'VPN 登录' &&
-		chinese.querySelector('.bv-head-actions button')?.textContent === '更新应用与核心' &&
+		Array.from(chinese.querySelectorAll('.bv-tabs button')).some(b => b.textContent === '系统设置') &&
 		Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent.startsWith('VPN 服务') &&
 			h.querySelector('.bv-route-link')?.textContent === '（选择路由）'),
 		'Simplified Chinese dashboard labels did not follow the LuCI language');
-	chinese.querySelector('.bv-head-actions button').click();
+	Array.from(chinese.querySelectorAll('.bv-tabs button')).find(b => b.textContent === '系统设置').click();
 	assert(Array.from(chinese.querySelectorAll('section h3')).some(h => h.textContent === '软件包更新'),
 		'Chinese update route did not open System Settings');
 	assert(!chinese.textContent.includes('中国规则快照') && !chinese.textContent.includes('China Rules snapshot'),

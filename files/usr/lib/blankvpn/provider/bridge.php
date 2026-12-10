@@ -117,7 +117,7 @@ function dispatch(string $verb, array $a): array
             'urnetwork_locations' => $ur->locations((string)($a['query'] ?? '')),
             'urnetwork_proxies' => $ur->proxies(),
             'urnetwork_import' => $ur->import((string)($a['id'] ?? '')),
-            'urnetwork_create' => $ur->create((string)($a['location'] ?? ''), (string)($a['name'] ?? '')),
+            'urnetwork_create' => $ur->create((string)($a['location'] ?? ''), (string)($a['name'] ?? ''), (string)($a['mode'] ?? 'auto')),
             default => throw new DomainException('Unknown URnetwork operation.'),
         };
     }

@@ -80,7 +80,15 @@ def _installed(manager, name):
             raise ValueError("Cannot read the installed APK package database.")
         rows = [r.split()[1] for r in p.stdout.splitlines() if len(r.split()) == 2 and r.split()[0] == name]
     else:
-        p = _run(["opkg", "status", name])
+        # On first boot the package post-install hook and opkg's status writer
+        # can overlap a dashboard update check. Retry the read briefly; do not
+        # infer an installed package from files on disk.
+        for attempt in range(5):
+            p = _run(["opkg", "status", name])
+            if p.returncode == 0:
+                break
+            if attempt < 4:
+                time.sleep(.25)
         if p.returncode:
             raise ValueError("Cannot read the installed opkg package database.")
         rows = []

@@ -205,6 +205,14 @@
 .blankvpn details > summary { color:var(--bv-accent); padding:.35rem 0; text-underline-offset:.15em; }
 .blankvpn details > summary:hover { text-decoration:underline; }
 .blankvpn :is(button,input,select,textarea,summary):focus-visible { outline:2px solid var(--bv-focus); outline-offset:2px; }
+.blankvpn .bv-panel-disclosure {
+  margin:0 0 1.15rem; padding:.45rem 1rem;
+  border:1px solid var(--bv-line); border-radius:.65rem;
+  background:var(--bv-raised); box-shadow:var(--bv-shadow);
+}
+.blankvpn .bv-panel-disclosure > summary { padding:.4rem 0; font-weight:700; text-decoration:underline; }
+.blankvpn .bv-panel-disclosure[open] > summary { margin-bottom:.8rem; border-bottom:1px solid var(--bv-line); }
+.blankvpn .bv-import-body { padding:.2rem 0 .6rem; }
 @media (max-width:700px) {
   .blankvpn .bv-head-actions { width:100%; }
   .blankvpn .bv-head-actions button { width:100%; }
