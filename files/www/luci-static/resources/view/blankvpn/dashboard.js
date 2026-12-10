@@ -734,6 +734,9 @@ return view.extend({
 					if (!existing.value) { this.notice('Load and choose a hosted HTTPS proxy.', true); return; }
 					this.mutate('urnetwork_import', { id: existing.value }, 'URnetwork proxy imported.');
 				}))));
+		} else {
+			parts.push(section('VPN tunnel', el('p', {}, 'Save your API key above to choose a location and add a WireGuard tunnel to VPN Servers.')),
+				section('HTTPS proxy', el('p', {}, 'Save your API key above to choose a location and add an HTTPS proxy to Proxy Servers.')));
 		}
 		return section('Account and connections', parts);
 	},

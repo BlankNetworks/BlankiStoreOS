@@ -164,6 +164,9 @@ async function runChecks(source, localeSource) {
 	await tick();
 	assert(labeled('URnetwork API key')?.type === 'password' && button('Install verified provider'),
 		'URnetwork VPN Login must show account and host setup');
+	assert(['VPN tunnel', 'HTTPS proxy', 'Host'].every(title =>
+		Array.from(root.querySelectorAll('h3, h4')).some(heading => heading.textContent === title)),
+		'URnetwork VPN, proxy and host sections must be visible before sign-in');
 	labeled('URnetwork API key').value = 'urn_fixture-key'; click('Save API key'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_login' && c.args.key === 'urn_fixture-key'),
 		'URnetwork API key was not sent to the router');

@@ -1,5 +1,9 @@
 # Validation
 
+## URnetwork signed-out layout, 0.2.0-43
+
+VPN Login → URnetwork shows VPN tunnel, HTTPS proxy, and Host sections before the API key is saved. The first two sections guide sign-in; connection controls appear after sign-in. Browser fixtures cover both states. Live account traffic and host authorization remain open.
+
 ## URnetwork page layout, 0.2.0-42
 
 VPN Login → URnetwork now separates VPN tunnel, HTTPS proxy and Host into visible sections. The account and location picker are shared. Browser fixture and Python checks cover the actions; a live URnetwork account and host sign-in remain open.
