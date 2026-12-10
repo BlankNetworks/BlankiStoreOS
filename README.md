@@ -39,11 +39,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-47/blankvpn-0.2.0-47-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. If normal router DNS fails, the package update retries through HTTPS DNS; native dependencies and Tor components still require the router's signed iStoreOS feeds. A failed install keeps the prior package version; check the version shown in Package updates instead of relying on a finished `.run` message.
 
@@ -71,13 +71,13 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-46/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-47/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 If router DNS is unavailable but its clock is correct, use the installed `curl` with HTTPS DNS to fetch the helper. The helper verifies the `.run` against the release checksum and retries its own downloads the same way:
 
 ```sh
-ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-46/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-47/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH

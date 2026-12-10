@@ -77,7 +77,7 @@ class ProxyPort(unittest.TestCase):
         self.assertEqual(saved, server)
         self.assertEqual(native["inbounds"][0]["listen"], "127.0.0.1")
         self.assertEqual(native["outbounds"][0]["tag"], "selected")
-        self.assertEqual(mihomo["rules"], ["MATCH,blankvpn-upstream"])
+        self.assertEqual(mihomo["rules"], ["MATCH,blankvpn-upstream", "MATCH,REJECT"])
         self.assertEqual(mihomo["proxies"][0]["port"], 32103)
         self.assertEqual(mihomo["dns"]["listen"], "127.0.0.1:32102")
         self.assertEqual(mihomo["dns"]["nameserver"], ["https://9.9.9.9/dns-query#blankvpn-upstream",

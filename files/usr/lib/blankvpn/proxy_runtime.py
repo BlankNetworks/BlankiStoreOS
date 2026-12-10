@@ -17,7 +17,7 @@ import time
 BASE = Path("/var/run/blankvpn/proxies")
 CORE_FLAGS = {"mihomo": "-v", "xray": "version", "sing-box": "version",
               "tun2socks": "--version", "tor": "--version"}
-FORMAT = 3
+FORMAT = 4
 TOR_FORMAT = 2
 
 
@@ -121,7 +121,9 @@ def configurations(server, ports):
     mihomo = {"allow-lan": False, "bind-address": "127.0.0.1", "socks-port": socks, "mode": "rule",
               "log-level": "silent", "ipv6": True, "geo-auto-update": False, "tun": {"enable": False},
               "profile": {"store-selected": False, "store-fake-ip": False},
-              "proxies": [target], "rules": ["MATCH,blankvpn-upstream"],
+              # Mihomo can skip a proxy for unsupported UDP. Reject the request
+              # instead of allowing its implicit direct fallback.
+              "proxies": [target], "rules": ["MATCH,blankvpn-upstream", "MATCH,REJECT"],
               "dns": {"enable": True, "listen": "127.0.0.1:%d" % dns, "ipv6": False,
                       "enhanced-mode": "redir-host", "default-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
                       "proxy-server-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],

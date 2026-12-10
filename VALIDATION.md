@@ -1,3 +1,8 @@
+## URnetwork proxy fail-closed routing, 0.2.0-47
+
+- The generated Mihomo policy now rejects traffic the selected proxy cannot carry, including UDP sent to an HTTPS-only URnetwork proxy. The proxy format changed so an active exit is rebuilt on update.
+- Python configuration checks and the browser dashboard fixture pass. Hardware UDP egress validation on iStoreOS remains open.
+
 # Validation
 
 ## URnetwork free account and naming, 0.2.0-46

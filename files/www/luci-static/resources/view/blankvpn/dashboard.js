@@ -59,9 +59,22 @@ function area(value, rows) {
 }
 function select(pairs, current) {
 	const node = el('select', {});
-	for (const pair of pairs) node.appendChild(el('option', { value: pair[0] }, pair[1]));
+	appendOptions(node, pairs);
 	if (current != null && pairs.some(pair => String(pair[0]) === String(current))) node.value = current;
 	return node;
+}
+function appendOptions(node, pairs) {
+	const groups = new Map();
+	for (const [value, title, groupName] of pairs) {
+		const option = el('option', { value }, title);
+		if (!groupName) { node.appendChild(option); continue; }
+		if (!groups.has(groupName)) {
+			const group = el('optgroup', { label: groupName });
+			node.appendChild(group);
+			groups.set(groupName, group);
+		}
+		groups.get(groupName).appendChild(option);
+	}
 }
 function check(value) {
 	const node = el('input', { type: 'checkbox' });
@@ -382,7 +395,11 @@ return view.extend({
 			const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 			const exits = [];
 			for (const s of servers || []) {
-				exits.push({ id:s.id, name:s.name || s.id, group:s.provider || s.core || s.kind || '', enabled:s.enabled });
+				const provider = s.provider || (s.protocol === 'http' && /(?:^|\.)bringyour\.com$/i.test(s.host || '') ? 'urnetwork' : '');
+				const name = s.name || s.id;
+				exits.push({ id:s.id, name:provider === 'urnetwork' && s.kind === 'proxy'
+					? name.replace(/^URnetwork\s*[·:]\s*/i, '') + ' (Proxy)' : name,
+					group:vpnServices[provider] || provider || s.core || s.kind || '', enabled:s.enabled });
 			}
 			for (const g of groups || []) {
 				exits.push({ id:g.id, name:'Group · ' + (g.name || g.id), group:'Server groups', enabled:g.enabled });
@@ -391,7 +408,7 @@ return view.extend({
 			const available = [], disabled = new Map();
 			for (const exit of exits) {
 				if (exit.enabled === false) disabled.set(exit.id, exit.name);
-				else available.push([exit.id, exit.name]);
+				else available.push([exit.id, exit.name, exit.group]);
 			}
 			cache = this.exitChoices = { servers, groups, available, disabled, ids:new Set(available.map(pair => pair[0])) };
 		}
@@ -1102,7 +1119,8 @@ return view.extend({
 			const populate = () => {
 				node.removeEventListener('focus', populate);
 				node.removeEventListener('pointerdown', populate);
-				node.replaceChildren(...choices().map(([value, title]) => el('option', { value }, title)));
+				node.replaceChildren();
+				appendOptions(node, choices());
 				node.value = saved;
 			};
 			node.addEventListener('focus', populate);

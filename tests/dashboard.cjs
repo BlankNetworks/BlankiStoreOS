@@ -24,6 +24,8 @@ async function runChecks(source, localeSource) {
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
 	}));
+	servers[500] = { id: 'ur-proxy', name: 'URnetwork · China', kind: 'proxy',
+		protocol: 'http', host: 'edge.bringyour.com', enabled: true };
 	const state = {
 		ok: true, version: 'fixture', enabled: false, servers, subscriptions: [], groups: [],
 		network: { coverage: 'devices', interfaces: ['lan'], enabled: false },
@@ -128,6 +130,9 @@ async function runChecks(source, localeSource) {
 	const page = factory({ extend: o => o }, transport, { hasViewPermission: () => writable, resource: p => p }, locale);
 	const root = page.render(await page.load());
 	document.body.appendChild(root);
+	assert(page.choices(null, null, false).some(([id, name, group]) =>
+		id === 'ur-proxy' && name === 'China (Proxy)' && group === 'URnetwork'),
+		'URnetwork HTTPS proxy must have its own labeled routing group');
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
 		root.querySelector('.bv-head h2')?.textContent.startsWith('Blank VPN & Proxy'),
 		'The title must avoid Argon theme header styling and its full-width blue bar');
