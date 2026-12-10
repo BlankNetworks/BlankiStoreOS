@@ -19,6 +19,13 @@ spec.loader.exec_module(build_ipk)
 
 
 class UpdateTest(unittest.TestCase):
+    def test_opkg_uses_firmware_abi_when_arch_list_omits_it(self):
+        metadata = "DISTRIB_RELEASE='24.10.4'\nDISTRIB_ARCH='aarch64_cortex-a72'\n"
+        incomplete = subprocess.CompletedProcess([], 0, "arch all 1\narch aarch64_generic 10\n", "")
+        with patch.object(Path, "read_text", return_value=metadata), \
+             patch.object(updater, "_run", return_value=incomplete):
+            self.assertEqual(updater._platform(), ("24.10", "aarch64_cortex-a72", "opkg"))
+
     def test_uses_firmware_abi_when_apk_prints_only_cpu_family(self):
         metadata = "DISTRIB_RELEASE='25.12.6'\nDISTRIB_ARCH='aarch64_generic'\n"
         generic_cpu = subprocess.CompletedProcess([], 0, "aarch64\n", "")

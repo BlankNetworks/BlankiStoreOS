@@ -55,6 +55,9 @@ def _platform():
     if series == "24.10":
         p = _run(["opkg", "print-architecture"])
         archs = [r.split()[1] for r in p.stdout.splitlines() if len(r.split()) == 3 and r.split()[0] == "arch"]
+        distro_arch = fields.get("DISTRIB_ARCH", "").strip().strip("\"'")
+        if distro_arch and distro_arch not in archs:
+            archs.append(distro_arch)
         manager = "opkg"
     elif series == "25.12":
         p = _run(["apk", "--print-arch"])

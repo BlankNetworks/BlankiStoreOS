@@ -201,6 +201,8 @@ def write_installer(out, arch, packages, series="24.10"):
         header = (PACKAGING / "installer.sh.in").read_text()
         header = header.replace("@LINE@", str(header.count("\n") + 1)).replace("@HASH@", digest(tar)).replace("@ARCH@", arch)
         header = header.replace("@SERIES@", series).replace("@MANAGER@", "apk" if series == "25.12" else "opkg")
+        package_version = VERSION if series == "24.10" else VERSION.rsplit("-", 1)[0] + "-r" + VERSION.rsplit("-", 1)[1]
+        header = header.replace("@PACKAGE_VERSION@", package_version)
         dest = out / f"blankvpn-{VERSION}-istoreos-{series}-{arch}.run"
         with dest.open("wb") as target, tar.open("rb") as source:
             target.write(header.encode())

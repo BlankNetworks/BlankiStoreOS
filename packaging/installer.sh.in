@@ -115,4 +115,18 @@ fi
 if /etc/init.d/blankvpn enabled; then
     /etc/init.d/blankvpn start
 fi
+installed_version() {
+    if [ "@MANAGER@" = apk ]; then
+        apk list --installed --manifest "$1" | awk -v name="$1" '$1 == name { print $2; exit }'
+    else
+        opkg status "$1" | awk -F ': ' '$1 == "Version" { print $2; exit }'
+    fi
+}
+app_version=$(installed_version luci-app-blankvpn)
+core_version=$(installed_version blankvpn-cores)
+if [ "$app_version" != "@PACKAGE_VERSION@" ] || [ "$core_version" != "@PACKAGE_VERSION@" ]; then
+    echo "Package installation did not complete: app=${app_version:-missing}, cores=${core_version:-missing}; expected @PACKAGE_VERSION@." >&2
+    exit 1
+fi
+echo "Blank VPN & Proxy @PACKAGE_VERSION@ installed (application and cores verified)."
 exit 0
