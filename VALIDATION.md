@@ -1,5 +1,10 @@
 # Validation
 
+## URnetwork page layout, 0.2.0-42
+
+VPN Login → URnetwork now separates VPN tunnel, HTTPS proxy and Host into visible sections. The account and location picker are shared. Browser fixture and Python checks cover the actions; a live URnetwork account and host sign-in remain open.
+
+
 ## URnetwork VPN and provider host, 0.2.0-41
 
 The official 2026.12.8 provider ARM64 archive matched its published SHA-256, and its binary executed `--help` and `status --json` on the iStoreOS ARM64 test router. The x86-64 archive was downloaded and SHA-256 pinned but not executed on x86 hardware. The built-in provider service uses systemd, so Blank VPN uses a separate procd service with persistent identity storage, boot enablement, and respawn. Python and browser fixtures cover VPN versus proxy choices, host status privacy, and sign-in gating. No URnetwork account API key or host authorization code was supplied, so a live tunnel handshake, hosted proxy traffic, signed-in host, and reboot recovery remain unverified.

@@ -709,30 +709,31 @@ return view.extend({
 				item.name + ' (' + item.type + ', ' + item.providers + ' providers)'])], 'best');
 			const name = input(state.locations?.[0]?.name || 'URnetwork Best Available', { required: true, maxlength: 64, placeholder: 'URnetwork Canada' });
 			const mode = select([['auto', 'Auto'], ['quality', 'Web'], ['speed', 'Streaming']], 'auto');
-			const kind = select([['vpn', 'VPN tunnel (WireGuard)'], ['proxy', 'HTTPS proxy']], 'vpn');
-			const create = form(() => {
+			const create = kind => {
 				if (!location.value) { this.notice('Choose Best Available or a location.', true); return; }
-				this.mutate(kind.value === 'vpn' ? 'urnetwork_tunnel' : 'urnetwork_create',
-					{ location: location.value, mode: mode.value, name: name.value.trim() },
-					kind.value === 'vpn' ? 'URnetwork VPN tunnel added.' : 'URnetwork HTTPS proxy added.');
-			}, 'Add to VPN Servers', grid(field('Connection type', kind), field('Connection name', name), field('Connection mode', mode)));
-			kind.onchange = () => { create.querySelector('button[type="submit"]').textContent =
-				kind.value === 'vpn' ? 'Add to VPN Servers' : 'Add to Proxies'; };
+				this.mutate(kind === 'vpn' ? 'urnetwork_tunnel' : 'urnetwork_create',
+					{ location: location.value, mode: mode.value, name: nonempty(name, 'Enter a connection name.') },
+					kind === 'vpn' ? 'URnetwork VPN tunnel added.' : 'URnetwork HTTPS proxy added.');
+			};
 			parts.push(grid(field('Search country, region or city', query), field('Available location', location)),
 				actions(button('Find locations', () => this.work(async () => {
 					this.ur.locations = (await this.api('urnetwork_locations', { query: query.value.trim() })).locations || [];
 				}, true, () => this.ur.locations.length + ' locations available.'))),
-				create,
+				grid(field('Connection name', name), field('Connection mode', mode)),
 				el('p', { class: 'bv-help' }, 'Best Available selects nearby providers. Strong Anonymization is on. WireGuard and HTTPS bridges do not provide the native app’s post-quantum encryption.'));
+			parts.push(section('VPN tunnel', el('p', {}, 'Create a hosted WireGuard tunnel with a preshared key.'),
+				form(() => create('vpn'), 'Add to VPN Servers')));
 			const existing = select((state.proxies || []).map(item => [item.id, item.name]));
-			parts.push(grid(field('Existing hosted HTTPS proxy', existing)), actions(
+			parts.push(section('HTTPS proxy', el('p', {}, 'Create a hosted HTTPS proxy.'),
+				form(() => create('proxy'), 'Add to Proxies'),
+				grid(field('Existing hosted HTTPS proxy', existing)), actions(
 				button('Load existing proxies', () => this.work(async () => {
 					this.ur.proxies = (await this.api('urnetwork_proxies', {})).proxies || [];
 				}, true, 'URnetwork proxies loaded.')),
-				button('Add to Proxies', () => {
+				button('Add existing proxy', () => {
 					if (!existing.value) { this.notice('Load and choose a hosted HTTPS proxy.', true); return; }
 					this.mutate('urnetwork_import', { id: existing.value }, 'URnetwork proxy imported.');
-				})));
+				}))));
 		}
 		return section('Account and connections', parts);
 	},

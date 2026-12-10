@@ -177,11 +177,9 @@ async function runChecks(source, localeSource) {
 	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
 		'URnetwork connection modes differ from the app');
 	labeled('Available location').value = 'location-1';
-	labeled('Connection type').value = 'proxy'; labeled('Connection type').dispatchEvent(new Event('change'));
 	labeled('Connection mode').value = 'quality'; click('Add to Proxies'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality'),
 		'URnetwork Web mode was not sent to the router');
-	labeled('Connection type').value = 'proxy'; labeled('Connection type').dispatchEvent(new Event('change'));
 	labeled('Connection mode').value = 'speed'; click('Add to Proxies'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.mode === 'speed'),
 		'URnetwork Streaming mode was not sent to the router');
