@@ -173,10 +173,13 @@ async function runChecks(source, localeSource) {
 	labeled('Enter country or city').value = 'Canada'; click('Find locations'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_locations' && c.args.query === 'Canada') &&
 		Array.from(labeled('Location').options).some(o => o.value === 'location-1') &&
-		labeled('Location').value === 'location-1', 'URnetwork search must select the matching location');
+		labeled('Location').value === 'location-1' &&
+		labeled('New connection name').value === 'Canada', 'URnetwork search must select the matching location and name');
+	labeled('New connection name').value = 'My Canada proxy'; labeled('New connection name').oninput();
 	labeled('Location').value = 'best'; labeled('Location').onchange();
 	click('Add to VPN Servers'); await tick();
-	assert(calls.some(c => c.name === 'urnetwork_tunnel' && c.args.location === 'best' && c.args.mode === 'auto'),
+	assert(calls.some(c => c.name === 'urnetwork_tunnel' && c.args.location === 'best' && c.args.mode === 'auto' &&
+		c.args.name === 'My Canada proxy'),
 		'URnetwork Best Available VPN was not created');
 	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
 		'URnetwork connection modes differ from the app');
@@ -191,13 +194,18 @@ async function runChecks(source, localeSource) {
 		proxies: [{ id: 'proxy-1', name: 'Canada', wireguard: false, socks5: false }],
 		connectionsLoaded: true, selectedConnection: 'proxy-1' });
 	page.redraw();
-	assert(labeled('Connection name').value === 'proxy-1' && labeled('Location').disabled,
+	assert(labeled('Use connection').value === 'proxy-1' && labeled('Location').disabled,
 		'An existing free-plan connection should be selected by default');
 	labeled('Enter country or city').value = 'Canada'; click('Find locations'); await tick();
-	assert(labeled('Connection name').value === 'new' && labeled('Location').value === 'location-1' &&
+	assert(labeled('Use connection').value === 'new' && labeled('Location').value === 'location-1' &&
 		!labeled('Location').disabled && button('Add to VPN Servers').disabled &&
 		root.textContent.includes('free account already has one hosted connection'),
 		'City search must remain selectable and explain the hosted connection limit');
+	page.ur = Object.assign(page.ur, { proxies: [], hostedCount: 0, selectedConnection: 'new' });
+	page.redraw();
+	assert(button('Add to VPN Servers').disabled && !button('Add to Proxies').disabled &&
+		root.textContent.includes('Free plan: add one hosted HTTPS proxy'),
+		'Free accounts must offer one HTTPS proxy and explain the hosted WireGuard limit');
 	click('Proxy Login');
 	assert(!labeled('URnetwork API key'), 'URnetwork credentials must be managed in VPN Login');
 	root.querySelector('.bv-page-heading .bv-route-link').click();

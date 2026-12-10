@@ -6,7 +6,7 @@
 
 点击 **Test** 前，测试结果栏保持空白；测试完成后才显示结果。
 
-**URnetwork：**进入 **VPN 登录 → URnetwork**，保存账户 API 密钥，使用“Best Available”或搜索国家、城市；搜索会选中匹配地点。然后选择已有托管连接或新建连接。按 **Add to VPN Servers** 添加托管 WireGuard；按 **Add to Proxies** 后选择 HTTPS 或 SOCKS5，再按 **Save proxy**。免费账户总共只能保留一个活动托管连接；已有纯 HTTPS 连接不能改为 WireGuard，需在 URnetwork 手动删除后重建，或升级套餐。托管 WireGuard 与 SOCKS5 是否可用取决于当前套餐限制。免费版原生 App VPN 使用不同协议。为已有连接签发新 WireGuard 配置可能使旧配置在 30 天后失效。托管连接不提供原生应用的端到端后量子加密；真实账户流量测试仍待完成。
+**URnetwork：**在 **VPN Login → URnetwork** 保存 API 密钥，搜索城市或使用 Best Available，然后填写 **New connection name**。如果已有托管连接，可在 **Use connection** 中选择。免费账户可通过 **Add to Proxies → HTTPS → Save proxy** 添加一个 HTTPS 代理；托管 WireGuard VPN 与 SOCKS5 需要 UR Pro。免费账户只能有一个活动托管连接，包括在 UR.io 网站创建、但未导入 Blank VPN 的连接；要腾出名额，先在 UR.io 删除旧连接。保存多个真实托管节点需要相应套餐容量。免费版原生 App VPN 使用另一种协议。托管连接不提供原生 App 的端到端后量子加密。参见[官方托管代理说明](https://ur.io/docs/hosted-proxies)。
 
 **URnetwork 节点托管：**进入 **VPN 登录 → URnetwork → Host**，安装经 SHA-256 校验的官方节点程序，输入独立的节点授权码，再开启托管。节点身份保存在路由器持久存储中，procd 服务会在重启后启动，并在故障后重启进程。ARM64 程序已在 iStoreOS 测试路由器上运行；x86-64 程序已校验，但仍需硬件测试。自动端口映射已关闭。托管会将其他 URnetwork 用户的流量从本路由器 WAN 发出；连接 API 密钥不能用于节点授权。
 
@@ -38,11 +38,11 @@ China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`�
 
 | 设备与软件包架构 | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-24.10-aarch64_generic.run) |
-| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-24.10-aarch64_cortex-a72.run) |
-| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-24.10-aarch64_cortex-a76.run) |
-| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-45/blankvpn-0.2.0-45-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC / 虚拟机 `x86_64` | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-x86_64.run) | [下载 x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S `aarch64_generic` | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_generic.run) | [下载 R4S/R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_generic.run) |
+| 树莓派 4 `aarch64_cortex-a72` | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a72.run) | [下载树莓派 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a72.run) |
+| 树莓派 5 `aarch64_cortex-a76` | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a76.run) | [下载树莓派 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a76.run) |
+| 其他报告 `aarch64_cortex-a53` 的 ARM64 固件 | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-25.12-aarch64_cortex-a53.run) | [下载 Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-46/blankvpn-0.2.0-46-istoreos-24.10-aarch64_cortex-a53.run) |
 
 ## 安装与升级
 
@@ -61,13 +61,13 @@ China Rules 从 OPNsense 项目下载同一份过滤后的快照。`apple.com`�
 也可以从电脑经 SSH 安装或升级（用路由器局域网地址替换 `ROUTER`）：
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-45/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-46/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 若路由器普通 DNS 不可用，但时钟正确且已安装 `curl`，可通过 HTTPS DNS 下载安装助手。助手会核对发布文件的 SHA-256 后安装：
 
 ```sh
-ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-45/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-46/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 **TOR Login** 集中管理 Tor 客户端、SOCKS5 接入、组件更新与独立的公共出口中继托管。公共出口托管默认关闭。Snowflake 是协助受审查用户接入 Tor 的志愿代理，不是 Tor 出口中继；目前尚未在本路由器平台验证其原生软件包及 WebRTC/NAT 连通性，因此不提供 Snowflake 开关。

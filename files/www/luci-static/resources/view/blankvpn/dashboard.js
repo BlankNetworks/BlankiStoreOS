@@ -712,14 +712,22 @@ return view.extend({
 				this.ur = Object.assign(this.ur, await this.api('urnetwork_logout', {}), { proxies: [], connectionsLoaded: false });
 			}, true, 'Saved API key removed. Imported proxy routes remain.'))));
 			const query = input('', { maxlength: 64, placeholder: 'Canada' });
+			const newName = input(state.newName || 'Best Available', { maxlength: 64, required: true });
+			newName.oninput = () => { state.newName = newName.value; state.userNameEdited = true; };
+			const nameField = field('New connection name', newName);
 			const location = select([['best', 'Best Available'], ...(state.locations || []).map(item => [item.id,
 				item.name + ' (' + item.type + ', ' + item.providers + ' providers)'])], state.selectedLocation || 'best');
-			location.onchange = () => { state.selectedLocation = location.value; };
+			location.onchange = () => {
+				state.selectedLocation = location.value;
+				if (!state.userNameEdited) newName.value = state.newName = location.selectedOptions[0].textContent.split(' (')[0];
+			};
 			const existingRows = state.proxies || [];
-			const canNew = state.pro || !existingRows.length;
+			const canNew = state.pro || !(state.hostedCount ?? existingRows.length);
 			const connection = select([['new', 'Create new connection'],
 				...existingRows.map(item => [item.id, item.name])],
 				state.selectedConnection || (!canNew && existingRows[0]?.id));
+			const existingField = field('Use connection', connection);
+			existingField.hidden = !existingRows.length;
 			const mode = select([['auto', 'Auto'], ['quality', 'Web'], ['speed', 'Streaming']], state.selectedMode || 'auto');
 			mode.onchange = () => { state.selectedMode = mode.value; };
 			const modeField = field('Connection mode', mode);
@@ -730,7 +738,7 @@ return view.extend({
 				actions(button('Save proxy', () => {
 					const args = connection.value === 'new' ? {
 						location: location.value, mode: mode.value,
-						name: ('URnetwork · ' + location.selectedOptions[0].textContent.split(' (')[0]).slice(0, 64),
+						name: newName.value.trim(),
 						protocol: proxyType.value
 					} : { id: connection.value, protocol: proxyType.value };
 					this.mutate(connection.value === 'new' ? 'urnetwork_create' : 'urnetwork_import', args,
@@ -740,7 +748,7 @@ return view.extend({
 			const vpnButton = button('Add to VPN Servers', () => {
 				const args = connection.value === 'new' ? {
 					location: location.value, mode: mode.value,
-					name: ('URnetwork · ' + location.selectedOptions[0].textContent.split(' (')[0]).slice(0, 64)
+					name: newName.value.trim()
 				} : { existing: connection.value };
 				this.mutate('urnetwork_tunnel', args, 'URnetwork VPN tunnel added.').then(result => {
 					if (result) { state.connectionsLoaded = false; this.redraw(); }
@@ -752,18 +760,20 @@ return view.extend({
 			const updateChoice = () => {
 				state.selectedConnection = connection.value;
 				const row = existingRows.find(item => item.id === connection.value);
-				const features = state.pro || !state.proFeaturesEnforced;
-				vpnButton.disabled = row ? !row.wireguard : !canNew || !features;
+				vpnButton.disabled = row ? !row.wireguard : !canNew || !state.pro;
 				proxyButton.disabled = connection.value === 'new' && !canNew;
 				mode.disabled = connection.value !== 'new';
 				modeField.hidden = connection.value !== 'new';
+				nameField.hidden = connection.value !== 'new';
 				location.disabled = connection.value !== 'new';
-				proxyType.querySelector('option[value="socks5"]').disabled = row ? !row.socks5 : !features;
+				proxyType.querySelector('option[value="socks5"]').disabled = row ? !row.socks5 : !state.pro;
 				if (proxyType.selectedOptions[0].disabled) proxyType.value = 'https';
 				capability.textContent = row ? (row.wireguard ?
 					'This connection can be added to VPN Servers or Proxies. A new WireGuard config can retire the previous config after 30 days.' :
 					'This connection is HTTPS-only. Hosted WireGuard needs a new connection; remove this one in URnetwork or upgrade your plan.') :
-					(connection.value === 'new' ? (canNew ? 'A new hosted connection uses one URnetwork account slot.' :
+					(connection.value === 'new' ? (canNew ? (state.pro ?
+						'A new hosted connection uses one URnetwork account slot.' :
+						'Free plan: add one hosted HTTPS proxy. New WireGuard and SOCKS5 connections require UR Pro; the free app VPN is separate.') :
 						'This free account already has one hosted connection. Remove it manually in URnetwork or upgrade before adding a connection in the selected city.') :
 						'This account has reached its hosted connection limit.');
 				proxyChoice.hidden = true; state.proxyExpanded = false;
@@ -777,9 +787,10 @@ return view.extend({
 					const first = this.ur.locations.find(item => item.type === 'city' &&
 						(item.city || item.name).toLowerCase() === search) || this.ur.locations[0];
 					this.ur.selectedLocation = search && first ? first.id : 'best';
+					if (!this.ur.userNameEdited) this.ur.newName = search && first ? first.name : 'Best Available';
 					this.ur.selectedConnection = 'new';
 				}, true, () => this.ur.locations.length + ' locations available.'))),
-				field('Location', location), field('Connection name', connection), modeField,
+				nameField, field('Location', location), existingField, modeField,
 				button('Refresh connections', () => this.work(async () => {
 					Object.assign(this.ur, await this.api('urnetwork_proxies', {}), { connectionsLoaded: true, error: '' });
 				}, true, 'URnetwork connections loaded.')),

@@ -1,5 +1,9 @@
 # Validation
 
+## URnetwork free account and naming, 0.2.0-46
+
+The form separates an editable new connection name from the existing-connection picker. Account inventory provides the full hosted count for free-plan limits; new hosted WireGuard and SOCKS5 require Pro. Browser and backend fixtures cover the flow. The live HTTPS account create was tested on OPNsense, not iStoreOS; iStoreOS account traffic remains unverified.
+
 ## URnetwork city selection, 0.2.0-45
 
 The signed-in form is a compact vertical flow. Search selects the matching city and new-connection choice; an existing free-plan hosted connection shows why a second one cannot be added. Browser fixtures cover the picker. A live URnetwork account connection remains untested.

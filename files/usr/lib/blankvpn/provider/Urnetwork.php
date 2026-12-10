@@ -95,7 +95,8 @@ final class Urnetwork
                 'socks5' => !empty($item['proxy_client']['socks_proxy_url']) &&
                     !empty($item['proxy_client']['auth_token']) && ($pro || !$enforced)];
         }
-        return ['proxies' => $rows, 'pro' => $pro, 'proFeaturesEnforced' => $enforced];
+        return ['proxies' => $rows, 'hostedCount' => count($data['clients'] ?? []),
+            'pro' => $pro, 'proFeaturesEnforced' => $enforced];
     }
 
     public function import(string $id, string $protocol = 'https'): array
@@ -169,8 +170,8 @@ final class Urnetwork
         if (!$pro && count($inventory['clients'] ?? []) >= 1) {
             throw new DomainException('This free account already has a hosted connection. Choose it above, or remove it manually at ur.io/app/proxies before creating another.');
         }
-        if (($wireguard || $socks) && !$pro && !empty($inventory['plan']['pro_features_enforced'])) {
-            throw new DomainException('URnetwork currently requires Pro for hosted WireGuard and SOCKS5. The free app VPN uses a different protocol.');
+        if (($wireguard || $socks) && !$pro) {
+            throw new DomainException('URnetwork requires Pro for new hosted WireGuard and SOCKS5 connections. The free app VPN uses a different protocol.');
         }
         // The API validates the location ID independently; it may have changed since search.
         $connectLocation = $locationId === 'best' ? ['best_available' => true] : ['location_id' => $locationId];
