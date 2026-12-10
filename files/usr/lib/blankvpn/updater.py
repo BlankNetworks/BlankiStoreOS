@@ -53,7 +53,14 @@ def _platform():
     release = fields.get("DISTRIB_RELEASE", "").strip().strip("\"'")
     series = next((s for s in ("24.10", "25.12") if release == s or release.startswith(s + ".")), "")
     if series == "24.10":
-        p = _run(["opkg", "print-architecture"])
+        # opkg can still hold its database lock just after the package's
+        # first-boot install. Retry the read before declaring the ABI invalid.
+        for attempt in range(20):
+            p = _run(["opkg", "print-architecture"])
+            if p.returncode == 0:
+                break
+            if attempt < 19:
+                time.sleep(.25)
         archs = [r.split()[1] for r in p.stdout.splitlines() if len(r.split()) == 3 and r.split()[0] == "arch"]
         distro_arch = fields.get("DISTRIB_ARCH", "").strip().strip("\"'")
         if distro_arch and distro_arch not in archs:

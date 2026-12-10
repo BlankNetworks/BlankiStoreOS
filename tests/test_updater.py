@@ -36,6 +36,17 @@ class UpdateTest(unittest.TestCase):
              patch.object(updater, "_run", return_value=incomplete):
             self.assertEqual(updater._platform(), ("24.10", "aarch64_cortex-a72", "opkg"))
 
+    def test_opkg_architecture_read_retries_after_first_boot_lock(self):
+        metadata = "DISTRIB_RELEASE='24.10.4'\nDISTRIB_ARCH='aarch64_cortex-a72'\n"
+        locked = subprocess.CompletedProcess([], 255, "", "database locked")
+        ready = subprocess.CompletedProcess([], 0, "arch all 1\narch aarch64_cortex-a72 20\n", "")
+        with patch.object(Path, "read_text", return_value=metadata), \
+             patch.object(updater, "_run", side_effect=[locked, ready]) as command, \
+             patch.object(updater.time, "sleep") as pause:
+            self.assertEqual(updater._platform(), ("24.10", "aarch64_cortex-a72", "opkg"))
+        self.assertEqual(command.call_count, 2)
+        pause.assert_called_once_with(.25)
+
     def test_uses_firmware_abi_when_apk_prints_only_cpu_family(self):
         metadata = "DISTRIB_RELEASE='25.12.6'\nDISTRIB_ARCH='aarch64_generic'\n"
         generic_cpu = subprocess.CompletedProcess([], 0, "aarch64\n", "")
