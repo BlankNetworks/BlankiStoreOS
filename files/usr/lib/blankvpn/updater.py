@@ -128,12 +128,20 @@ def _doh_open(url, maximum):
                        "--max-time", "300", "--max-filesize", str(maximum),
                        "--max-redirs", "0", "--dump-header", str(headers),
                        "--output", str(body), "--write-out", "%{http_code}", url]
-            try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=310)
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                raise ValueError("Could not download the release using HTTPS DNS fallback.") from exc
-            if result.returncode:
-                raise ValueError("Could not download the release using HTTPS DNS fallback.")
+            for attempt in range(3):
+                try:
+                    result = subprocess.run(command, capture_output=True, text=True, timeout=310)
+                except OSError as exc:
+                    raise ValueError("Could not start the HTTPS DNS release downloader.") from exc
+                except subprocess.TimeoutExpired:
+                    result = None
+                if result is not None and result.returncode == 0:
+                    break
+                if attempt < 2:
+                    time.sleep(attempt + 1)
+            else:
+                code = "timeout" if result is None else str(result.returncode)
+                raise ValueError("Could not download the release using HTTPS DNS fallback (curl " + code + ").")
             status = result.stdout.strip()
             if status == "200":
                 with body.open("rb") as response:

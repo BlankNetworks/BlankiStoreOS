@@ -123,6 +123,20 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("--doh-url", seen[0])
         self.assertEqual(seen[1][-1], "https://release-assets.githubusercontent.com/package")
 
+    def test_dns_fallback_retries_transient_download_failure(self):
+        attempts = []
+        def fetch(command, **kwargs):
+            attempts.append(command)
+            if len(attempts) == 1:
+                return subprocess.CompletedProcess(command, 56, "", "temporary transport failure")
+            Path(command[command.index("--output") + 1]).write_bytes(b"release")
+            return subprocess.CompletedProcess(command, 0, "200", "")
+        with patch.object(updater.subprocess, "run", side_effect=fetch), \
+             patch.object(updater.time, "sleep"):
+            with updater._doh_open("https://github.com/release.apk", 100) as response:
+                self.assertEqual(response.read(), b"release")
+        self.assertEqual(len(attempts), 2)
+
     def test_manifest_and_asset_hash(self):
         expected = hashlib.sha256(b"original").hexdigest()
         with patch.object(updater, "_small", return_value=(expected + "  a.ipk\n").encode()):
