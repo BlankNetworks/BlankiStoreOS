@@ -89,7 +89,13 @@ if ! command -v tor >/dev/null; then
     fi
 fi
 if [ "@MANAGER@" = apk ]; then
-    apk_add_retry --allow-untrusted "$bundle"/*.apk
+    # Upgrades normally have all dependencies already. Install the verified
+    # local APKs without querying feeds, which may have broken DNS mirrors.
+    if apk add --simulate --no-network --allow-untrusted "$bundle"/*.apk >/dev/null 2>&1; then
+        apk add --no-network --allow-untrusted "$bundle"/*.apk
+    else
+        apk_add_retry --allow-untrusted "$bundle"/*.apk
+    fi
 else
     if ! opkg --noaction install "$bundle"/*.ipk >/dev/null 2>&1; then
         opkg update

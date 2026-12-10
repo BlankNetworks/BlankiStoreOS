@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import subprocess
 from unittest.mock import patch
+from urllib.error import URLError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "files/usr/lib/blankvpn"))
@@ -77,6 +78,44 @@ class UpdateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 updater._latest()
 
+    def test_dns_failure_uses_verified_https_fallback(self):
+        class BrokenResolver:
+            def open(self, *args, **kwargs):
+                raise URLError("DNS unavailable")
+        with patch.object(updater, "build_opener", return_value=BrokenResolver()), \
+             patch.object(updater, "_doh_open", return_value=io.BytesIO(b"release")) as fallback:
+            with updater._open(updater.API, 100) as response:
+                self.assertEqual(response.read(), b"release")
+        fallback.assert_called_once_with(updater.API, 100)
+
+    def test_dns_fallback_checks_each_redirect_host(self):
+        def redirect(command, **kwargs):
+            Path(command[command.index("--dump-header") + 1]).write_text(
+                "HTTP/2 302\r\nlocation: https://example.net/package.apk\r\n")
+            return subprocess.CompletedProcess(command, 0, "302", "")
+        with patch.object(updater.subprocess, "run", side_effect=redirect):
+            with self.assertRaisesRegex(ValueError, "unexpected host"):
+                with updater._doh_open("https://github.com/release.apk", 100):
+                    pass
+
+    def test_dns_fallback_follows_approved_release_asset(self):
+        seen = []
+        def fetch(command, **kwargs):
+            seen.append(command)
+            header = Path(command[command.index("--dump-header") + 1])
+            body = Path(command[command.index("--output") + 1])
+            if len(seen) == 1:
+                header.write_text("HTTP/2 302\r\nlocation: https://release-assets.githubusercontent.com/package\r\n")
+                return subprocess.CompletedProcess(command, 0, "302", "")
+            body.write_bytes(b"package")
+            return subprocess.CompletedProcess(command, 0, "200", "")
+        with patch.object(updater.subprocess, "run", side_effect=fetch):
+            with updater._doh_open("https://github.com/release.apk", 100) as response:
+                self.assertEqual(response.read(), b"package")
+        self.assertEqual(len(seen), 2)
+        self.assertIn("--doh-url", seen[0])
+        self.assertEqual(seen[1][-1], "https://release-assets.githubusercontent.com/package")
+
     def test_manifest_and_asset_hash(self):
         expected = hashlib.sha256(b"original").hexdigest()
         with patch.object(updater, "_small", return_value=(expected + "  a.ipk\n").encode()):
@@ -117,7 +156,7 @@ class UpdateTest(unittest.TestCase):
                  patch.object(updater, "_plan", return_value=(plan,[(updater.APP,package.name,asset)])), \
                  patch.object(updater, "_installed", side_effect=lambda m,n: have[n]), \
                  patch.object(updater, "_small", return_value=(key + "  " + package.name + "\n").encode()), \
-                 patch.object(updater, "_open", side_effect=lambda url: package.open("rb")), \
+                 patch.object(updater, "_open", side_effect=lambda url, maximum=None: package.open("rb")), \
                  patch.object(updater, "_run", side_effect=manager), \
                  patch.object(updater.subprocess, "run", side_effect=manager):
                 self.assertEqual(updater._upgrade(version)["stage"], "complete")

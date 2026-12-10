@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import shutil
@@ -13,7 +14,7 @@ import tarfile
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 import state
@@ -29,6 +30,9 @@ ARCHES = ("x86_64", "aarch64_cortex-a76", "aarch64_cortex-a72", "aarch64_cortex-
 TAG = re.compile(r"([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})-(?:r)?([0-9]{1,6})")
 HEX = re.compile(r"[0-9a-f]{64}")
 LIMIT = 512 * 1024 * 1024
+DOH = "https://1.1.1.1/dns-query"
+RELEASE_HOSTS = {"github.com", "api.github.com", "release-assets.githubusercontent.com",
+                 "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
 TOR_NAMES = ("tor", "tor-basic", "tor-geoip")
 
 
@@ -93,21 +97,73 @@ def _installed(manager, name):
 
 class _GitHubRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, url):
-        dest = urlsplit(url)
-        if (dest.scheme != "https" or dest.username or dest.password or dest.port not in (None, 443)
-                or dest.hostname not in {"github.com", "release-assets.githubusercontent.com",
-                                         "objects.githubusercontent.com", "github-releases.githubusercontent.com"}):
-            raise ValueError("GitHub redirected the release to an unexpected host.")
+        _release_url(url)
         return super().redirect_request(req, fp, code, msg, headers, url)
 
 
-def _open(url):
+def _release_url(url):
+    dest = urlsplit(url)
+    if (dest.scheme != "https" or dest.username or dest.password or dest.port not in (None, 443)
+            or dest.hostname not in RELEASE_HOSTS):
+        raise ValueError("GitHub redirected the release to an unexpected host.")
+    return url
+
+
+@contextmanager
+def _doh_open(url, maximum):
+    """Use pinned HTTPS DNS when the router's ordinary resolver is unavailable."""
+    _release_url(url)
+    temporary_root = Path("/tmp")
+    if shutil.disk_usage(temporary_root).free < maximum + 8 * 1024 * 1024:
+        temporary_root = Path("/overlay") if Path("/overlay").is_mount() else Path("/")
+        _space(temporary_root, maximum + 8 * 1024 * 1024)
+    with tempfile.TemporaryDirectory(prefix="blankvpn-doh.", dir=temporary_root) as tmp:
+        body, headers = Path(tmp) / "body", Path(tmp) / "headers"
+        for _ in range(5):
+            command = ["curl", "-q", "--silent", "--show-error", "--noproxy", "*",
+                       "--proto", "=https", "--doh-url", DOH, "--connect-timeout", "8",
+                       "--max-time", "300", "--max-filesize", str(maximum),
+                       "--max-redirs", "0", "--dump-header", str(headers),
+                       "--output", str(body), "--write-out", "%{http_code}", url]
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=310)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ValueError("Could not download the release using HTTPS DNS fallback.") from exc
+            if result.returncode:
+                raise ValueError("Could not download the release using HTTPS DNS fallback.")
+            status = result.stdout.strip()
+            if status == "200":
+                with body.open("rb") as response:
+                    yield response
+                return
+            if status == "404":
+                raise HTTPError(url, 404, "Release not found", None, None)
+            if status not in {"301", "302", "303", "307", "308"}:
+                raise ValueError("GitHub release download returned HTTP " + status + ".")
+            locations = [line.split(":", 1)[1].strip() for line in headers.read_text().splitlines()
+                         if line.lower().startswith("location:")]
+            if len(locations) != 1:
+                raise ValueError("GitHub release redirect is missing or ambiguous.")
+            url = _release_url(urljoin(url, locations[0]))
+        raise ValueError("GitHub release redirected too many times.")
+
+
+@contextmanager
+def _open(url, maximum=LIMIT):
+    _release_url(url)
     req = Request(url, headers={"User-Agent": "BlankVPN-iStoreOS-update", "Accept": "application/json" if url == API else "*/*"})
-    return build_opener(ProxyHandler({}), _GitHubRedirect()).open(req, timeout=30)
+    try:
+        response = build_opener(ProxyHandler({}), _GitHubRedirect()).open(req, timeout=8)
+    except (OSError, URLError):
+        with _doh_open(url, maximum) as response:
+            yield response
+    else:
+        with response:
+            yield response
 
 
 def _small(url, limit):
-    with _open(url) as response:
+    with _open(url, limit + 1) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
         raise ValueError("The release metadata exceeds its size limit.")
@@ -345,7 +401,7 @@ def _download(asset, destination, expected):
         raise ValueError("GitHub asset digest and published manifest disagree.")
     sha = hashlib.sha256()
     total = 0
-    with _open(asset["browser_download_url"]) as response, destination.open("xb") as out:
+    with _open(asset["browser_download_url"], asset["size"] + 1) as response, destination.open("xb") as out:
         while block := response.read(256 * 1024):
             total += len(block)
             if total > asset["size"]:
@@ -397,7 +453,8 @@ def _upgrade(version):
     checks = _checksums(version, [r[1] for r in wanted])
     _write("downloading", "Verifying the release packages.", version=version)
     disk = Path("/overlay") if Path("/overlay").is_mount() else Path("/")
-    download_bytes = 8 * 1024 * 1024 + sum(asset["size"] for _, _, asset in wanted)
+    # HTTPS DNS fallback stages a second checked copy before the final package.
+    download_bytes = 8 * 1024 * 1024 + 2 * sum(asset["size"] for _, _, asset in wanted)
     staging = Path("/tmp")
     try:
         _space(staging, download_bytes)
@@ -426,9 +483,14 @@ def _upgrade(version):
             apply = ["opkg", "install", *files]
             preview = ["opkg", "--noaction", "install", *files]
         else:
-            apply = ["apk", "add", "--allow-untrusted", *files]
-            preview = ["apk", "add", "--simulate", "--allow-untrusted", *files]
+            # All ordinary dependencies are already present in an upgrade.
+            # Do not make a verified local APK transaction depend on feeds or
+            # on the router DNS that prevented the update check in the first place.
+            apply = ["apk", "add", "--no-network", "--allow-untrusted", *files]
+            preview = ["apk", "add", "--simulate", "--no-network", "--allow-untrusted", *files]
         if _run(preview, 120).returncode:
+            if manager == "apk":
+                raise ValueError("Installed iStoreOS dependencies cannot satisfy this update. Update system packages before retrying.")
             if _run([manager, "update"], 180).returncode or _run(preview, 120).returncode:
                 raise ValueError("The package manager could not resolve this upgrade from the configured feeds.")
         _write("installing", "Installing verified packages. The dashboard may briefly reconnect.", version=version)
