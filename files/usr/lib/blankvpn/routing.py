@@ -34,6 +34,7 @@ MAX_RESOLVERS = 128
 IFNAME = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}\Z")
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 MODES = {"full", "multipath", "combined", "off", "blocked"}
+STUN_PORTS = "3478, 5349, 19302-19309"
 WAN_NAMES = {"wan", "wan6", "loopback", "lo"}
 CHAINS = {
     "classify": "type filter hook prerouting priority -85; policy accept;",
@@ -514,6 +515,14 @@ def render(cfg, exits, slots, devs, local, old_objects, migrations=None):
                 port = resolvers[conf]
             rules[name] = port
             lines.append(f"add chain inet {TABLE} {name}")
+            if mode in ("full", "combined"):
+                # ICE discovery must use the base exit even when a broad Google
+                # or other direct list contains its STUN server address.
+                target = r.get("server")
+                action = exit_action(target, exits, slots, True)
+                for proto in ("udp", "tcp"):
+                    add(name, f"meta nfproto ipv4 {proto} dport {{ {STUN_PORTS} }} {action}")
+                    add(name, f"meta nfproto ipv6 {proto} dport {{ {STUN_PORTS} }} drop")
             # Fixed streaming routes precede broad China bypass prefixes.
             # Other direct exceptions retain their existing priority.
             partitions = ([g for g in choices if g.get("builtin") in ("youtube", "apple", "google", "netflix") and g["server"] != "direct"],

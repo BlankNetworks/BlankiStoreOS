@@ -48,6 +48,24 @@ class Routing(unittest.TestCase):
         self.assertIn('meta nfproto ipv4 meta mark set', nft)
         self.assertEqual(len([s for s, _ in r.policies(self.cfg, self.devs) if s == 'iifname "br-lan"']), 1)
 
+    def test_stun_uses_base_exit_before_direct_google_list(self):
+        self.cfg["lists"] = [{"id": "google", "name": "Google", "builtin": "google",
+                              "domains": ["stun.l.google.com"], "cidrs": ["74.125.0.0/16"],
+                              "server": "direct"}]
+        self.cfg["network"]["kill_switch"] = False
+        for mode in ("full", "combined"):
+            with self.subTest(mode=mode):
+                self.cfg["network"]["mode"] = mode
+                nft, _, _ = self.render()
+                stun = "udp dport { 3478, 5349, 19302-19309 } meta mark set"
+                direct = "ip daddr @n4_"
+                self.assertLess(nft.index(stun), nft.index(direct))
+                self.assertIn("meta nfproto ipv6 udp dport { 3478, 5349, 19302-19309 } drop", nft)
+                del self.exits["west"]
+                down, _, _ = self.render()
+                self.assertIn("meta nfproto ipv4 udp dport { 3478, 5349, 19302-19309 } drop", down)
+                self.exits["west"] = {"device": "wg0", "ready": True, "dns": "10.64.0.1"}
+
     def test_named_device_inherits_default_route(self):
         self.cfg["network"].update(coverage="devices", enabled=True)
         self.cfg["default_connection"] = {"mode": "multipath", "server": "", "kill_switch": False}
