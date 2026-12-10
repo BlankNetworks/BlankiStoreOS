@@ -1,5 +1,9 @@
 # Validation
 
+## URnetwork city selection, 0.2.0-45
+
+The signed-in form is a compact vertical flow. Search selects the matching city and new-connection choice; an existing free-plan hosted connection shows why a second one cannot be added. Browser fixtures cover the picker. A live URnetwork account connection remains untested.
+
 ## URnetwork connection picker, 0.2.0-44
 
 VPN Login → URnetwork now shares a location and hosted connection picker for VPN and proxy actions. Add to Proxies reveals HTTPS or SOCKS5. The backend checks the shared free account cap and Pro feature enforcement before creating a connection, supports an existing WireGuard connection, and saves SOCKS5 credentials as a proxy. Browser and Python fixtures plus package CI cover the flow. No live hosted connection was created or deleted for validation; account route testing remains open.

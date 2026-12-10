@@ -717,10 +717,12 @@ return view.extend({
 			location.onchange = () => { state.selectedLocation = location.value; };
 			const existingRows = state.proxies || [];
 			const canNew = state.pro || !existingRows.length;
-			const connection = select([...(canNew ? [['new', 'Create new connection']] : []),
-				...existingRows.map(item => [item.id, item.name])], state.selectedConnection);
+			const connection = select([['new', 'Create new connection'],
+				...existingRows.map(item => [item.id, item.name])],
+				state.selectedConnection || (!canNew && existingRows[0]?.id));
 			const mode = select([['auto', 'Auto'], ['quality', 'Web'], ['speed', 'Streaming']], state.selectedMode || 'auto');
 			mode.onchange = () => { state.selectedMode = mode.value; };
+			const modeField = field('Connection mode', mode);
 			const proxyType = select([['https', 'HTTPS'], ['socks5', 'SOCKS5']], state.proxyType || 'https');
 			proxyType.onchange = () => { state.proxyType = proxyType.value; };
 			const capability = el('p', { class: 'bv-help' });
@@ -744,39 +746,50 @@ return view.extend({
 					if (result) { state.connectionsLoaded = false; this.redraw(); }
 				});
 			}, true);
+			const proxyButton = button('Add to Proxies', () => {
+				state.proxyExpanded = true; proxyChoice.hidden = false;
+			}, true);
 			const updateChoice = () => {
 				state.selectedConnection = connection.value;
 				const row = existingRows.find(item => item.id === connection.value);
 				const features = state.pro || !state.proFeaturesEnforced;
-				vpnButton.disabled = row ? !row.wireguard : !features;
+				vpnButton.disabled = row ? !row.wireguard : !canNew || !features;
+				proxyButton.disabled = connection.value === 'new' && !canNew;
 				mode.disabled = connection.value !== 'new';
+				modeField.hidden = connection.value !== 'new';
 				location.disabled = connection.value !== 'new';
 				proxyType.querySelector('option[value="socks5"]').disabled = row ? !row.socks5 : !features;
 				if (proxyType.selectedOptions[0].disabled) proxyType.value = 'https';
 				capability.textContent = row ? (row.wireguard ?
 					'This connection can be added to VPN Servers or Proxies. A new WireGuard config can retire the previous config after 30 days.' :
 					'This connection is HTTPS-only. Hosted WireGuard needs a new connection; remove this one in URnetwork or upgrade your plan.') :
-					(connection.value === 'new' ? 'A new hosted connection uses one URnetwork account slot.' :
+					(connection.value === 'new' ? (canNew ? 'A new hosted connection uses one URnetwork account slot.' :
+						'This free account already has one hosted connection. Remove it manually in URnetwork or upgrade before adding a connection in the selected city.') :
 						'This account has reached its hosted connection limit.');
 				proxyChoice.hidden = true; state.proxyExpanded = false;
 			};
 			connection.onchange = updateChoice;
 			updateChoice();
-			parts.push(grid(field('Search country, region or city', query), field('Available location', location)),
-				actions(button('Find locations', () => this.work(async () => {
+			parts.push(el('div', { class: 'bv-ur-search-row' }, field('Enter country or city', query),
+				button('Find locations', () => this.work(async () => {
 					this.ur.locations = (await this.api('urnetwork_locations', { query: query.value.trim() })).locations || [];
+					const search = query.value.trim().toLowerCase();
+					const first = this.ur.locations.find(item => item.type === 'city' &&
+						(item.city || item.name).toLowerCase() === search) || this.ur.locations[0];
+					this.ur.selectedLocation = search && first ? first.id : 'best';
+					this.ur.selectedConnection = 'new';
 				}, true, () => this.ur.locations.length + ' locations available.'))),
-				grid(field('Connection', connection), field('Connection mode', mode)), capability,
-				actions(button('Refresh connections', () => this.work(async () => {
+				field('Location', location), field('Connection name', connection), modeField,
+				button('Refresh connections', () => this.work(async () => {
 					Object.assign(this.ur, await this.api('urnetwork_proxies', {}), { connectionsLoaded: true, error: '' });
-				}, true, 'URnetwork connections loaded.')), vpnButton,
-				button('Add to Proxies', () => { state.proxyExpanded = true; proxyChoice.hidden = false; }, true)),
+				}, true, 'URnetwork connections loaded.')),
+				capability, actions(vpnButton, proxyButton),
 				proxyChoice,
 				el('p', { class: 'bv-help' }, 'Best Available chooses a nearby provider. Hosted connections use Strong Anonymization. They do not include the native app’s post-quantum encryption.'));
 		} else {
 			parts.push(el('p', {}, 'Save your API key to add a hosted VPN tunnel or proxy.'));
 		}
-		return section('Account and connections', parts);
+		return section('Account and connections', el('div', { class: 'bv-ur-flow' }, parts));
 	},
 	urHostPanel: function() {
 		if (!this.urHost) {

@@ -72,7 +72,8 @@ final class Urnetwork
             if (!is_array($item) || !self::uuid($item['location_id'] ?? '') ||
                 !in_array($item['location_type'] ?? '', ['country', 'region', 'city'], true)) continue;
             $rows[] = ['id' => $item['location_id'], 'name' => (string)($item['name'] ?? ''),
-                'type' => $item['location_type'], 'country' => (string)($item['country'] ?? ''),
+                'type' => $item['location_type'], 'city' => (string)($item['city'] ?? ''),
+                'country' => (string)($item['country'] ?? ''),
                 'region' => (string)($item['region'] ?? ''), 'providers' => (int)($item['provider_count'] ?? 0)];
             if (count($rows) >= 150) break;
         }
