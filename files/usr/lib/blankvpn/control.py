@@ -334,6 +334,10 @@ def edit(cfg, name, args):
 def dispatch(name,args):
     if not isinstance(args,dict) or not isinstance(name,str):
         raise ValueError("Invalid action")
+    if name.startswith("urnetwork_host_"):
+        import urnetwork_host
+        with state.lock("urnetwork-host"):
+            return urnetwork_host.action(name, args)
     if name == "router_address":
         return extras.router_address()
     if name in ("update_check", "update_install", "update_status",

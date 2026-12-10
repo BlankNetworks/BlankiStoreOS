@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 import struct
 import subprocess
@@ -24,6 +25,12 @@ class PackageTests(unittest.TestCase):
                 with tarfile.open(fileobj=io.BytesIO(control), mode="r:gz") as meta:
                     self.assertIn(b"Architecture: all\n", meta.extractfile("./control").read())
                     self.assertEqual(meta.getmember("./postinst").mode, 0o755)
+                data = archive.extractfile("./data.tar.gz").read()
+                with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as payload:
+                    menu = json.load(payload.extractfile("./usr/share/luci/menu.d/luci-app-blankvpn.json"))
+                    view = menu["admin/services/blankvpn"]["action"]["path"]
+                    self.assertRegex(view, r"^blankvpn/dashboard-[0-9a-f]{12}$")
+                    self.assertIsNotNone(payload.extractfile("./www/luci-static/resources/view/" + view + ".js"))
             installer = package.write_installer(base, "x86_64", [first])
             dst = base / "extract"
             subprocess.run(["sh", str(installer), "--extract", str(dst)], check=True)

@@ -28,6 +28,20 @@ AllowedIPs = 0.0.0.0/0
 
 
 class Providers(unittest.TestCase):
+    def test_urnetwork_wireguard_is_saved_as_vpn_with_preshared_key(self):
+        issued = {"name": "URnetwork Best Available", "config": PROFILE.replace(
+            "[Peer]", "[Peer]\nPresharedKey = " + PUB)}
+        with patch.object(providers, "_bridge", side_effect=[issued,
+                {"privateKey": PRIV, "publicKey": PUB, "presharedKey": PUB,
+                 "address": "10.42.0.2/32", "dns": ["10.42.0.1"],
+                 "host": "relay.example.com", "port": 51820}]):
+            config = {"servers": []}
+            result = providers.action(config, "urnetwork_tunnel", {"location": "best"})
+        self.assertEqual(config["servers"][0]["kind"], "vpn")
+        self.assertEqual(config["servers"][0]["provider"], "urnetwork")
+        self.assertEqual(config["servers"][0]["private"]["presharedKey"], PUB)
+        self.assertNotIn(PRIV, json.dumps(result))
+
     def test_urnetwork_api_proxy_is_saved_as_proxy_not_vpn(self):
         import proxies
         endpoint = {"name": "URnetwork · Canada", "host": "secret.proxy.example", "port": 443}

@@ -57,9 +57,11 @@ def acl():
             and set(acl["read"]) == {"ubus"} and set(acl["read"]["ubus"]) == {"blankvpn"}
             and acl["write"] == {"ubus": {"blankvpn": ["action"]}}, "unexpected rpcd permissions")
     menu = json.loads(Path("/usr/share/luci/menu.d/luci-app-blankvpn.json").read_text())["admin/services/blankvpn"]
-    require(menu["depends"]["acl"] == [key] and menu["action"] == {"type": "view", "path": "blankvpn/dashboard"},
+    view = menu["action"].get("path", "")
+    require(menu["depends"]["acl"] == [key] and menu["action"].get("type") == "view" and
+            view.startswith("blankvpn/dashboard-") and len(view) == len("blankvpn/dashboard-") + 12,
             "LuCI menu or access control is missing")
-    require(Path("/www/luci-static/resources/view/blankvpn/dashboard.js").is_file(), "LuCI view is missing")
+    require(Path("/www/luci-static/resources/view", view + ".js").is_file(), "LuCI view is missing")
     for method in ("status", "action"):
         access = ubus("session", "access", {"ubus_rpc_session": "0" * 32, "scope": "ubus",
                                             "object": "blankvpn", "function": method})

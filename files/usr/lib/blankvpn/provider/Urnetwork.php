@@ -5,7 +5,7 @@ namespace OPNsense\BlankVpn;
 use DomainException;
 use RuntimeException;
 
-/** URnetwork Operator API: free-plan HTTPS hosted proxies. */
+/** URnetwork Operator API: hosted HTTPS proxies and WireGuard profiles. */
 final class Urnetwork
 {
     private const BASE = 'https://api.bringyour.com';
@@ -107,21 +107,39 @@ final class Urnetwork
 
     public function create(string $locationId, string $name, string $mode = 'auto'): array
     {
+        $data = $this->createConnection($locationId, $name, $mode, false);
+        return self::endpoint((string)($data['proxy_config_result']['https_proxy_url'] ?? ''), trim($name));
+    }
+
+    public function createTunnel(string $locationId, string $name, string $mode = 'auto'): array
+    {
+        $data = $this->createConnection($locationId, $name, $mode, true);
+        $config = $data['proxy_config_result']['wg_config']['config'] ?? null;
+        if (!is_string($config) || strlen($config) > 16384 ||
+            !str_contains($config, '[Interface]') || !str_contains($config, '[Peer]') ||
+            !preg_match('/^PresharedKey\s*=\s*\S+/mi', $config)) {
+            throw new RuntimeException('URnetwork did not return a complete WireGuard configuration. Open URnetwork Proxies to recover or replace the created profile.');
+        }
+        return ['config' => $config, 'name' => trim($name)];
+    }
+
+    private function createConnection(string $locationId, string $name, string $mode, bool $wireguard): array
+    {
         if ($locationId !== 'best' && !self::uuid($locationId)) throw new DomainException('Choose Best Available or a location from the URnetwork search results.');
         if (!in_array($mode, ['auto', 'quality', 'speed'], true)) throw new DomainException('Choose Auto, Web or Streaming connection mode.');
         $name = trim($name);
         if ($name === '' || strlen($name) > 64 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
-            throw new DomainException('Enter a proxy name of up to 64 characters.');
+            throw new DomainException('Enter a connection name of up to 64 characters.');
         }
         // The API validates the location ID independently; it may have changed since search.
         $connectLocation = $locationId === 'best' ? ['best_available' => true] : ['location_id' => $locationId];
-        $data = self::request('POST', '/network/auth-client', [
+        return self::request('POST', '/network/auth-client', [
             'description' => $name,
-            'proxy_config' => ['initial_device_state' => ['location' => [
+            'proxy_config' => ['enable_wg' => $wireguard, 'wg_preshared_key' => $wireguard,
+                'initial_device_state' => ['location' => [
                 'connect_location_id' => $connectLocation],
                 'performance_profile' => ['window_type' => $mode, 'allow_direct' => false]]],
         ], $this->key());
-        return self::endpoint((string)($data['proxy_config_result']['https_proxy_url'] ?? ''), $name);
     }
 
     private static function endpoint(string $url, string $name): array
@@ -180,6 +198,8 @@ final class Urnetwork
         $data = json_decode($answer, true);
         if (!is_array($data)) throw new RuntimeException('URnetwork returned an unreadable response.');
         if (!empty($data['error']['message'])) throw new DomainException(substr((string)$data['error']['message'], 0, 220));
+        if (!empty($data['error']['upgrade_required'])) throw new DomainException('URnetwork requires UR Pro for this WireGuard tunnel.');
+        if (!empty($data['error']['wg_preshared_key_unavailable'])) throw new DomainException('URnetwork cannot issue a WireGuard shared secret right now. Try again later.');
         return $data;
     }
 }

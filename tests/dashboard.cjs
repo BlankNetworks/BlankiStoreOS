@@ -107,6 +107,7 @@ async function runChecks(source, localeSource) {
 			if (name === 'default_connection_save') state.default_connection = { ...args };
 			if (name === 'provider_status') return { ok: true, authenticated: args.provider === 'mullvad' };
 			if (name === 'urnetwork_status') return { ok: true, authenticated: urKeySaved };
+			if (name === 'urnetwork_host_status') return { ok: true, supported: true, installed: false, enabled: false, signed_in: false };
 			if (name === 'urnetwork_login') { urKeySaved = true; return { ok: true, authenticated: true }; }
 			if (name === 'urnetwork_locations') return { ok: true, locations: [{ id: 'location-1', name: 'Canada', type: 'country', providers: 12 }] };
 			if (name === 'urnetwork_proxies') return { ok: true, proxies: [{ id: 'proxy-1', name: 'Canada' }] };
@@ -159,9 +160,10 @@ async function runChecks(source, localeSource) {
 	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
 		'VPN Choose routing must open Local Network');
 	click('VPN Login');
-	click('Proxy Login');
+	await choose('urnetwork');
 	await tick();
-	assert(labeled('URnetwork API key')?.type === 'password', 'URnetwork API key sign-in is missing from Proxy Login');
+	assert(labeled('URnetwork API key')?.type === 'password' && button('Install verified provider'),
+		'URnetwork VPN Login must show account and host setup');
 	labeled('URnetwork API key').value = 'urn_fixture-key'; click('Save API key'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_login' && c.args.key === 'urn_fixture-key'),
 		'URnetwork API key was not sent to the router');
@@ -169,23 +171,28 @@ async function runChecks(source, localeSource) {
 	assert(calls.some(c => c.name === 'urnetwork_locations' && c.args.query === 'Canada') &&
 		Array.from(labeled('Available location').options).some(o => o.value === 'location-1') &&
 		labeled('Available location').value === 'best', 'URnetwork locations must retain Best Available');
-	labeled('Proxy name').value = 'Best'; click('Create HTTPS proxy here'); await tick();
-	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'best' && c.args.mode === 'auto'),
-		'URnetwork Best Available auto proxy was not created');
+	labeled('Connection name').value = 'Best'; click('Add to VPN Servers'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_tunnel' && c.args.location === 'best' && c.args.mode === 'auto'),
+		'URnetwork Best Available VPN was not created');
 	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
 		'URnetwork connection modes differ from the app');
 	labeled('Available location').value = 'location-1';
-	labeled('Connection mode').value = 'quality'; click('Create HTTPS proxy here'); await tick();
+	labeled('Connection type').value = 'proxy'; labeled('Connection type').dispatchEvent(new Event('change'));
+	labeled('Connection mode').value = 'quality'; click('Add to Proxies'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality'),
 		'URnetwork Web mode was not sent to the router');
-	labeled('Connection mode').value = 'speed'; click('Create HTTPS proxy here'); await tick();
+	labeled('Connection type').value = 'proxy'; labeled('Connection type').dispatchEvent(new Event('change'));
+	labeled('Connection mode').value = 'speed'; click('Add to Proxies'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.mode === 'speed'),
 		'URnetwork Streaming mode was not sent to the router');
+	click('Proxy Login');
+	assert(!labeled('URnetwork API key'), 'URnetwork credentials must be managed in VPN Login');
 	root.querySelector('.bv-page-heading .bv-route-link').click();
 	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
 		'Proxy Choose routing must open Local Network');
 	click('VPN Login');
 	await tick();
+	await choose('mullvad');
 	assert(button('Sign out'), 'Saved Mullvad login was not recovered');
 	for (const [provider, label] of [['azire','AzireVPN API token'], ['nord','NordVPN router login token'], ['pia','PIA password'], ['ivpn','IVPN account ID']]) {
 		await choose(provider);
@@ -201,7 +208,7 @@ async function runChecks(source, localeSource) {
 	await choose('proton');
 	assert(!buttons().some(b => b.textContent === 'Sign in') && !!root.querySelector('a[href*="account.protonvpn.com"]'), 'Proton profile flow missing');
 	await choose('urnetwork');
-	assert(root.querySelector('a[href="https://ur.io/app/proxies"]'), 'Missing URnetwork hosted proxy setup');
+	assert(root.querySelector('a[href="https://ur.io/app/proxies"]'), 'Missing URnetwork hosted connection setup');
 	await choose('openvpn');
 	assert(labeled('Type').value === 'openvpn' && labeled('Profile provider').value === 'openvpn', 'Dedicated OpenVPN form unavailable');
 	await choose('mullvad');

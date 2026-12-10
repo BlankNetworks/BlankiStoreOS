@@ -109,6 +109,18 @@ def _name(value):
 
 def action(settings, verb, args):
     if verb.startswith("urnetwork_"):
+        if verb == "urnetwork_tunnel":
+            # The API returns this complete, preshared WireGuard profile only
+            # once. Parse and save it inside the same router action.
+            info = _bridge(verb, args)
+            private = _bridge("vpn_import", {"provider": "urnetwork", "type": "wireguard",
+                                             "config": info["config"]})
+            name = _name(info["name"])
+            saved = {"id": uuid.uuid4().hex, "kind": "vpn", "type": "wireguard", "enabled": True,
+                     "provider": "urnetwork", "name": name, "private": private,
+                     "dns": ipv4_dns(private.get("dns"))}
+            settings.setdefault("servers", []).append(saved)
+            return {"id": saved["id"], "name": name}
         endpoint = _bridge(verb, args)
         if verb not in ("urnetwork_import", "urnetwork_create"):
             return endpoint

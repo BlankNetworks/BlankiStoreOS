@@ -415,12 +415,13 @@ return view.extend({
 				loginFields[key] && this.providerAccount(key),
 				key === 'urnetwork' && el('div', { class: 'bv-provider-body' },
 					el('h4', {}, 'URnetwork router setup'),
-					el('p', {}, 'For a free account, save an API key in Proxy Login, choose Best Available or a location, then create an HTTPS proxy. For a UR Pro VPN tunnel, download a WireGuard configuration from URnetwork and import it below.'),
-					actions(button('Open URnetwork API key and locations', () => { this.page = 'proxy'; this.redraw(); }),
-						el('a', { href: 'https://ur.io/docs/hosted-proxies', target: '_blank', rel: 'noreferrer noopener' }, 'Provider setup guide'))),
+					el('p', {}, 'Save an API key, choose Best Available or a location, then add a VPN tunnel or HTTPS proxy. URnetwork decides availability for your account; free accounts can try both.'),
+					el('p', {}, 'Hosted WireGuard and HTTPS connections do not include the native app’s post-quantum encryption.'),
+					this.urPanel()),
 				key === 'ivpn' && el('p', {}, 'IVPN account sign-in adds a WireGuard tunnel. IVPN rotates app WireGuard keys; Blank VPN does not yet renew this key automatically. For a long-running router connection, import a current IVPN OpenVPN profile below.'));
 			service.querySelector('h3').append(routingLink(this));
 			parts.push(service);
+			if (key === 'urnetwork') parts.push(this.urHostPanel());
 			parts.push(el('details', { class: 'bv-panel-disclosure' },
 				el('summary', {}, 'Add from a VPN configuration'), this.importVPN(key)));
 			parts.push(this.manualOpenVPN(key));
@@ -600,12 +601,7 @@ return view.extend({
 		const upload = fileToArea(config, '.conf,.ovpn,.txt', 1024 * 1024, err => this.notice(err.message, true));
 		return el('div', { class: 'bv-import-body' },
 			provider === 'ivpn' && el('p', {}, 'IVPN OpenVPN: download a current .ovpn profile from IVPN. Use your case-sensitive IVPN Account ID as the username and any nonempty VPN password. If the profile has no DNS, 10.0.254.1 is used.'),
-			provider === 'urnetwork' && el('p', {}, 'Free account API key and location-selected HTTPS proxies are under Proxy Login. For a UR Pro WireGuard tunnel, ',
-				el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' }, 'open URnetwork Proxies'),
-				', download its configuration and import it below.'),
-			provider === 'urnetwork' && button('Open URnetwork API key and locations', () => {
-				this.page = 'proxy'; this.redraw();
-			}),
+			provider === 'urnetwork' && el('p', {}, 'You can also download a WireGuard configuration from URnetwork Proxies and import it here.'),
 			provider === 'proton' && el('p', {}, 'Sign in on the Proton website and generate a separate WireGuard configuration for each server. To change a saved tunnel, choose it under Import into. ',
 				el('a', { href: 'https://account.protonvpn.com/downloads', rel: 'noreferrer noopener', target: '_blank' }, 'Open Proton downloads')),
 			form(() => this.mutate('vpn_import', () => {
@@ -650,7 +646,6 @@ return view.extend({
 	proxyPage: function() {
 		const panels = [el('div', { class: 'bv-page-heading' }, el('h3', {}, 'Proxies'), routingLink(this))];
 		if (this.write) {
-			panels.push(this.urPanel());
 			const raw = area('', 5), name = input('');
 			raw.required = true;
 			panels.push(section('Import proxy servers', form(() => this.mutate('proxy_import', () =>
@@ -690,11 +685,11 @@ return view.extend({
 			this.ur = { loading: true, authenticated: false, locations: [], proxies: [] };
 			this.api('urnetwork_status', {}).then(result => {
 				this.ur = Object.assign(this.ur, result, { loading: false });
-				if (this.page === 'proxy') this.redraw();
-			}).catch(error => { this.ur.loading = false; this.ur.error = error.message; if (this.page === 'proxy') this.redraw(); });
+				if (this.page === 'vpn' && this.provider === 'urnetwork') this.redraw();
+			}).catch(error => { this.ur.loading = false; this.ur.error = error.message; if (this.page === 'vpn' && this.provider === 'urnetwork') this.redraw(); });
 		}
 		const state = this.ur;
-		const parts = [el('p', {}, 'Save an API key from your URnetwork account. Free accounts can use one location-selected HTTPS proxy. Imported proxies appear in Proxy Servers.'),
+		const parts = [el('p', {}, 'Get an API key from your URnetwork account. VPN tunnels appear in VPN Servers; HTTPS connections appear in Proxy Servers.'),
 			el('p', { role: 'status' }, state.loading ? 'Checking saved URnetwork key…' : state.error ||
 				(state.authenticated ? 'API key saved on this router.' : 'Save an API key to choose a location.')),
 			el('p', {}, el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' }, 'Manage URnetwork proxies'))];
@@ -714,28 +709,67 @@ return view.extend({
 				item.name + ' (' + item.type + ', ' + item.providers + ' providers)'])], 'best');
 			const name = input(state.locations?.[0]?.name || 'URnetwork Best Available', { required: true, maxlength: 64, placeholder: 'URnetwork Canada' });
 			const mode = select([['auto', 'Auto'], ['quality', 'Web'], ['speed', 'Streaming']], 'auto');
+			const kind = select([['vpn', 'VPN tunnel (WireGuard)'], ['proxy', 'HTTPS proxy']], 'vpn');
+			const create = form(() => {
+				if (!location.value) { this.notice('Choose Best Available or a location.', true); return; }
+				this.mutate(kind.value === 'vpn' ? 'urnetwork_tunnel' : 'urnetwork_create',
+					{ location: location.value, mode: mode.value, name: name.value.trim() },
+					kind.value === 'vpn' ? 'URnetwork VPN tunnel added.' : 'URnetwork HTTPS proxy added.');
+			}, 'Add to VPN Servers', grid(field('Connection type', kind), field('Connection name', name), field('Connection mode', mode)));
+			kind.onchange = () => { create.querySelector('button[type="submit"]').textContent =
+				kind.value === 'vpn' ? 'Add to VPN Servers' : 'Add to Proxies'; };
 			parts.push(grid(field('Search country, region or city', query), field('Available location', location)),
 				actions(button('Find locations', () => this.work(async () => {
 					this.ur.locations = (await this.api('urnetwork_locations', { query: query.value.trim() })).locations || [];
 				}, true, () => this.ur.locations.length + ' locations available.'))),
-				form(() => {
-					if (!location.value) { this.notice('Choose Best Available or a location.', true); return; }
-					this.mutate('urnetwork_create', { location: location.value, mode: mode.value, name: name.value.trim() },
-						'URnetwork HTTPS proxy created and saved.');
-				}, 'Create HTTPS proxy here', grid(field('Proxy name', name), field('Connection mode', mode))),
-				el('p', { class: 'bv-help' }, 'Best Available selects nearby providers. Strong Anonymization is always on for hosted proxies. Post Quantum Encryption requires the native URnetwork app or SDK and is unavailable through a hosted proxy.'),
-				el('p', {}, 'On the free plan, import your existing proxy or remove it on URnetwork before creating another. The proxy URL is a credential.'));
+				create,
+				el('p', { class: 'bv-help' }, 'Best Available selects nearby providers. Strong Anonymization is on. WireGuard and HTTPS bridges do not provide the native app’s post-quantum encryption.'));
 			const existing = select((state.proxies || []).map(item => [item.id, item.name]));
 			parts.push(grid(field('Existing hosted HTTPS proxy', existing)), actions(
 				button('Load existing proxies', () => this.work(async () => {
 					this.ur.proxies = (await this.api('urnetwork_proxies', {})).proxies || [];
 				}, true, 'URnetwork proxies loaded.')),
-				button('Import selected proxy', () => {
+				button('Add to Proxies', () => {
 					if (!existing.value) { this.notice('Load and choose a hosted HTTPS proxy.', true); return; }
 					this.mutate('urnetwork_import', { id: existing.value }, 'URnetwork proxy imported.');
 				})));
 		}
-		return section('URnetwork hosted proxies', parts);
+		return section('Account and connections', parts);
+	},
+	urHostPanel: function() {
+		if (!this.urHost) {
+			this.urHost = { loading: true };
+			this.api('urnetwork_host_status', {}).then(result => {
+				this.urHost = result;
+				if (this.page === 'vpn' && this.provider === 'urnetwork') this.redraw();
+			}).catch(error => {
+				this.urHost = { supported: false, reason: error.message };
+				if (this.page === 'vpn' && this.provider === 'urnetwork') this.redraw();
+			});
+		}
+		const host = this.urHost;
+		const run = (action, args, message) => this.work(async () => {
+			this.urHost = await this.api(action, args);
+		}, false, message).then(() => this.redraw());
+		const body = [el('p', {}, 'Host a URnetwork provider on this router. Hosting uses a separate authorization code from the connection API key and shares this router’s internet connection with URnetwork users.'),
+			el('p', { role: 'status' }, host.loading ? 'Checking host…' : host.reason ||
+				(host.enabled ? (host.connected ? 'Hosting and connected.' : 'Host enabled; waiting for network connection.') :
+				(host.signed_in ? 'Host signed in; hosting is off.' : 'Host is off.'))),
+			el('p', { class: 'bv-help' }, 'Linux x86-64 and ARM64 are supported. Identity stays in router storage across restarts. The host service restarts on failure and starts on boot. Automatic router port mapping is disabled.')];
+		if (host.supported) {
+			if (!host.installed) body.push(actions(button('Install verified provider', () => run('urnetwork_host_install', {}, 'URnetwork host binary installed.'))));
+			if (host.installed && !host.signed_in) {
+				const code = input('', { type: 'password', required: true, autocomplete: 'off' });
+				body.push(form(() => run('urnetwork_host_login', { code: code.value.trim() }, 'URnetwork host signed in.'),
+					'Sign in host', field('Host authorization code', code)),
+					el('p', { class: 'bv-help' }, 'Get a provider authorization code from your URnetwork account. The connection API key above is different.'));
+			}
+			if (host.signed_in) body.push(actions(button(host.enabled ? 'Disable hosting' : 'Enable hosting',
+				() => run(host.enabled ? 'urnetwork_host_stop' : 'urnetwork_host_start', {},
+					host.enabled ? 'URnetwork hosting disabled.' : 'URnetwork hosting enabled.'))));
+			body.push(actions(button('Refresh host status', () => run('urnetwork_host_status', {}, 'Host status refreshed.'))));
+		}
+		return section('Host', body);
 	},
 	corePanel: function() {
 		const body = el('div', {});

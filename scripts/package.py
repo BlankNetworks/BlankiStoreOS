@@ -86,6 +86,10 @@ def app_package(out):
     files = ROOT / "files"
     data = []
     conffiles = []
+    view = Path("www/luci-static/resources/view/blankvpn/dashboard.js")
+    css = Path("www/luci-static/resources/blankvpn/dashboard.css")
+    view_digest = hashlib.sha256((files / view).read_bytes() + (files / css).read_bytes()).hexdigest()[:12]
+    view_name = f"dashboard-{view_digest}"
     for path in sorted(files.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Unexpected symlink in installed payload: {path}")
@@ -93,6 +97,12 @@ def app_package(out):
             continue
         target = path.relative_to(files).as_posix()
         raw = path.read_bytes()
+        if target == view.as_posix():
+            target = (view.parent / (view_name + ".js")).as_posix()
+        elif target == "usr/share/luci/menu.d/luci-app-blankvpn.json":
+            menu = json.loads(raw)
+            menu["admin/services/blankvpn"]["action"]["path"] = "blankvpn/" + view_name
+            raw = (json.dumps(menu, indent=2) + "\n").encode()
         # Enforce script entry point mode on any GitHub/API checkout.
         mode = 0o755 if raw.startswith(b"#!") or target.startswith("etc/init.d/") else 0o644
         data.append((target, raw, mode))
