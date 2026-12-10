@@ -27,7 +27,7 @@ from urllib.request import urlopen
 STATE = Path('/etc/blankvpn')
 POLICY = ('network', 'default_connection', 'tailscale_network', 'devices', 'lists', 'groups')
 PRIVATE = ('servers', 'subscriptions', 'providers')
-SESSION_NAME = re.compile(r'(?:mullvad-account-binding|(?:mullvad-login|mullvad-registration|mysterium|ivpn|azire-registration|vpn-login-(?:azire|nord|pia))-[a-f0-9]{64})\.json\Z')
+SESSION_NAME = re.compile(r'(?:mullvad-account-binding|(?:mullvad-login|mullvad-registration|mysterium|ivpn|urnetwork|azire-registration|vpn-login-(?:azire|nord|pia))-[a-f0-9]{64})\.json\Z')
 MAX_BACKUP = 32 * 1024 * 1024
 # A full 32 MiB of destinations gains JSON delimiters and the signed routing envelope.
 MAX_ROUTING_BACKUP = 40 * 1024 * 1024

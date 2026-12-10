@@ -108,6 +108,14 @@ def _name(value):
 
 
 def action(settings, verb, args):
+    if verb.startswith("urnetwork_"):
+        endpoint = _bridge(verb, args)
+        if verb not in ("urnetwork_import", "urnetwork_create"):
+            return endpoint
+        import proxies
+        parsed = proxies._parse(json.dumps({"name": endpoint["name"], "protocol": "https",
+            "host": endpoint["host"], "port": endpoint["port"]}), manual=True)
+        return proxies._merge(settings, parsed, "manual", endpoint["name"])
     provider = args.get("provider", "other")
     servers = settings.setdefault("servers", [])
     if verb.startswith("provider_") and provider not in AUTH:

@@ -28,6 +28,20 @@ AllowedIPs = 0.0.0.0/0
 
 
 class Providers(unittest.TestCase):
+    def test_urnetwork_api_proxy_is_saved_as_proxy_not_vpn(self):
+        import proxies
+        endpoint = {"name": "URnetwork · Canada", "host": "secret.proxy.example", "port": 443}
+        node = {"id": "ur-example", "name": endpoint["name"], "core": "mihomo",
+                "protocol": "https", "host": endpoint["host"], "port": 443, "config": {}}
+        with patch.object(providers, "_bridge", return_value=endpoint), \
+             patch.object(proxies, "_parse", return_value={"nodes": {"ur-example": node}, "skipped": 0}):
+            config = {"servers": []}
+            result = providers.action(config, "urnetwork_import", {"id": "proxy-id"})
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(config["servers"][0]["kind"], "proxy")
+        self.assertEqual(config["servers"][0]["protocol"], "https")
+        self.assertNotIn(endpoint["host"], json.dumps(result))
+
     def test_new_vpn_probe_retries_within_one_protected_route(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

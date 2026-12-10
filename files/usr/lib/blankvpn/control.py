@@ -297,7 +297,7 @@ def edit(cfg, name, args):
         from supervisor import probe
         with state.lock("runtime"):
             return probe(cfg,args.get("id"))
-    elif name.startswith("provider_") or name in ("vpn_import","vpn_attach"):
+    elif name.startswith("provider_") or name.startswith("urnetwork_") or name in ("vpn_import","vpn_attach"):
         return providers.action(cfg,name,args)
     elif name.startswith("proxy_"):
         if name == "proxy_test":

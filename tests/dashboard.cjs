@@ -19,6 +19,7 @@ async function runChecks(source, localeSource) {
 	let listOverlapFails = false;
 	let chinaRouterDnsFails = true;
 	let proxyApiError = false, proxyProbeFails = false;
+	let urKeySaved = false;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
@@ -105,6 +106,10 @@ async function runChecks(source, localeSource) {
 			if (name === 'network_save') { state.enabled = args.enabled; state.network.enabled = args.enabled; state.runtime.enabled = args.enabled; }
 			if (name === 'default_connection_save') state.default_connection = { ...args };
 			if (name === 'provider_status') return { ok: true, authenticated: args.provider === 'mullvad' };
+			if (name === 'urnetwork_status') return { ok: true, authenticated: urKeySaved };
+			if (name === 'urnetwork_login') { urKeySaved = true; return { ok: true, authenticated: true }; }
+			if (name === 'urnetwork_locations') return { ok: true, locations: [{ id: 'location-1', name: 'Canada', type: 'country', providers: 12 }] };
+			if (name === 'urnetwork_proxies') return { ok: true, proxies: [{ id: 'proxy-1', name: 'Canada' }] };
 			if (name === 'provider_login') {
 				if (args.provider === 'ivpn' && !args.confirmation) return { ok: true, authenticated: false, challenge: 'totp' };
 				if (args.provider === 'mysterium') return { ok: true, pending: true, url: 'https://app.mysteriumvpn.com/oauth/authorize?id=fixture' };
@@ -150,6 +155,17 @@ async function runChecks(source, localeSource) {
 		'VPN Choose routing must open Local Network');
 	click('VPN Login');
 	click('Proxy Login');
+	await tick();
+	assert(labeled('URnetwork API key')?.type === 'password', 'URnetwork API key sign-in is missing from Proxy Login');
+	labeled('URnetwork API key').value = 'urn_fixture-key'; click('Save API key'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_login' && c.args.key === 'urn_fixture-key'),
+		'URnetwork API key was not sent to the router');
+	labeled('Search country, region or city').value = 'Canada'; click('Find locations'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_locations' && c.args.query === 'Canada') &&
+		labeled('Available location').value === 'location-1', 'URnetwork location search did not populate selection');
+	labeled('Proxy name').value = 'Canada'; click('Create HTTPS proxy here'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1'),
+		'URnetwork selected location was not used to create a proxy');
 	root.querySelector('.bv-page-heading .bv-route-link').click();
 	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
 		'Proxy Choose routing must open Local Network');

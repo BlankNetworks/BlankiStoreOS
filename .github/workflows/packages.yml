@@ -28,6 +28,7 @@ jobs:
           /usr/bin/python3 -m compileall -q scripts files tests
           find files -name '*.php' -print0 | xargs -0 -r -n1 php -l
           php tests/mysterium.php
+          php tests/urnetwork.php
           find files -name '*.js' -print0 | xargs -0 -r -n1 node --check
           make test PYTHON=/usr/bin/python3
           node tests/dashboard.cjs google-chrome

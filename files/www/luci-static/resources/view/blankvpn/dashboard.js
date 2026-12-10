@@ -155,6 +155,7 @@ return view.extend({
 		this.provider = 'mullvad';
 		this.catalogs = {};
 		this.accounts = {};
+		this.ur = null;
 		this.accountReads = new Map();
 		this.ivpnContinuation = '';
 		this.tests = {};
@@ -590,8 +591,12 @@ return view.extend({
 		const upload = fileToArea(config, '.conf,.ovpn,.txt', 1024 * 1024, err => this.notice(err.message, true));
 		return section('Import a VPN configuration',
 			provider === 'ivpn' && el('p', {}, 'IVPN OpenVPN: download a current .ovpn profile from IVPN. Use your case-sensitive IVPN Account ID as the username and any nonempty VPN password. If the profile has no DNS, 10.0.254.1 is used.'),
-			provider === 'urnetwork' && el('p', {}, el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' },
-				'Open URnetwork Proxies'), ' and create a UR Pro WireGuard proxy. Download its configuration and import it below.'),
+			provider === 'urnetwork' && el('p', {}, 'Free account API key and location-selected HTTPS proxies are under Proxy Login. For a UR Pro WireGuard tunnel, ',
+				el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' }, 'open URnetwork Proxies'),
+				', download its configuration and import it below.'),
+			provider === 'urnetwork' && button('Open URnetwork API key and locations', () => {
+				this.page = 'proxy'; this.redraw();
+			}),
 			provider === 'proton' && el('p', {}, 'Sign in on the Proton website and generate a separate WireGuard configuration for each server. To change a saved tunnel, choose it under Import into. ',
 				el('a', { href: 'https://account.protonvpn.com/downloads', rel: 'noreferrer noopener', target: '_blank' }, 'Open Proton downloads')),
 			form(() => this.mutate('vpn_import', () => {
@@ -636,6 +641,7 @@ return view.extend({
 	proxyPage: function() {
 		const panels = [el('div', { class: 'bv-page-heading' }, el('h3', {}, 'Proxies'), routingLink(this))];
 		if (this.write) {
+			panels.push(this.urPanel());
 			const raw = area('', 5), name = input('');
 			raw.required = true;
 			panels.push(section('Import proxy servers', form(() => this.mutate('proxy_import', () =>
@@ -669,6 +675,56 @@ return view.extend({
 		}
 		panels.push(this.serverTable('proxy'));
 		return el('div', {}, panels);
+	},
+	urPanel: function() {
+		if (this.ur === null) {
+			this.ur = { loading: true, authenticated: false, locations: [], proxies: [] };
+			this.api('urnetwork_status', {}).then(result => {
+				this.ur = Object.assign(this.ur, result, { loading: false });
+				if (this.page === 'proxy') this.redraw();
+			}).catch(error => { this.ur.loading = false; this.ur.error = error.message; if (this.page === 'proxy') this.redraw(); });
+		}
+		const state = this.ur;
+		const parts = [el('p', {}, 'Save an API key from your URnetwork account. Free accounts can use one location-selected HTTPS proxy. Imported proxies appear in Proxy Servers.'),
+			el('p', { role: 'status' }, state.loading ? 'Checking saved URnetwork key…' : state.error ||
+				(state.authenticated ? 'API key saved on this router.' : 'Save an API key to choose a location.')),
+			el('p', {}, el('a', { href: 'https://ur.io/app/proxies', rel: 'noreferrer noopener', target: '_blank' }, 'Manage URnetwork proxies'))];
+		if (!state.loading && !state.authenticated) {
+			const key = input('', { type: 'password', required: true });
+			parts.push(form(() => this.work(async () => {
+				const result = await this.api('urnetwork_login', { key: key.value.trim() });
+				key.value = ''; this.ur = Object.assign(this.ur, result, { error: '' });
+			}, true, 'URnetwork API key saved.'), 'Save API key', field('URnetwork API key', key)));
+		}
+		if (state.authenticated) {
+			parts.push(actions(button('Remove saved API key', () => this.work(async () => {
+				this.ur = Object.assign(this.ur, await this.api('urnetwork_logout', {}), { proxies: [] });
+			}, true, 'Saved API key removed. Imported proxy routes remain.'))));
+			const query = input('', { maxlength: 64, placeholder: 'Canada' });
+			const location = select((state.locations || []).map(item => [item.id,
+				item.name + ' (' + item.type + ', ' + item.providers + ' providers)']));
+			const name = input(state.locations?.[0]?.name || '', { required: true, maxlength: 64, placeholder: 'URnetwork Canada' });
+			parts.push(grid(field('Search country, region or city', query), field('Available location', location)),
+				actions(button('Find locations', () => this.work(async () => {
+					this.ur.locations = (await this.api('urnetwork_locations', { query: query.value.trim() })).locations || [];
+				}, true, () => this.ur.locations.length + ' locations available.'))),
+				form(() => {
+					if (!location.value) { this.notice('Find and choose a location first.', true); return; }
+					this.mutate('urnetwork_create', { location: location.value, name: name.value.trim() },
+						'URnetwork HTTPS proxy created and saved.');
+				}, 'Create HTTPS proxy here', field('Proxy name', name)),
+				el('p', {}, 'On the free plan, import your existing proxy or remove it on URnetwork before creating another. The proxy URL is a credential.'));
+			const existing = select((state.proxies || []).map(item => [item.id, item.name]));
+			parts.push(grid(field('Existing hosted HTTPS proxy', existing)), actions(
+				button('Load existing proxies', () => this.work(async () => {
+					this.ur.proxies = (await this.api('urnetwork_proxies', {})).proxies || [];
+				}, true, 'URnetwork proxies loaded.')),
+				button('Import selected proxy', () => {
+					if (!existing.value) { this.notice('Load and choose a hosted HTTPS proxy.', true); return; }
+					this.mutate('urnetwork_import', { id: existing.value }, 'URnetwork proxy imported.');
+				})));
+		}
+		return section('URnetwork hosted proxies', parts);
 	},
 	corePanel: function() {
 		const body = el('div', {});

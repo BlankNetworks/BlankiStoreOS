@@ -11,6 +11,7 @@ require_once __DIR__ . '/Ivpn.php';
 require_once __DIR__ . '/MystVpn.php';
 require_once __DIR__ . '/VpnProviders.php';
 require_once __DIR__ . '/OpenVpnConfig.php';
+require_once __DIR__ . '/Urnetwork.php';
 
 final class Policy
 {
@@ -107,6 +108,19 @@ function tunnelProfile(array $identity, array $relay): array
 
 function dispatch(string $verb, array $a): array
 {
+    if (str_starts_with($verb, 'urnetwork_')) {
+        $ur = new Urnetwork('router');
+        return match ($verb) {
+            'urnetwork_status' => $ur->status(),
+            'urnetwork_login' => $ur->login((string)($a['key'] ?? '')),
+            'urnetwork_logout' => $ur->logout(),
+            'urnetwork_locations' => $ur->locations((string)($a['query'] ?? '')),
+            'urnetwork_proxies' => $ur->proxies(),
+            'urnetwork_import' => $ur->import((string)($a['id'] ?? '')),
+            'urnetwork_create' => $ur->create((string)($a['location'] ?? ''), (string)($a['name'] ?? '')),
+            default => throw new DomainException('Unknown URnetwork operation.'),
+        };
+    }
     $provider = VpnProviders::validate($a['provider'] ?? 'other');
     $user = 'router';
     $mullvad = new Mullvad();
