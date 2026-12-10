@@ -56,6 +56,20 @@ class Providers(unittest.TestCase):
         self.assertEqual(config["servers"][0]["protocol"], "https")
         self.assertNotIn(endpoint["host"], json.dumps(result))
 
+    def test_urnetwork_socks5_token_is_passed_to_proxy_parser(self):
+        import proxies
+        endpoint = {"name": "URnetwork · Canada", "host": "socks.proxy.example", "port": 1080,
+                    "protocol": "socks5", "username": "secret-token"}
+        node = {"id": "ur-socks", "name": endpoint["name"], "core": "mihomo",
+                "protocol": "socks5", "host": endpoint["host"], "port": 1080, "config": {}}
+        with patch.object(providers, "_bridge", return_value=endpoint), \
+             patch.object(proxies, "_parse", return_value={"nodes": {"ur-socks": node}, "skipped": 0}) as parsed:
+            config = {"servers": []}
+            providers.action(config, "urnetwork_import", {"id": "proxy-id", "protocol": "socks5"})
+        payload = json.loads(parsed.call_args.args[0])
+        self.assertEqual((payload["protocol"], payload["username"]), ("socks5", "secret-token"))
+        self.assertEqual(config["servers"][0]["protocol"], "socks5")
+
     def test_new_vpn_probe_retries_within_one_protected_route(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

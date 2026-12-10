@@ -18,4 +18,18 @@ foreach (['http://token.proxy.example:443', 'https://user@proxy.example:443',
         if ($error->getMessage() === 'Unsafe URnetwork URL was accepted.') throw $error;
     }
 }
+$proxy = new ReflectionMethod(Urnetwork::class, 'proxyEndpoint');
+$socks = $proxy->invoke(null, [
+    'https_proxy_url' => 'https://token.proxy.example:443',
+    'socks_proxy_url' => 'tcp://socks.proxy.example:1080',
+    'auth_token' => 'secret-token',
+], 'Canada', 'socks5');
+if ($socks !== ['host' => 'socks.proxy.example', 'port' => 1080,
+    'name' => 'URnetwork · Canada', 'protocol' => 'socks5', 'username' => 'secret-token']) {
+    throw new RuntimeException('URnetwork SOCKS5 proxy mapping failed.');
+}
+try {
+    $proxy->invoke(null, ['https_proxy_url' => 'https://token.proxy.example:443'], 'Canada', 'socks5');
+    throw new RuntimeException('Unavailable URnetwork SOCKS5 was accepted.');
+} catch (DomainException $expected) { /* The account did not issue SOCKS5. */ }
 echo "URnetwork proxy URL checks passed.\n";

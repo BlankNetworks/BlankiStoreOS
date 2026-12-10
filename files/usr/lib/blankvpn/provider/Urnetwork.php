@@ -83,53 +83,93 @@ final class Urnetwork
     {
         $data = self::request('GET', '/network/proxies', null, $this->key());
         $rows = [];
+        $pro = !empty($data['plan']['pro']);
+        $enforced = !empty($data['plan']['pro_features_enforced']);
         foreach (($data['clients'] ?? []) as $item) {
             if (!is_array($item) || !self::uuid($item['client_id'] ?? '') ||
                 empty($item['proxy_client']['https_proxy_url'])) continue;
             $rows[] = ['id' => $item['client_id'],
-                'name' => substr((string)(($item['description'] ?? '') ?: ($item['device_name'] ?? 'URnetwork proxy')), 0, 80)];
+                'name' => substr((string)(($item['description'] ?? '') ?: ($item['device_name'] ?? 'URnetwork connection')), 0, 80),
+                'wireguard' => is_array($item['proxy_client']['wg_config'] ?? null) && ($pro || !$enforced),
+                'socks5' => !empty($item['proxy_client']['socks_proxy_url']) &&
+                    !empty($item['proxy_client']['auth_token']) && ($pro || !$enforced)];
         }
-        return ['proxies' => $rows, 'pro' => !empty($data['plan']['pro'])];
+        return ['proxies' => $rows, 'pro' => $pro, 'proFeaturesEnforced' => $enforced];
     }
 
-    public function import(string $id): array
+    public function import(string $id, string $protocol = 'https'): array
     {
         if (!self::uuid($id)) throw new DomainException('Choose a URnetwork proxy from the account list.');
         $data = self::request('GET', '/network/proxies', null, $this->key());
         foreach (($data['clients'] ?? []) as $item) {
             if (($item['client_id'] ?? '') === $id) {
-                return self::endpoint((string)($item['proxy_client']['https_proxy_url'] ?? ''),
-                    (string)(($item['description'] ?? '') ?: ($item['device_name'] ?? 'URnetwork proxy')));
+                return self::proxyEndpoint($item['proxy_client'] ?? [],
+                    (string)(($item['description'] ?? '') ?: ($item['device_name'] ?? 'URnetwork proxy')), $protocol,
+                    !empty($data['plan']['pro']) || empty($data['plan']['pro_features_enforced']));
             }
         }
         throw new DomainException('This hosted HTTPS proxy is no longer available in the URnetwork account.');
     }
 
-    public function create(string $locationId, string $name, string $mode = 'auto'): array
+    public function create(string $locationId, string $name, string $mode = 'auto', string $protocol = 'https'): array
     {
-        $data = $this->createConnection($locationId, $name, $mode, false);
-        return self::endpoint((string)($data['proxy_config_result']['https_proxy_url'] ?? ''), trim($name));
+        if (!in_array($protocol, ['https', 'socks5'], true)) throw new DomainException('Choose HTTPS or SOCKS5.');
+        $data = $this->createConnection($locationId, $name, $mode, false, $protocol === 'socks5');
+        return self::proxyEndpoint($data['proxy_config_result'] ?? [], trim($name), $protocol);
     }
 
     public function createTunnel(string $locationId, string $name, string $mode = 'auto'): array
     {
-        $data = $this->createConnection($locationId, $name, $mode, true);
-        $config = $data['proxy_config_result']['wg_config']['config'] ?? null;
+        $data = $this->createConnection($locationId, $name, $mode, true, false);
+        return self::tunnelResult($data['proxy_config_result']['wg_config']['config'] ?? null, trim($name));
+    }
+
+    public function tunnelFromExisting(string $id): array
+    {
+        if (!self::uuid($id)) throw new DomainException('Choose an existing URnetwork connection.');
+        $data = self::request('GET', '/network/proxies', null, $this->key());
+        if (!empty($data['plan']['pro_features_enforced']) && empty($data['plan']['pro'])) {
+            throw new DomainException('URnetwork requires Pro for hosted WireGuard on this account.');
+        }
+        foreach (($data['clients'] ?? []) as $item) {
+            if (!is_array($item) || ($item['client_id'] ?? '') !== $id) continue;
+            if (!is_array($item['proxy_client']['wg_config'] ?? null)) {
+                throw new DomainException('This hosted connection is HTTPS-only. URnetwork cannot add WireGuard to it. Remove it manually on URnetwork to free a slot, or use a plan that allows another hosted connection.');
+            }
+            $issued = self::request('POST', '/network/proxy/wg-config',
+                ['client_id' => $id, 'revoke_previous' => false], $this->key());
+            $name = (string)(($item['description'] ?? '') ?: ($item['device_name'] ?? 'URnetwork VPN'));
+            return self::tunnelResult($issued['wg_config']['config'] ?? null, $name);
+        }
+        throw new DomainException('The selected URnetwork connection is no longer available. Refresh connections.');
+    }
+
+    private static function tunnelResult(mixed $config, string $name): array
+    {
         if (!is_string($config) || strlen($config) > 16384 ||
             !str_contains($config, '[Interface]') || !str_contains($config, '[Peer]') ||
             !preg_match('/^PresharedKey\s*=\s*\S+/mi', $config)) {
-            throw new RuntimeException('URnetwork did not return a complete WireGuard configuration. Open URnetwork Proxies to recover or replace the created profile.');
+            throw new DomainException('URnetwork did not issue a WireGuard configuration for this connection. Check whether your plan includes hosted WireGuard.');
         }
-        return ['config' => $config, 'name' => trim($name)];
+        return ['config' => $config, 'name' => substr(trim($name), 0, 64)];
     }
 
-    private function createConnection(string $locationId, string $name, string $mode, bool $wireguard): array
+    private function createConnection(string $locationId, string $name, string $mode, bool $wireguard, bool $socks): array
     {
         if ($locationId !== 'best' && !self::uuid($locationId)) throw new DomainException('Choose Best Available or a location from the URnetwork search results.');
         if (!in_array($mode, ['auto', 'quality', 'speed'], true)) throw new DomainException('Choose Auto, Web or Streaming connection mode.');
         $name = trim($name);
         if ($name === '' || strlen($name) > 64 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
             throw new DomainException('Enter a connection name of up to 64 characters.');
+        }
+        $key = $this->key();
+        $inventory = self::request('GET', '/network/proxies', null, $key);
+        $pro = !empty($inventory['plan']['pro']);
+        if (!$pro && count($inventory['clients'] ?? []) >= 1) {
+            throw new DomainException('This free account already has a hosted connection. Choose it above, or remove it manually at ur.io/app/proxies before creating another.');
+        }
+        if (($wireguard || $socks) && !$pro && !empty($inventory['plan']['pro_features_enforced'])) {
+            throw new DomainException('URnetwork currently requires Pro for hosted WireGuard and SOCKS5. The free app VPN uses a different protocol.');
         }
         // The API validates the location ID independently; it may have changed since search.
         $connectLocation = $locationId === 'best' ? ['best_available' => true] : ['location_id' => $locationId];
@@ -139,7 +179,34 @@ final class Urnetwork
                 'initial_device_state' => ['location' => [
                 'connect_location_id' => $connectLocation],
                 'performance_profile' => ['window_type' => $mode, 'allow_direct' => false]]],
-        ], $this->key());
+        ], $key);
+    }
+
+    private static function proxyEndpoint(mixed $client, string $name, string $protocol, bool $featureAllowed = true): array
+    {
+        if (!is_array($client) || !in_array($protocol, ['https', 'socks5'], true)) {
+            throw new DomainException('Choose an available URnetwork proxy protocol.');
+        }
+        if ($protocol === 'https') return self::endpoint((string)($client['https_proxy_url'] ?? ''), $name);
+        if (!$featureAllowed || empty($client['socks_proxy_url']) || empty($client['auth_token'])) {
+            throw new DomainException('SOCKS5 is unavailable for this URnetwork connection or account. Choose HTTPS.');
+        }
+        $url = (string)$client['socks_proxy_url'];
+        $parts = parse_url($url);
+        $host = is_array($parts) ? (string)($parts['host'] ?? '') : '';
+        $port = is_array($parts) ? (int)($parts['port'] ?? 0) : 0;
+        $token = (string)$client['auth_token'];
+        if (!is_array($parts) || !in_array($parts['scheme'] ?? '', ['tcp', 'socks5', 'socks5h'], true) ||
+            isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment']) ||
+            !in_array($parts['path'] ?? '', ['', '/'], true) ||
+            !preg_match('/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/D', $host) ||
+            $port < 1 || $port > 65535 || strlen($token) > 512 ||
+            preg_match('/[\x00-\x20\x7f]/', $token)) {
+            throw new RuntimeException('URnetwork did not return a usable SOCKS5 proxy.');
+        }
+        $label = self::endpoint((string)($client['https_proxy_url'] ?? ''), $name)['name'];
+        return ['host' => $host, 'port' => $port, 'name' => $label,
+            'protocol' => 'socks5', 'username' => $token];
     }
 
     private static function endpoint(string $url, string $name): array
@@ -157,6 +224,7 @@ final class Urnetwork
         }
         $name = preg_replace('/[\x00-\x1f\x7f<>]/u', ' ', $name) ?? '';
         $name = trim($name);
+        if (str_starts_with($name, 'URnetwork · ')) $name = substr($name, strlen('URnetwork · '));
         preg_match('/^.{1,50}/us', $name, $match);
         return ['host' => $host, 'port' => $port,
             'name' => 'URnetwork · ' . ($match[0] ?? 'Hosted HTTPS proxy')];
@@ -198,7 +266,9 @@ final class Urnetwork
         $data = json_decode($answer, true);
         if (!is_array($data)) throw new RuntimeException('URnetwork returned an unreadable response.');
         if (!empty($data['error']['message'])) throw new DomainException(substr((string)$data['error']['message'], 0, 220));
-        if (!empty($data['error']['upgrade_required'])) throw new DomainException('URnetwork requires UR Pro for this WireGuard tunnel.');
+        if (!empty($data['error']['rate_limited'])) throw new DomainException('URnetwork limits WireGuard configuration requests. Wait a minute, then try again.');
+        if (!empty($data['error']['unavailable'])) throw new DomainException('URnetwork cannot issue a WireGuard configuration right now. The existing connection remains available.');
+        if (!empty($data['error']['upgrade_required'])) throw new DomainException('URnetwork requires Pro for this hosted connection feature.');
         if (!empty($data['error']['wg_preshared_key_unavailable'])) throw new DomainException('URnetwork cannot issue a WireGuard shared secret right now. Try again later.');
         return $data;
     }

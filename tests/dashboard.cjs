@@ -110,7 +110,8 @@ async function runChecks(source, localeSource) {
 			if (name === 'urnetwork_host_status') return { ok: true, supported: true, installed: false, enabled: false, signed_in: false };
 			if (name === 'urnetwork_login') { urKeySaved = true; return { ok: true, authenticated: true }; }
 			if (name === 'urnetwork_locations') return { ok: true, locations: [{ id: 'location-1', name: 'Canada', type: 'country', providers: 12 }] };
-			if (name === 'urnetwork_proxies') return { ok: true, proxies: [{ id: 'proxy-1', name: 'Canada' }] };
+			if (name === 'urnetwork_proxies') return { ok: true, pro: true, proFeaturesEnforced: true,
+				proxies: [{ id: 'proxy-1', name: 'Canada', wireguard: true, socks5: true }] };
 			if (name === 'provider_login') {
 				if (args.provider === 'ivpn' && !args.confirmation) return { ok: true, authenticated: false, challenge: 'totp' };
 				if (args.provider === 'mysterium') return { ok: true, pending: true, url: 'https://app.mysteriumvpn.com/oauth/authorize?id=fixture' };
@@ -164,9 +165,8 @@ async function runChecks(source, localeSource) {
 	await tick();
 	assert(labeled('URnetwork API key')?.type === 'password' && button('Install verified provider'),
 		'URnetwork VPN Login must show account and host setup');
-	assert(['VPN tunnel', 'HTTPS proxy', 'Host'].every(title =>
-		Array.from(root.querySelectorAll('h3, h4')).some(heading => heading.textContent === title)),
-		'URnetwork VPN, proxy and host sections must be visible before sign-in');
+	assert(root.textContent.includes('VPN Servers or Proxies') && root.textContent.includes('Host'),
+		'URnetwork VPN, proxy and host guidance must be visible before sign-in');
 	labeled('URnetwork API key').value = 'urn_fixture-key'; click('Save API key'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_login' && c.args.key === 'urn_fixture-key'),
 		'URnetwork API key was not sent to the router');
@@ -174,16 +174,16 @@ async function runChecks(source, localeSource) {
 	assert(calls.some(c => c.name === 'urnetwork_locations' && c.args.query === 'Canada') &&
 		Array.from(labeled('Available location').options).some(o => o.value === 'location-1') &&
 		labeled('Available location').value === 'best', 'URnetwork locations must retain Best Available');
-	labeled('Connection name').value = 'Best'; click('Add to VPN Servers'); await tick();
+	click('Add to VPN Servers'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_tunnel' && c.args.location === 'best' && c.args.mode === 'auto'),
 		'URnetwork Best Available VPN was not created');
 	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
 		'URnetwork connection modes differ from the app');
 	labeled('Available location').value = 'location-1';
-	labeled('Connection mode').value = 'quality'; click('Add to Proxies'); await tick();
+	labeled('Connection mode').value = 'quality'; click('Add to Proxies'); click('Save proxy'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality'),
 		'URnetwork Web mode was not sent to the router');
-	labeled('Connection mode').value = 'speed'; click('Add to Proxies'); await tick();
+	labeled('Connection mode').value = 'speed'; click('Add to Proxies'); click('Save proxy'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.mode === 'speed'),
 		'URnetwork Streaming mode was not sent to the router');
 	click('Proxy Login');

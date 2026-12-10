@@ -125,8 +125,9 @@ def action(settings, verb, args):
         if verb not in ("urnetwork_import", "urnetwork_create"):
             return endpoint
         import proxies
-        parsed = proxies._parse(json.dumps({"name": endpoint["name"], "protocol": "https",
-            "host": endpoint["host"], "port": endpoint["port"]}), manual=True)
+        parsed = proxies._parse(json.dumps({"name": endpoint["name"], "protocol": endpoint.get("protocol", "https"),
+            "host": endpoint["host"], "port": endpoint["port"],
+            "username": endpoint.get("username", "")}), manual=True)
         return proxies._merge(settings, parsed, "manual", endpoint["name"])
     provider = args.get("provider", "other")
     servers = settings.setdefault("servers", [])

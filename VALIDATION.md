@@ -1,5 +1,9 @@
 # Validation
 
+## URnetwork connection picker, 0.2.0-44
+
+VPN Login → URnetwork now shares a location and hosted connection picker for VPN and proxy actions. Add to Proxies reveals HTTPS or SOCKS5. The backend checks the shared free account cap and Pro feature enforcement before creating a connection, supports an existing WireGuard connection, and saves SOCKS5 credentials as a proxy. Browser and Python fixtures plus package CI cover the flow. No live hosted connection was created or deleted for validation; account route testing remains open.
+
 ## URnetwork signed-out layout, 0.2.0-43
 
 VPN Login → URnetwork shows VPN tunnel, HTTPS proxy, and Host sections before the API key is saved. The first two sections guide sign-in; connection controls appear after sign-in. Browser fixtures cover both states. Live account traffic and host authorization remain open.
