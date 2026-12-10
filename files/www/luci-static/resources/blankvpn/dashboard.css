@@ -213,6 +213,19 @@
 .blankvpn .bv-panel-disclosure > summary { padding:.4rem 0; font-weight:700; text-decoration:underline; }
 .blankvpn .bv-panel-disclosure[open] > summary { margin-bottom:.8rem; border-bottom:1px solid var(--bv-line); }
 .blankvpn .bv-import-body { padding:.2rem 0 .6rem; }
+/* Match the compact heading and card rhythm of the OPNsense dashboard. */
+.blankvpn { padding:clamp(.9rem,1.7vw,1.5rem); }
+.blankvpn .bv-head { min-height:0; margin:0 0 .35rem; padding:0; }
+.blankvpn .bv-head h2 {
+  display:block; margin:0; padding:0; border:0; background:transparent;
+  box-shadow:none; font-size:1.45rem; font-weight:700; line-height:1.3;
+  letter-spacing:-.025em;
+}
+.blankvpn .bv-tabs { margin:.35rem 0 .85rem; }
+.blankvpn section { padding:1rem; margin-bottom:.8rem; }
+.blankvpn section h3 { font-size:1.08rem; margin-bottom:.55rem; }
+.blankvpn .bv-grid { margin:.5rem 0; }
+.blankvpn .bv-provider-body { margin-top:.8rem; padding-top:.75rem; }
 @media (max-width:700px) {
   .blankvpn .bv-head-actions { width:100%; }
   .blankvpn .bv-head-actions button { width:100%; }

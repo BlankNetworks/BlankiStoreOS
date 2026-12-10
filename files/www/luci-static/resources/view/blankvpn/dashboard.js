@@ -151,7 +151,9 @@ return view.extend({
 		// view can be ignored by browsers and themes, leaving a flat LuCI form.
 		if (!document.getElementById('blankvpn-dashboard-style'))
 			document.head.appendChild(el('link', { id: 'blankvpn-dashboard-style', rel: 'stylesheet',
-				href: L.resource('blankvpn/dashboard.css') }));
+				// LuCI can cache a previous package's CSS at the same path. A fresh
+				// URL on page load keeps the UI in sync after an in-app upgrade.
+				href: L.resource('blankvpn/dashboard.css') + '?v=' + Date.now() }));
 		this.data = status;
 		this.routerAddressPublic = false;
 		this.statusGeneration = (this.statusGeneration || 0) + 1;

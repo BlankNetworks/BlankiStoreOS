@@ -129,7 +129,7 @@ async function runChecks(source, localeSource) {
 	assert(root.querySelector('.bv-head')?.tagName === 'DIV' &&
 		root.querySelector('.bv-head h2')?.textContent.startsWith('Blank VPN & Proxy'),
 		'The title must avoid Argon theme header styling and its full-width blue bar');
-	assert(document.head.querySelector('#blankvpn-dashboard-style') &&
+	assert(document.head.querySelector('#blankvpn-dashboard-style')?.href.includes('dashboard.css?v=') &&
 		!root.querySelector('link[rel="stylesheet"]') &&
 		window.getComputedStyle(root).backgroundColor === 'rgb(245, 247, 251)' &&
 		window.getComputedStyle(root.querySelector('section')).borderTopStyle === 'solid',
