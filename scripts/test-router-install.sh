@@ -87,7 +87,14 @@ if [ -f /blankvpn-tests/pi4_smoke.py ]; then
     PYTHONDONTWRITEBYTECODE=1 python3 -B /blankvpn-tests/pi4_smoke.py
 fi
 if [ "$series" = 24.10 ]; then
-    opkg remove luci-app-blankvpn blankvpn-cores
+    # A service probe can briefly hold opkg.lock after the first boot. This
+    # container is isolated; wait for its lock before checking uninstall.
+    removed=0
+    for attempt in 1 2 3 4 5; do
+        if opkg remove luci-app-blankvpn blankvpn-cores; then removed=1; break; fi
+        sleep 1
+    done
+    [ "$removed" = 1 ]
 else
     apk del luci-app-blankvpn blankvpn-cores
 fi
