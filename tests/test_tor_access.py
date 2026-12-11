@@ -55,6 +55,7 @@ class ProxyColdStart(unittest.TestCase):
              patch.object(proxy_runtime, "status", return_value={"ready": False}), \
              patch.object(proxy_runtime, "_launch", return_value={"socks_port": 12345}), \
              patch.object(proxy_runtime, "_clean"), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=True), \
              patch.object(proxy_runtime, "_verified_https", side_effect=[None, 42]) as probe, \
              patch.object(proxy_runtime.time, "sleep"):
             result = proxy_runtime.test(row)
@@ -62,6 +63,7 @@ class ProxyColdStart(unittest.TestCase):
         self.assertEqual([item.args[1] for item in probe.call_args_list], [3, 20])
         with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
              patch.object(proxy_runtime, "_load", return_value={"socks_port": 12345, "started_at": proxy_runtime.time.time()}), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=True), \
              patch.object(proxy_runtime, "_verified_https", side_effect=[None, 42]) as probe, \
              patch.object(proxy_runtime.time, "sleep"):
             result = proxy_runtime.test(row)
@@ -69,6 +71,7 @@ class ProxyColdStart(unittest.TestCase):
         self.assertEqual([item.args[1] for item in probe.call_args_list], [3, 20])
         with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
              patch.object(proxy_runtime, "_load", return_value={"socks_port": 12345}), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=True), \
              patch.object(proxy_runtime, "_verified_https", return_value=None) as probe:
             result = proxy_runtime.test(row)
         self.assertFalse(result["reachable"])
