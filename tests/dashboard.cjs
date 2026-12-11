@@ -220,6 +220,10 @@ async function runChecks(source, localeSource) {
 	const tunnelSection = Array.from(root.querySelectorAll('section')).find(n => n.querySelector('h3')?.textContent === 'Subscribe through tunnel');
 	assert(tunnelSection && tunnelSection.textContent.includes('Device routing is unchanged.'),
 		'Subscription-only tunnel settings must be visible in Proxy Login');
+	const urTunnel = Array.from(tunnelSection.querySelector('select').options).find(o => o.value === 'ur-proxy');
+	assert(urTunnel && urTunnel.parentElement.tagName === 'OPTGROUP' &&
+		urTunnel.parentElement.label === 'URnetwork' && urTunnel.textContent === 'China (Proxy)',
+		'Subscription tunnels must use the same provider groups and server names as routing selectors');
 	tunnelSection.querySelector('select').value = 'p1';
 	tunnelSection.querySelector('input[type=checkbox]').checked = true;
 	tunnelSection.querySelector('button').click(); await tick();

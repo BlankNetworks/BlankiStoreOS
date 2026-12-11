@@ -1,6 +1,6 @@
-## Subscription-only tunnel selection, 0.2.0-52
+## Subscription-only tunnel selection, 0.2.0-53
 
-The LuCI browser fixture covers saving a selected proxy for subscription downloads. Python fixtures cover saved selection, public-address rejection in protected DNS, and installing the VPN-specific deny rule before the pinned route. The downloader uses the selected proxy's SOCKS listener or a Linux socket bound to the selected VPN interface. It does not alter device routing. A failed download keeps saved subscription nodes. Neither the iStoreOS test router nor the OPNsense R86S has yet run a live subscription refresh through this new selection.
+The LuCI browser fixture covers provider-grouped server choices and saving a selected proxy for subscription downloads. Python fixtures cover saved selection, public-address rejection in protected DNS, and installing the VPN-specific deny rule before the pinned route. The downloader uses the selected proxy's SOCKS listener or a Linux socket bound to the selected VPN interface. It does not alter device routing. A failed download keeps saved subscription nodes. The iStoreOS test router has the feature installed but has not run a live selected-tunnel subscription refresh. The OPNsense R86S completed a New York WireGuard subscription add with 21 ZHS nodes, DNS and HTTPS observed on `wg1`, and zero packets in the fallback block. iStoreOS hardware behavior remains unverified.
 
 ## Torrent Mode and Kill Switch release acceptance
 

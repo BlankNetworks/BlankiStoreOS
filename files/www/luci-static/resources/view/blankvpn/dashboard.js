@@ -684,9 +684,11 @@ return view.extend({
 						{ id: s.id, auto_refresh: !s.auto_refresh }, 'Subscription updated.')),
 					button('Remove', () => this.remove('subscription', s, 'proxy_remove_subscription')))]), 'No subscriptions.')));
 			const subscriptionTunnel = this.data.subscription_tunnel || { enabled: false, id: '' };
-			const tunnelChoices = (this.data.servers || []).filter(s => s.enabled !== false && (s.kind === 'vpn' || s.kind === 'proxy'))
-				.map(s => [s.id, s.name + ' (' + (s.kind === 'vpn' ? 'VPN' : 'Proxy') + ')']);
-			const tunnel = select([['', 'Choose a saved tunnel'], ...tunnelChoices], subscriptionTunnel.id);
+			const tunnelIds = new Set((this.data.servers || []).filter(s => s.enabled !== false &&
+				(s.kind === 'vpn' || s.kind === 'proxy')).map(s => s.id));
+			const tunnelChoices = this.choices(subscriptionTunnel.id, 'Choose a saved tunnel', false)
+				.filter(([id]) => !id || tunnelIds.has(id) || id === subscriptionTunnel.id);
+			const tunnel = select(tunnelChoices, subscriptionTunnel.id);
 			const tunnelEnabled = check(subscriptionTunnel.enabled);
 			panels.push(section('Subscribe through tunnel', form(() => this.mutate('proxy_subscription_tunnel', () => {
 				if (tunnelEnabled.checked && !tunnel.value) throw new Error('Choose a saved VPN or proxy tunnel.');
