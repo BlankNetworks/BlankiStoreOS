@@ -128,7 +128,11 @@ def action(settings, verb, args):
         parsed = proxies._parse(json.dumps({"name": endpoint["name"], "protocol": endpoint.get("protocol", "https"),
             "host": endpoint["host"], "port": endpoint["port"],
             "username": endpoint.get("username", "")}), manual=True)
-        return proxies._merge(settings, parsed, "manual", endpoint["name"])
+        result = proxies._merge(settings, parsed, "manual", endpoint["name"])
+        for server in settings["servers"]:
+            if server["id"] in parsed["nodes"]:
+                server["provider"] = "urnetwork"
+        return result
     provider = args.get("provider", "other")
     servers = settings.setdefault("servers", [])
     if verb.startswith("provider_") and provider not in AUTH:

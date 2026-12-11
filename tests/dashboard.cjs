@@ -24,7 +24,7 @@ async function runChecks(source, localeSource) {
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
 		kind: 'proxy', type: 'socks5', enabled: true
 	}));
-	servers[500] = { id: 'ur-proxy', name: 'URnetwork · China', kind: 'proxy',
+	servers[500] = { id: 'ur-proxy', name: 'URnetwork · China', kind: 'proxy', provider: 'other',
 		protocol: 'https', host: 'edge.bringyour.com', enabled: true };
 	const state = {
 		ok: true, version: 'fixture', enabled: false, servers, subscriptions: [], groups: [],

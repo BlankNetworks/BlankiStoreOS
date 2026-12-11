@@ -26,6 +26,11 @@ def public_server(server):
     if (server.get("kind") == "proxy" and server.get("protocol") == "http" and
             isinstance(server.get("config"), dict) and server["config"].get("tls")):
         item["protocol"] = "https"
+    if (server.get("kind") == "proxy" and item.get("protocol") in ("http", "https") and
+            isinstance(server.get("host"), str) and server["host"].lower().endswith(".bringyour.com")):
+        item["provider"] = "urnetwork"
+    if item.get("provider") == "urnetwork" and server.get("kind") == "proxy":
+        item["host"] = "Private endpoint"
     if server.get("kind") == "vpn":
         profile = server.get("private",{})
         for key in ("host","port"):

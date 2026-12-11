@@ -395,7 +395,8 @@ return view.extend({
 			const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 			const exits = [];
 			for (const s of servers || []) {
-				const provider = s.provider || (['http', 'https'].includes(s.protocol) && /(?:^|\.)bringyour\.com$/i.test(s.host || '') ? 'urnetwork' : '');
+				const provider = ['http', 'https'].includes(s.protocol) && /(?:^|\.)bringyour\.com$/i.test(s.host || '')
+					? 'urnetwork' : (s.provider || '');
 				const name = s.name || s.id;
 				exits.push({ id:s.id, name:provider === 'urnetwork' && s.kind === 'proxy'
 					? name.replace(/^URnetwork\s*[·:]\s*/i, '') + ' (Proxy)' : name,

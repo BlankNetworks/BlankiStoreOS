@@ -98,6 +98,10 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(shown["protocol"], "https")
         self.assertNotIn("config", shown)
         self.assertEqual(saved["protocol"], "http")
+        saved["host"] = "token.by-us-edge.bringyour.com"
+        public = control.public_server(saved)
+        self.assertEqual(public["provider"], "urnetwork")
+        self.assertNotIn("token.by-us-edge", json.dumps(public))
 
     def test_upgrade_first_rpc_ignores_previous_dashboard_snapshot(self):
         # An RPC may arrive before either new procd discovery or a settings save.
