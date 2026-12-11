@@ -319,12 +319,32 @@ def _verified_https(port, timeout):
     return None
 
 
-def test(server):
+def _dns_ready(port):
+    if not isinstance(port, int) or not 1024 <= port <= 65535:
+        return False
+    query_id = os.urandom(2)
+    query = (query_id + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+             + b"\x07example\x03com\x00\x00\x01\x00\x01")
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(3)
+            client.sendto(query, ("127.0.0.1", port))
+            answer, _ = client.recvfrom(512)
+    except OSError:
+        return False
+    return (len(answer) >= 12 and answer[:2] == query_id and answer[2] & 0x80 != 0
+            and answer[3] & 0x0f == 0 and int.from_bytes(answer[6:8], "big") > 0)
+
+
+def test(server, require_active=False):
     directory = BASE / _key(server)
     temporary = None
     try:
         if status(server)["ready"]:
             state = _load(directory)
+        elif require_active:
+            return {"ok": True, "reachable": False,
+                    "detail": "The assigned proxy tunnel is not running."}
         else:
             BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
             temporary = Path(tempfile.mkdtemp(prefix="probe-", dir=BASE))
@@ -344,6 +364,9 @@ def test(server):
                 raise ValueError("The Tor Project could not confirm this exit. Check bootstrap progress.") from None
             return {"ok": True, "is_tor": True, "exit_ip": exit_ip,
                     "latency_ms": round((time.monotonic() - started) * 1000)}
+        if not _dns_ready(state.get("dns_port")):
+            return {"ok": True, "reachable": False,
+                    "detail": "The assigned proxy DNS is not responding through the proxy."}
         # A newly started assigned listener can also precede its upstream DNS
         # and TLS path. Keep established exits to one test for fast failover.
         started_at = state.get("started_at")

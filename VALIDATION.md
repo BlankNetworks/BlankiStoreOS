@@ -1,3 +1,7 @@
+## Assigned proxy test consistency, 0.2.0-48
+
+Proxy Login now checks the assigned runtime when a proxy is used directly or as a group member. If that runtime is down, the test reports failure without starting a separate temporary worker. It also checks that the proxy DNS listener answers before reporting HTTPS reachability. Unassigned nodes retain temporary tests. Python fixtures cover stopped-runtime selection, DNS rejection, and assigned-test dispatch. The iStoreOS test router still has 0.2.0-r46 at the time of this change, so hardware behavior remains unverified until it is updated.
+
 ## URnetwork proxy fail-closed routing, 0.2.0-47
 
 - The generated Mihomo policy now rejects traffic the selected proxy cannot carry, including UDP sent to an HTTPS-only URnetwork proxy. The proxy format changed so an active exit is rebuilt on update.

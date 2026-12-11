@@ -245,7 +245,12 @@ def action(settings, verb, args):
                        and s.get("kind") in ("proxy", "tor")), None)
         if server is None:
             raise ValueError("Select a saved proxy or Tor exit.")
-        return runtime.test(server)
+        from supervisor import assignments
+        selected = assignments(settings)
+        in_use = server["id"] in selected or any(
+            group.get("id") in selected and server["id"] in group.get("servers", group.get("members", []))
+            for group in settings.get("groups", []))
+        return runtime.test(server, require_active=in_use)
     if verb in ("proxy_tor", "proxy_tor_status"):
         sid = hashlib.sha256(b"blankvpn:tor").hexdigest()
         rows = settings.setdefault("servers", [])

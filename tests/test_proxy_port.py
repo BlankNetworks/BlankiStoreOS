@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
 import proxies
 import proxy_runtime
+import supervisor
 
 
 def node(sid):
@@ -25,6 +26,57 @@ def entries(*ids):
 
 
 class ProxyPort(unittest.TestCase):
+    def test_proxy_dns_probe_requires_matching_answer(self):
+        class Socket:
+            def __init__(self, answer):
+                self.answer = answer
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def settimeout(self, _):
+                pass
+            def sendto(self, query, address):
+                self.query = query
+                self.address = address
+            def recvfrom(self, _):
+                return self.answer, ("127.0.0.1", 32001)
+        good = b"\x12\x34\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"
+        with patch.object(proxy_runtime.os, "urandom", return_value=b"\x12\x34"):
+            for answer, expected in ((good, True), (b"\x12\x35" + good[2:], False),
+                                     (good[:3] + b"\x83" + good[4:], False)):
+                with self.subTest(answer=answer), patch.object(proxy_runtime.socket, "socket",
+                                                        return_value=Socket(answer)):
+                    self.assertEqual(proxy_runtime._dns_ready(32001), expected)
+
+    def test_assigned_proxy_test_never_uses_temporary_listener(self):
+        server = node("assigned")
+        with patch.object(proxy_runtime, "status", return_value={"ready": False}), \
+             patch.object(proxy_runtime, "_launch") as launch:
+            result = proxy_runtime.test(server, require_active=True)
+        self.assertFalse(result["reachable"])
+        self.assertIn("assigned proxy tunnel", result["detail"])
+        launch.assert_not_called()
+
+    def test_assigned_proxy_test_checks_its_dns_listener(self):
+        server = node("assigned")
+        with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
+             patch.object(proxy_runtime, "_load", return_value={"dns_port": 32001}), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=False), \
+             patch.object(proxy_runtime, "_verified_https") as https:
+            result = proxy_runtime.test(server, require_active=True)
+        self.assertFalse(result["reachable"])
+        self.assertIn("proxy DNS", result["detail"])
+        https.assert_not_called()
+
+    def test_proxy_login_uses_assigned_tunnel(self):
+        server = dict(node("assigned"), kind="proxy")
+        settings = {"servers": [server], "groups": []}
+        with patch.object(supervisor, "assignments", return_value={"assigned"}), \
+             patch.object(proxy_runtime, "test", return_value={"ok": True}) as test:
+            proxies.action(settings, "proxy_test", {"id": "assigned"})
+        test.assert_called_once_with(server, require_active=True)
+
     def test_native_tor_binary_change_restarts_owned_client(self):
         server = {"id": "tor-client", "core": "tor"}
         with tempfile.TemporaryDirectory() as tmp:
