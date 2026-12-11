@@ -308,8 +308,8 @@ def start(server):
 
 def _verified_https(port, timeout):
     for url, code in [("https://www.gstatic.com/generate_204", "204"),
-                      ("https://1.1.1.1/cdn-cgi/trace", "200"),
-                      ("https://223.5.5.5/resolve?name=example.com&type=A", "200")]:
+                      ("https://example.com/", "200"),
+                      ("https://www.baidu.com/", "200")]:
         started = time.monotonic()
         proc = subprocess.run(["curl", "-q", "--noproxy", "", "--proxy",
                                "socks5h://127.0.0.1:%s" % port, "--silent",

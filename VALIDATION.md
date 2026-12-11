@@ -1,3 +1,7 @@
+## Proxy Login web reachability, 0.2.0-50
+
+The proxy **Test** now needs a successful HTTPS web response. A DNS-only success cannot mark the proxy usable; the probes include Google, Example, and Baidu to cover international and China exits. Python fixtures verify that DNS endpoints do not count. The OPNsense R86S confirmed a URnetwork Linfen proxy could answer Alibaba DNS while ordinary sites failed. iStoreOS hardware behavior remains unverified.
+
 ## URnetwork HTTPS proxy display and China DNS, 0.2.0-49
 
 Existing TLS-enabled HTTP proxy entries now display **HTTPS** without changing their stored Mihomo transport (`type: http`, `tls: true`). The iStoreOS proxy runtime includes Alibaba's RFC 8484 resolver through the selected proxy and changes its format version so saved workers restart on upgrade. Python and browser fixtures cover the display and DNS configuration. The matching OPNsense R86S observed Alibaba reachable through a China exit while its earlier client DNS servers failed; iStoreOS hardware traffic remains unverified.

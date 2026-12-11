@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
@@ -26,6 +27,16 @@ def entries(*ids):
 
 
 class ProxyPort(unittest.TestCase):
+    def test_proxy_test_requires_a_web_response(self):
+        replies = [SimpleNamespace(returncode=1, stdout="000"),
+                   SimpleNamespace(returncode=1, stdout="000"),
+                   SimpleNamespace(returncode=0, stdout="200")]
+        with patch.object(proxy_runtime.subprocess, "run", side_effect=replies) as run:
+            self.assertIsNotNone(proxy_runtime._verified_https(32000, 3))
+        targets = [call.args[0][-1] for call in run.call_args_list]
+        self.assertTrue(any("www.baidu.com" in url for url in targets))
+        self.assertTrue(all("dns-query" not in url and "/resolve?" not in url for url in targets))
+
     def test_proxy_dns_probe_requires_matching_answer(self):
         class Socket:
             def __init__(self, answer):
