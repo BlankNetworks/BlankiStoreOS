@@ -1,3 +1,7 @@
+## Full saved-tunnel selection, 0.2.0-54
+
+The LuCI subscription selector now reads the current saved VPN and proxy catalog, independent of protocol or whether a server is assigned to a device. The browser fixture checks provider labels, URnetwork, and a catalog with 1,031 saved servers. The selected-tunnel backend already supports a temporary proxy worker for unassigned servers. A live selected-proxy subscription refresh on iStoreOS hardware remains unverified.
+
 ## Subscription-only tunnel selection, 0.2.0-53
 
 The LuCI browser fixture covers provider-grouped server choices and saving a selected proxy for subscription downloads. Python fixtures cover saved selection, public-address rejection in protected DNS, and installing the VPN-specific deny rule before the pinned route. The downloader uses the selected proxy's SOCKS listener or a Linux socket bound to the selected VPN interface. It does not alter device routing. A failed download keeps saved subscription nodes. The iStoreOS test router has the feature installed but has not run a live selected-tunnel subscription refresh. The OPNsense R86S completed a New York WireGuard subscription add with 21 ZHS nodes, DNS and HTTPS observed on `wg1`, and zero packets in the fallback block. iStoreOS hardware behavior remains unverified.

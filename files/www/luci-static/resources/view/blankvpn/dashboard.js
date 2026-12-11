@@ -19,6 +19,14 @@ function vpnChoices() {
 	const order = new Intl.Collator(document.documentElement.lang || undefined, { sensitivity: 'base', numeric: true });
 	return Object.entries(vpnServices).sort((a, b) => order.compare(a[1], b[1]));
 }
+function serverChoice(server) {
+	const provider = ['http', 'https'].includes(server.protocol) && /(?:^|\.)bringyour\.com$/i.test(server.host || '')
+		? 'urnetwork' : (server.provider || '');
+	const name = server.name || server.id;
+	return [server.id, provider === 'urnetwork' && server.kind === 'proxy'
+		? name.replace(/^URnetwork\s*[·:]\s*/i, '') + ' (Proxy)' : name,
+		vpnServices[provider] || provider || server.core || server.kind || ''];
+}
 const pageNames = {
 	vpn: 'VPN Login', proxy: 'Proxy Login', tor: 'TOR Login', groups: 'Group Lists',
 	lists: 'Multi-Path Settings', network: 'Local Network', tailscale: 'Tailscale Network', system: 'System Settings'
@@ -395,12 +403,8 @@ return view.extend({
 			const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 			const exits = [];
 			for (const s of servers || []) {
-				const provider = ['http', 'https'].includes(s.protocol) && /(?:^|\.)bringyour\.com$/i.test(s.host || '')
-					? 'urnetwork' : (s.provider || '');
-				const name = s.name || s.id;
-				exits.push({ id:s.id, name:provider === 'urnetwork' && s.kind === 'proxy'
-					? name.replace(/^URnetwork\s*[·:]\s*/i, '') + ' (Proxy)' : name,
-					group:vpnServices[provider] || provider || s.core || s.kind || '', enabled:s.enabled });
+				const [id, name, group] = serverChoice(s);
+				exits.push({ id, name, group, enabled:s.enabled });
 			}
 			for (const g of groups || []) {
 				exits.push({ id:g.id, name:'Group · ' + (g.name || g.id), group:'Server groups', enabled:g.enabled });
@@ -684,11 +688,13 @@ return view.extend({
 						{ id: s.id, auto_refresh: !s.auto_refresh }, 'Subscription updated.')),
 					button('Remove', () => this.remove('subscription', s, 'proxy_remove_subscription')))]), 'No subscriptions.')));
 			const subscriptionTunnel = this.data.subscription_tunnel || { enabled: false, id: '' };
-			const tunnelIds = new Set((this.data.servers || []).filter(s => s.enabled !== false &&
-				(s.kind === 'vpn' || s.kind === 'proxy')).map(s => s.id));
-			const tunnelChoices = this.choices(subscriptionTunnel.id, 'Choose a saved tunnel', false)
-				.filter(([id]) => !id || tunnelIds.has(id) || id === subscriptionTunnel.id);
-			const tunnel = select(tunnelChoices, subscriptionTunnel.id);
+			const tunnelChoices = (this.data.servers || []).filter(s => s.enabled !== false &&
+				(s.kind === 'vpn' || s.kind === 'proxy')).map(serverChoice);
+			const tunnelOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+			tunnelChoices.sort((a, b) => tunnelOrder.compare(a[2], b[2]) || tunnelOrder.compare(a[1], b[1]));
+			if (subscriptionTunnel.id && !tunnelChoices.some(([id]) => id === subscriptionTunnel.id))
+				tunnelChoices.push([subscriptionTunnel.id, 'Saved tunnel unavailable']);
+			const tunnel = select([['', 'Choose a saved tunnel'], ...tunnelChoices], subscriptionTunnel.id);
 			const tunnelEnabled = check(subscriptionTunnel.enabled);
 			panels.push(section('Subscribe through tunnel', form(() => this.mutate('proxy_subscription_tunnel', () => {
 				if (tunnelEnabled.checked && !tunnel.value) throw new Error('Choose a saved VPN or proxy tunnel.');

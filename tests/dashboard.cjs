@@ -224,6 +224,9 @@ async function runChecks(source, localeSource) {
 	assert(urTunnel && urTunnel.parentElement.tagName === 'OPTGROUP' &&
 		urTunnel.parentElement.label === 'URnetwork' && urTunnel.textContent === 'China (Proxy)',
 		'Subscription tunnels must use the same provider groups and server names as routing selectors');
+	assert(tunnelSection.querySelector('select').options.length === servers.length + 1 &&
+		Array.from(tunnelSection.querySelector('select').options).some(o => o.value === 'p1030'),
+		'All saved proxy servers must remain in the subscription selector, including large catalogs');
 	tunnelSection.querySelector('select').value = 'p1';
 	tunnelSection.querySelector('input[type=checkbox]').checked = true;
 	tunnelSection.querySelector('button').click(); await tick();
