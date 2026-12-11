@@ -137,7 +137,9 @@ def inside(tmp):
         selected = sh("ip", "-4", "route", "get", "142.185.8.140", "oif", "west")
         blocked = sh("ip", "-4", "route", "get", "142.185.8.141", "oif", "west", check=False)
         assert "dev west" in selected.stdout and blocked.returncode != 0, \
-            "A bound subscription socket must use its pinned VPN route and prohibit fallback."
+            ("A bound subscription socket must use its pinned VPN route and prohibit fallback: " +
+             repr((selected.stdout, selected.stderr, blocked.returncode, blocked.stdout, blocked.stderr,
+                   sh("ip", "-4", "rule", "show").stdout)))
     assert not any(row.get("priority") in (3996, 3997) and row.get("oif") == "west"
                    for row in r.ip_json("-4", "rule")), "Subscription probe rules survived cleanup."
     original = r.command
