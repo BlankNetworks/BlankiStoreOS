@@ -133,7 +133,8 @@ class ProxyPort(unittest.TestCase):
         self.assertEqual(mihomo["proxies"][0]["port"], 32103)
         self.assertEqual(mihomo["dns"]["listen"], "127.0.0.1:32102")
         self.assertEqual(mihomo["dns"]["nameserver"], ["https://9.9.9.9/dns-query#blankvpn-upstream",
-                                                       "https://8.8.8.8/dns-query#blankvpn-upstream"])
+                                                       "https://8.8.8.8/dns-query#blankvpn-upstream",
+                                                       "https://223.5.5.5/dns-query#blankvpn-upstream"])
         self.assertFalse(mihomo["tun"]["enable"])
         server["core"] = "sing-box"
         native, _ = proxy_runtime.configurations(server, [32101, 32102, 32103])

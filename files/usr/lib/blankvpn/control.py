@@ -23,6 +23,9 @@ GROUP = {"name","servers","enabled"}
 
 def public_server(server):
     item = {k:server[k] for k in SAFE_SERVER if k in server}
+    if (server.get("kind") == "proxy" and server.get("protocol") == "http" and
+            isinstance(server.get("config"), dict) and server["config"].get("tls")):
+        item["protocol"] = "https"
     if server.get("kind") == "vpn":
         profile = server.get("private",{})
         for key in ("host","port"):

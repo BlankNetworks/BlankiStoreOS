@@ -25,7 +25,7 @@ async function runChecks(source, localeSource) {
 		kind: 'proxy', type: 'socks5', enabled: true
 	}));
 	servers[500] = { id: 'ur-proxy', name: 'URnetwork · China', kind: 'proxy',
-		protocol: 'http', host: 'edge.bringyour.com', enabled: true };
+		protocol: 'https', host: 'edge.bringyour.com', enabled: true };
 	const state = {
 		ok: true, version: 'fixture', enabled: false, servers, subscriptions: [], groups: [],
 		network: { coverage: 'devices', interfaces: ['lan'], enabled: false },

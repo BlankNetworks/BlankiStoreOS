@@ -91,6 +91,14 @@ class ControlTests(unittest.TestCase):
         self.assertEqual((state.ETC/"config.json").stat().st_mode & 0o777,0o600)
         self.assertNotIn("never_return", json.dumps(control.public(fast=True)))
 
+    def test_public_https_proxy_label_preserves_private_config(self):
+        saved = {"id": "ur", "name": "URnetwork · Test", "kind": "proxy", "protocol": "http",
+                 "host": "token.proxy.example", "config": {"type": "http", "tls": True}}
+        shown = control.public_server(saved)
+        self.assertEqual(shown["protocol"], "https")
+        self.assertNotIn("config", shown)
+        self.assertEqual(saved["protocol"], "http")
+
     def test_upgrade_first_rpc_ignores_previous_dashboard_snapshot(self):
         # An RPC may arrive before either new procd discovery or a settings save.
         legacy = {"ok": True, "version": "0.1.0", "lists": []}

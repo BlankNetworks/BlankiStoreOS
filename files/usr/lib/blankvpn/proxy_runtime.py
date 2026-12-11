@@ -17,7 +17,7 @@ import time
 BASE = Path("/var/run/blankvpn/proxies")
 CORE_FLAGS = {"mihomo": "-v", "xray": "version", "sing-box": "version",
               "tun2socks": "--version", "tor": "--version"}
-FORMAT = 4
+FORMAT = 5
 TOR_FORMAT = 2
 
 
@@ -128,7 +128,8 @@ def configurations(server, ports):
                       "enhanced-mode": "redir-host", "default-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
                       "proxy-server-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
                       "nameserver": ["https://9.9.9.9/dns-query#blankvpn-upstream",
-                                     "https://8.8.8.8/dns-query#blankvpn-upstream"]}}
+                                     "https://8.8.8.8/dns-query#blankvpn-upstream",
+                                     "https://223.5.5.5/dns-query#blankvpn-upstream"]}}
     return native, mihomo
 
 

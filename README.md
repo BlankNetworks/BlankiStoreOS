@@ -26,6 +26,8 @@ A newly started VPN or proxy may need a brief first connection warmup. Test retr
 
 **URnetwork:** In **VPN Login → URnetwork**, save an API key, search for a city or use Best Available, then enter **New connection name**. If an existing hosted connection is available, select **Use connection**. On Free, **Add to Proxies → HTTPS → Save proxy** works; hosted WireGuard via **Add to VPN Servers** and SOCKS5 require UR Pro. Free allows one active hosted connection, including one created outside Blank VPN. Remove it at UR.io to free the slot. Saving multiple real hosted endpoints requires plan capacity. The free native app VPN uses a different protocol. A new WireGuard config for an existing hosted connection can retire its previous config after 30 days. Hosted connections do not include native app post-quantum encryption. Account-backed VPN traffic tests remain open. [Hosted proxies](https://ur.io/docs/hosted-proxies).
 
+Saved URnetwork HTTPS proxies display **HTTPS** even though Mihomo stores their transport as HTTP with TLS enabled. A passing unassigned Test checks only a few endpoints; assign the proxy and test your intended sites. Client DNS queries use encrypted resolvers through the selected proxy, including one reachable from some China exits.
+
 **URnetwork hosting:** Open **VPN Login → URnetwork → Host**. Install the SHA-256 verified provider binary, enter a separate host authorization code from your account, then enable hosting. The host identity is stored in persistent router storage; a procd service restarts it and starts it at boot. The official ARM64 binary executed on an iStoreOS test router; x86-64 has a pinned official build but still needs hardware validation. Automatic router port mapping is disabled, so provider connectivity depends on the network path. Hosting shares your WAN connection with URnetwork users. The connection API key does not sign in a host. [Provider releases](https://github.com/urnetwork/build/releases).
 
 If saving a Multi-Path destination reports an overlap, open **Details** in the error. It names your entry, the other routed list, and its matching entry. Narrow a broad suffix such as `.uk` if it claims a site in another list. A rejected save leaves current routes unchanged.
@@ -39,11 +41,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-48/blankvpn-0.2.0-48-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-49/blankvpn-0.2.0-49-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. If normal router DNS fails, the package update retries through HTTPS DNS; native dependencies and Tor components still require the router's signed iStoreOS feeds. A failed install keeps the prior package version; check the version shown in Package updates instead of relying on a finished `.run` message.
 
@@ -71,13 +73,13 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-48/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-49/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 If router DNS is unavailable but its clock is correct, use the installed `curl` with HTTPS DNS to fetch the helper. The helper verifies the `.run` against the release checksum and retries its own downloads the same way:
 
 ```sh
-ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-48/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-49/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH

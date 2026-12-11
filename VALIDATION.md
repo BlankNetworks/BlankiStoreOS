@@ -1,3 +1,7 @@
+## URnetwork HTTPS proxy display and China DNS, 0.2.0-49
+
+Existing TLS-enabled HTTP proxy entries now display **HTTPS** without changing their stored Mihomo transport (`type: http`, `tls: true`). The iStoreOS proxy runtime includes Alibaba's RFC 8484 resolver through the selected proxy and changes its format version so saved workers restart on upgrade. Python and browser fixtures cover the display and DNS configuration. The matching OPNsense R86S observed Alibaba reachable through a China exit while its earlier client DNS servers failed; iStoreOS hardware traffic remains unverified.
+
 ## Assigned proxy test consistency, 0.2.0-48
 
 Proxy Login now checks the assigned runtime when a proxy is used directly or as a group member. If that runtime is down, the test reports failure without starting a separate temporary worker. It also checks that the proxy DNS listener answers before reporting HTTPS reachability. Unassigned nodes retain temporary tests. Python fixtures cover stopped-runtime selection, DNS rejection, and assigned-test dispatch. The iStoreOS test router still has 0.2.0-r46 at the time of this change, so hardware behavior remains unverified until it is updated.
