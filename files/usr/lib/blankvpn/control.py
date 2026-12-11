@@ -75,6 +75,7 @@ def public(fast=False):
             "servers":[public_server(s) for s in cfg["servers"]],
             "lists":[list_summary(row, china, youtube, netflix) for row in list_store.displayed(cfg["lists"])],
             "subscriptions":proxies.public_subscriptions(cfg),
+            "subscription_tunnel":cfg.get("subscription_tunnel", {"enabled":False,"id":""}),
             "runtime":state.read(state.RUN / "runtime.json", {"enabled":False,"exits":{},"errors":[]})}
 
 def find(rows, key):
@@ -108,6 +109,10 @@ def fields(args, allowed):
 
 def validate(cfg):
     exits = {s["id"]:s for s in cfg["servers"]}
+    subscription_tunnel = cfg.get("subscription_tunnel", {})
+    if subscription_tunnel.get("enabled") and (subscription_tunnel.get("id") not in exits or
+            exits[subscription_tunnel["id"]].get("kind") not in ("vpn", "proxy")):
+        raise ValueError("Choose another subscription tunnel or turn off Subscribe through tunnel before removing this server.")
     groups = {g["id"]:g for g in cfg["groups"]}
     if exits.keys() & groups.keys():
         raise ValueError("Duplicate exit ID")
@@ -373,7 +378,7 @@ def dispatch(name,args):
         assigned_change = list_change and cfg["enabled"] and any(
             row["id"] == result["id"] and row.get("server") and row.get("enabled", True)
             for config in (old, cfg) for row in config["lists"])
-        reload_change = dirty and (not list_change or assigned_change)
+        reload_change = dirty and name != "proxy_subscription_tunnel" and (not list_change or assigned_change)
         active_china = name in ("china_update", "china_import", "youtube_update", "netflix_update", "apple_update", "google_update") and cfg.get("enabled") and any(
             row.get("builtin") == ("youtube" if name == "youtube_update" else
                                    "netflix" if name == "netflix_update" else

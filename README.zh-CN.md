@@ -88,7 +88,7 @@ ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.g
 | 页面 | 用途 |
 | --- | --- |
 | VPN 登录 | 16 个服务按字母排序；AzireVPN、IVPN、Mullvad、Mysterium VPN、NordVPN、PIA 提供账户或令牌流程。也可导入服务商配置，或连接现有隧道。IVPN 账户 WireGuard 密钥目前不会自动续期；长期使用建议导入最新的 IVPN OpenVPN 配置，用户名填写区分大小写的账户 ID，密码填写任意非空值。 |
-| 代理登录 | 添加链接或手动服务器，导入 Clash YAML、Base64 列表或 HTTPS 订阅；已保存订阅在开机恢复路由策略后刷新一次，也可按需刷新或启用每六小时自动刷新；失败后间隔 30 分钟重试，旧节点保留。已保存的服务器显示“测试、编辑、移除”；“编辑”修改显示名称，连接参数需要重新导入配置。内置 Mihomo、Xray、sing-box 和 tun2socks。 |
+| 代理登录 | 添加链接或手动服务器，导入 Clash YAML、Base64 列表或 HTTPS 订阅；已保存订阅在开机恢复路由策略后刷新一次，也可按需刷新或启用每六小时自动刷新；失败后间隔 30 分钟重试，旧节点保留。**通过隧道订阅**可选择已保存的 VPN 或代理，勾选“启用”并保存；只有订阅下载和 DNS 使用所选隧道，设备路由不变。隧道不可用时刷新失败，旧节点保留；目前需要公网 IPv4 订阅地址。已保存的服务器显示“测试、编辑、移除”；“编辑”修改显示名称，连接参数需要重新导入配置。内置 Mihomo、Xray、sing-box 和 tun2socks。 |
 | TOR 登录 | **启用 TOR** 控制 Tor 路由和受限的 SOCKS5 访问；**测试状态** 显示启动进度和出口验证。Tor 原生软件包从路由器已配置并签名的软件源检查和更新。公共出口中继需另行启用。 |
 | 服务器组 | 按顺序组织出口，分配给设备或目的地；运行中的成员会占用路由器内存。 |
 | 多路径设置 | China Rules、Youtube + (TV & Music)、Apple 和 Google 固定显示在顶部，提供 Test、Edit、Download 和 Details；四者均有 Update。Netflix 为普通可编辑清单。仓库快照更新失败时保留旧数据。 |

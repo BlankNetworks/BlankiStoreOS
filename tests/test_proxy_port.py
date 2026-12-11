@@ -27,6 +27,42 @@ def entries(*ids):
 
 
 class ProxyPort(unittest.TestCase):
+    def test_subscription_tunnel_selection_is_saved_separately_from_routing(self):
+        settings = {"servers": [dict(node("proxy-a"), kind="proxy")], "subscriptions": []}
+        saved = proxies.action(settings, "proxy_subscription_tunnel", {"enabled": True, "id": "proxy-a"})
+        self.assertEqual(saved, {"enabled": True, "id": "proxy-a"})
+        self.assertEqual(settings["subscription_tunnel"], saved)
+        self.assertNotIn("network", settings)
+        with self.assertRaises(ValueError):
+            proxies.action(settings, "proxy_subscription_tunnel", {"enabled": True, "id": "missing"})
+        proxies.action(settings, "proxy_subscription_tunnel", {"enabled": False, "id": "proxy-a"})
+        self.assertEqual(settings["subscription_tunnel"], {"enabled": False, "id": ""})
+
+    def test_protected_subscription_dns_rejects_private_answers(self):
+        response = json.dumps({"Status": 0, "Answer": [{"type": 1, "data": "127.0.0.1"}]}).encode()
+        with patch.object(proxies, "_request", return_value=(200, [], response)) as request, \
+             self.assertRaisesRegex(ValueError, "public subscription address"):
+            proxies._tunnel_addresses("feed.example.com", {"proxy_port": 31234})
+        self.assertEqual(request.call_args.args[:3], ("one.one.one.one", 443, "1.1.1.1"))
+
+    def test_vpn_subscription_route_installs_deny_before_bound_lookup(self):
+        commands = []
+        def run(command, **kwargs):
+            commands.append(command)
+            return SimpleNamespace(returncode=0)
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(proxies.state, "RUN", Path(tmp)), \
+             patch.object(proxies.subprocess, "run", side_effect=run):
+            with proxies._pinned_vpn_route("bvtest0", "203.0.113.8"):
+                commands.append(["request"])
+        start = commands.index(["ip", "-4", "rule", "add", "pref", "3997", "oif", "bvtest0", "prohibit"])
+        request = commands.index(["request"])
+        self.assertLess(start, request)
+        self.assertTrue(any(c[:4] == ["ip", "-4", "rule", "add"] and "lookup" in c
+                            for c in commands[start:request]))
+        self.assertTrue(any(c[:4] == ["ip", "-4", "rule", "del"] and "prohibit" in c
+                            for c in commands[request:]))
+
     def test_proxy_test_requires_a_web_response(self):
         replies = [SimpleNamespace(returncode=1, stdout="000"),
                    SimpleNamespace(returncode=1, stdout="000"),

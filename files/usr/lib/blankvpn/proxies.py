@@ -1,4 +1,5 @@
 """Proxy catalogue, subscription management and Linux exit dispatch."""
+import contextlib
 import hashlib
 import http.client
 import ipaddress
@@ -10,12 +11,14 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 import proxy_runtime as runtime
 import tor_client
 import tor_access
+import state
 
 MAX_BYTES = 4 * 1024 * 1024
 ROOT = Path(__file__).parent
@@ -73,7 +76,158 @@ def _usage(header):
     return result
 
 
-def _download_feed(url):
+@contextlib.contextmanager
+def _selected_tunnel():
+    settings = state.load()
+    choice = settings.get("subscription_tunnel", {})
+    if not choice.get("enabled"):
+        yield None
+        return
+    server = next((s for s in settings.get("servers", []) if s.get("id") == choice.get("id")
+                   and s.get("enabled", True) and s.get("kind") in ("vpn", "proxy")), None)
+    if server is None:
+        raise ValueError("The selected subscription tunnel was removed. Choose another tunnel.")
+    if server["kind"] == "proxy":
+        if runtime.status(server)["ready"]:
+            record = runtime._load(runtime.BASE / runtime._key(server))
+            yield {"proxy_port": record["socks_port"]}
+            return
+        runtime.BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = Path(tempfile.mkdtemp(prefix="subscription-", dir=runtime.BASE))
+        try:
+            record = runtime._launch(dict(server, lan_socks=False), temporary, None)
+            yield {"proxy_port": record["socks_port"]}
+        finally:
+            runtime._clean(temporary)
+        return
+    import providers
+    dev = providers.device(server)
+    existing = (Path('/sys/class/net') / dev).exists()
+    try:
+        providers.start(server)
+        if not (Path('/sys/class/net') / dev).exists():
+            raise ValueError("The selected subscription VPN did not establish its interface.")
+        yield {"device": dev}
+    finally:
+        if not existing and server.get("type") != "attached":
+            providers.stop(server)
+
+
+@contextlib.contextmanager
+def _pinned_vpn_route(device, address):
+    """Only sockets bound to this device may use the temporary pinned route."""
+    table = str(0x69000000 + int(hashlib.sha256(device.encode()).hexdigest()[:6], 16))
+    lookup = ["ip", "-4", "rule", "add", "pref", "3996", "oif", device, "lookup", table]
+    deny = ["ip", "-4", "rule", "add", "pref", "3997", "oif", device, "prohibit"]
+    route = ["ip", "-4", "route", "add", address + "/32", "dev", device, "table", table, "proto", "244"]
+    with state.lock("vpn-subscription-" + device):
+        # A prior interrupted download may have left only these package-owned rules.
+        for cmd in (lookup, deny):
+            subprocess.run(cmd[:3] + ["del"] + cmd[4:], capture_output=True)
+        subprocess.run(["ip", "-4", "route", "flush", "table", table, "proto", "244"], capture_output=True)
+        subprocess.run(deny, check=True, capture_output=True)
+        try:
+            subprocess.run(route, check=True, capture_output=True)
+            subprocess.run(lookup, check=True, capture_output=True)
+            try:
+                yield
+            finally:
+                subprocess.run(lookup[:3] + ["del"] + lookup[4:], capture_output=True)
+        finally:
+            subprocess.run(route[:3] + ["del"] + route[4:], capture_output=True)
+            subprocess.run(deny[:3] + ["del"] + deny[4:], capture_output=True)
+
+
+def _socks_connect(port, address, target_port):
+    client = socket.create_connection(("127.0.0.1", port), timeout=10)
+    try:
+        client.sendall(b"\x05\x01\x00")
+        if _read_exact(client, 2) != b"\x05\x00":
+            raise OSError("The selected subscription proxy rejected SOCKS5.")
+        client.sendall(b"\x05\x01\x00\x01" + socket.inet_aton(address) + target_port.to_bytes(2, 'big'))
+        reply = _read_exact(client, 4)
+        if len(reply) != 4 or reply[1] != 0:
+            raise OSError("The selected subscription proxy could not reach the HTTPS origin.")
+        size = {1: 4, 4: 16}.get(reply[3])
+        if reply[3] == 3:
+            size = _read_exact(client, 1)[0]
+        if size is None or len(_read_exact(client, size + 2)) != size + 2:
+            raise OSError("The selected subscription proxy returned an incomplete SOCKS5 reply.")
+        return client
+    except Exception:
+        client.close()
+        raise
+
+
+def _read_exact(client, size):
+    result = b""
+    while len(result) < size:
+        chunk = client.recv(size - len(result))
+        if not chunk:
+            raise OSError("The selected subscription proxy closed its SOCKS5 connection.")
+        result += chunk
+    return result
+
+
+def _request(host, port, address, path, tunnel):
+    connection = http.client.HTTPSConnection(host, port, timeout=10, context=ssl.create_default_context())
+    if tunnel and "proxy_port" in tunnel:
+        connection._create_connection = lambda _endpoint, timeout, source: _socks_connect(
+            tunnel["proxy_port"], address, port)
+    elif tunnel:
+        def bound(_endpoint, timeout, source):
+            client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                client.settimeout(timeout)
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, tunnel["device"].encode() + b"\0")
+                client.connect((address, port))
+                return client
+            except Exception:
+                client.close()
+                raise
+        connection._create_connection = bound
+    else:
+        connection._create_connection = lambda _endpoint, timeout, source: socket.create_connection(
+            (address, port), timeout, source)
+    guard = _pinned_vpn_route(tunnel["device"], address) if tunnel and "device" in tunnel else contextlib.nullcontext()
+    with guard:
+        try:
+            headers = {"User-Agent": "clash.meta BlankVPN/1", "Accept-Encoding": "identity"}
+            if host == "one.one.one.one":
+                headers["Accept"] = "application/dns-json"
+            connection.request("GET", path, headers=headers)
+            response = connection.getresponse()
+            body = response.read(MAX_BYTES + 1)
+            return response.status, response.getheaders(), body
+        finally:
+            connection.close()
+
+
+def _tunnel_addresses(host, tunnel):
+    if not tunnel:
+        return _addresses(host, 443)
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if ip.version != 4 or not ip.is_global:
+            raise ValueError("Subscribe through tunnel requires a public IPv4 subscription origin.")
+        return [host]
+    status, _, body = _request("one.one.one.one", 443, "1.1.1.1",
+                               "/dns-query?name=" + quote(host) + "&type=A", tunnel)
+    try:
+        reply = json.loads(body)
+        addresses = [entry["data"] for entry in reply.get("Answer", []) if entry.get("type") == 1]
+        if status != 200 or reply.get("Status") != 0 or not addresses or any(
+                ipaddress.ip_address(ip).version != 4 or not ipaddress.ip_address(ip).is_global for ip in addresses):
+            raise ValueError()
+    except (ValueError, TypeError, KeyError):
+        raise ValueError("The selected tunnel could not resolve a public subscription address.") from None
+    return list(dict.fromkeys(addresses))
+
+
+def _download_feed(url, tunnel=None):
     # Resolve and pin every hop, retaining the original host for TLS/SNI checks.
     for _ in range(4):
         if not isinstance(url, str) or len(url) > 8192 or re.search(r"[\x00-\x20\x7f]", url):
@@ -82,34 +236,26 @@ def _download_feed(url):
         if u.scheme != "https" or not u.hostname or u.username is not None or u.password is not None:
             raise ValueError("Subscriptions require an HTTPS URL without embedded login credentials.")
         port = u.port or 443
-        addresses = _addresses(u.hostname, port)
+        addresses = _addresses(u.hostname, port) if tunnel is None else _tunnel_addresses(u.hostname, tunnel)
         next_url = None
         for ip in addresses[:4]:
-            connection = http.client.HTTPSConnection(u.hostname, port, timeout=10,
-                                                     context=ssl.create_default_context())
-            connection._create_connection = lambda _endpoint, timeout, source: socket.create_connection(
-                (ip, port), timeout, source)
             try:
                 path = urlunsplit(("", "", u.path or "/", u.query, ""))
-                connection.request("GET", path, headers={"User-Agent": "clash.meta BlankVPN/1",
-                                                        "Accept-Encoding": "identity"})
-                response = connection.getresponse()
-                if response.status in (301, 302, 303, 307, 308):
-                    target = response.getheader("Location")
+                code, headers, raw = _request(u.hostname, port, ip, path, tunnel)
+                header = dict((name.lower(), value) for name, value in headers)
+                if code in (301, 302, 303, 307, 308):
+                    target = header.get("location")
                     if not target:
                         raise ValueError("Subscription redirect is missing a destination.")
                     next_url = urljoin(url, target)
                     break
-                if response.status != 200:
-                    raise ValueError("Subscription server returned HTTP %d." % response.status)
-                raw = response.read(MAX_BYTES + 1)
+                if code != 200:
+                    raise ValueError("Subscription server returned HTTP %d." % code)
                 if len(raw) > MAX_BYTES:
                     raise ValueError("Subscription exceeds 4 MiB.")
-                return raw.decode("utf-8-sig"), _usage(response.getheader("Subscription-Userinfo", ""))
+                return raw.decode("utf-8-sig"), _usage(header.get("subscription-userinfo", ""))
             except (OSError, http.client.HTTPException):
                 continue
-            finally:
-                connection.close()
         if next_url is None:
             raise ValueError("Could not reach the subscription over a verified HTTPS connection.")
         url = next_url
@@ -120,11 +266,12 @@ def _feed(url):
     # Resolver calls and a peer trickling bytes can each outlast socket
     # timeouts. Keep the whole fetch under one wall-clock deadline and keep
     # the private URL off both the process list and error logs.
+    timeout = 65 if state.load().get("subscription_tunnel", {}).get("enabled") else 35
     try:
         result = subprocess.run([sys.executable, "-B", __file__, "--fetch-feed"], input=url,
-                                capture_output=True, text=True, timeout=35)
+                                capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise ValueError("The subscription download exceeded 35 seconds.") from None
+        raise ValueError("The subscription download timed out through the selected route.") from None
     if result.returncode:
         raise ValueError(result.stderr.strip() or "The HTTPS subscription download failed.")
     meta, body = result.stdout.split("\n", 1)
@@ -286,8 +433,17 @@ def action(settings, verb, args):
         is_manual = verb == "proxy_manual"
         parsed = _parse(json.dumps(args) if is_manual else args.get("text"), is_manual)
         return _merge(settings, parsed, "manual", args.get("name"))
-    if verb not in ("proxy_subscribe", "proxy_refresh", "proxy_refresh_due", "proxy_subscription_auto", "proxy_remove_subscription"):
+    if verb not in ("proxy_subscribe", "proxy_refresh", "proxy_refresh_due", "proxy_subscription_auto", "proxy_remove_subscription", "proxy_subscription_tunnel"):
         raise ValueError("Unknown proxy operation.")
+    if verb == "proxy_subscription_tunnel":
+        enabled, sid = args.get("enabled"), args.get("id", "")
+        if type(enabled) is not bool or not isinstance(sid, str) or len(sid) > 96:
+            raise ValueError("Choose a saved VPN or proxy tunnel for subscriptions.")
+        if enabled and not any(s.get("id") == sid and s.get("enabled", True) and s.get("kind") in ("vpn", "proxy")
+                               for s in settings.get("servers", [])):
+            raise ValueError("Choose a saved VPN or proxy tunnel for subscriptions.")
+        settings["subscription_tunnel"] = {"enabled": enabled, "id": sid if enabled else ""}
+        return settings["subscription_tunnel"]
     feeds = settings.get("subscriptions", [])
     if "auto_refresh" in args and type(args["auto_refresh"]) is not bool:
         raise ValueError("Automatic refresh must be on or off.")
@@ -324,9 +480,10 @@ if __name__ == "__main__":
     if sys.argv[1:] != ["--fetch-feed"]:
         sys.exit(2)
     try:
-        body, usage = _download_feed(sys.stdin.read(8193))
+        with _selected_tunnel() as tunnel:
+            body, usage = _download_feed(sys.stdin.read(8193), tunnel)
         sys.stdout.write(json.dumps(usage) + "\n" + body)
-    except (OSError, UnicodeError, http.client.HTTPException):
+    except (OSError, UnicodeError, http.client.HTTPException, subprocess.CalledProcessError):
         sys.exit("The HTTPS subscription could not be resolved, reached or decoded.")
     except ValueError as exc:
         # Only bounded, product-authored messages are public. Errors raised by

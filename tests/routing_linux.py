@@ -12,6 +12,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get("BLANKVPN_TEST_LIB", str(ROOT / "files/usr/lib/blankvpn")))
 import routing as r
+import proxies
+import state
 
 roles = ("router", "client", "wan", "west", "east", "tailscale0")
 # Globally routable addresses confined to these test namespaces exercise the
@@ -130,6 +132,14 @@ def inside(tmp):
     r.RUN = Path(tmp) / "routing"
     r.ETC = Path(tmp) / "etc"
     r.FORWARD = Path(tmp) / "forward-blankvpn.nft"
+    state.RUN = Path(tmp) / "state"
+    with proxies._pinned_vpn_route("west", "142.185.8.140"):
+        selected = sh("ip", "-4", "route", "get", "142.185.8.140", "oif", "west")
+        blocked = sh("ip", "-4", "route", "get", "142.185.8.141", "oif", "west", check=False)
+        assert "dev west" in selected.stdout and blocked.returncode != 0, \
+            "A bound subscription socket must use its pinned VPN route and prohibit fallback."
+    assert not any(row.get("priority") in (3996, 3997) and row.get("oif") == "west"
+                   for row in r.ip_json("-4", "rule")), "Subscription probe rules survived cleanup."
     original = r.command
 
     def platform(args, **kwargs):

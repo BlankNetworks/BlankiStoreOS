@@ -683,6 +683,17 @@ return view.extend({
 					button(s.auto_refresh ? 'Turn auto-refresh off' : 'Turn auto-refresh on', () => this.mutate('proxy_subscription_auto',
 						{ id: s.id, auto_refresh: !s.auto_refresh }, 'Subscription updated.')),
 					button('Remove', () => this.remove('subscription', s, 'proxy_remove_subscription')))]), 'No subscriptions.')));
+			const subscriptionTunnel = this.data.subscription_tunnel || { enabled: false, id: '' };
+			const tunnelChoices = (this.data.servers || []).filter(s => s.enabled !== false && (s.kind === 'vpn' || s.kind === 'proxy'))
+				.map(s => [s.id, s.name + ' (' + (s.kind === 'vpn' ? 'VPN' : 'Proxy') + ')']);
+			const tunnel = select([['', 'Choose a saved tunnel'], ...tunnelChoices], subscriptionTunnel.id);
+			const tunnelEnabled = check(subscriptionTunnel.enabled);
+			panels.push(section('Subscribe through tunnel', form(() => this.mutate('proxy_subscription_tunnel', () => {
+				if (tunnelEnabled.checked && !tunnel.value) throw new Error('Choose a saved VPN or proxy tunnel.');
+				return { enabled: tunnelEnabled.checked, id: tunnel.value };
+			}, 'Subscription tunnel saved.'), 'Save', field('Saved VPN or proxy tunnel', tunnel),
+				checkLabel('Enable', tunnelEnabled),
+				el('p', {}, 'Only subscription downloads use this tunnel. If it is unavailable, refresh fails and saved servers stay available. Device routing is unchanged.'))));
 			const proto = select(['socks5', 'http', 'https', 'ss', 'vless', 'vmess', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'anytls', 'snell']
 				.map(s => [s, s.toUpperCase()]), 'socks5');
 			const mn = input('', { required: true }), host = input('', { required: true }), port = input('', { type: 'number', required: true, min: 1, max: 65535 });

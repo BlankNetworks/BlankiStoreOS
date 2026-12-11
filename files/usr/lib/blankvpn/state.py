@@ -17,7 +17,8 @@ def defaults():
     return {"format": 1, "enabled": False, "network": base,
             "default_connection": {"mode": "off", "server": "", "kill_switch": False},
             "tailscale_network": dict(base, enabled=False, interfaces=["tailscale0"]),
-            "servers": [], "devices": [], "groups": [], "lists": [], "subscriptions": []}
+            "servers": [], "devices": [], "groups": [], "lists": [], "subscriptions": [],
+            "subscription_tunnel": {"enabled": False, "id": ""}}
 
 def private(path):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)

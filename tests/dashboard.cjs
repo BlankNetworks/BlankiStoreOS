@@ -28,6 +28,7 @@ async function runChecks(source, localeSource) {
 		protocol: 'https', host: 'edge.bringyour.com', enabled: true };
 	const state = {
 		ok: true, version: 'fixture', enabled: false, servers, subscriptions: [], groups: [],
+		subscription_tunnel: { enabled: false, id: '' },
 		network: { coverage: 'devices', interfaces: ['lan'], enabled: false },
 		tailscale_network: { coverage: 'devices', interfaces: ['tailscale0'], enabled: false },
 		interfaces: [{ name: 'lan', device: 'br-lan' }, { name: 'wan', device: 'eth1' }],
@@ -123,6 +124,10 @@ async function runChecks(source, localeSource) {
 			if (name === 'server_test' && proxyApiError) throw Error('Router test unavailable');
 			if (name === 'server_test' && proxyProbeFails) return { ok: true, reachable: false, detail: 'Verified HTTPS request failed' };
 			if (name === 'server_delete_many') return { ok: true };
+			if (name === 'proxy_subscription_tunnel') {
+				state.subscription_tunnel = { ...args };
+				return { ok: true };
+			}
 			return { ok: true, latency_ms: 42 };
 		}
 	};
@@ -212,6 +217,14 @@ async function runChecks(source, localeSource) {
 		root.textContent.includes('Free plan: add one hosted HTTPS proxy'),
 		'Free accounts must offer one HTTPS proxy and explain the hosted WireGuard limit');
 	click('Proxy Login');
+	const tunnelSection = Array.from(root.querySelectorAll('section')).find(n => n.querySelector('h3')?.textContent === 'Subscribe through tunnel');
+	assert(tunnelSection && tunnelSection.textContent.includes('Device routing is unchanged.'),
+		'Subscription-only tunnel settings must be visible in Proxy Login');
+	tunnelSection.querySelector('select').value = 'p1';
+	tunnelSection.querySelector('input[type=checkbox]').checked = true;
+	tunnelSection.querySelector('button').click(); await tick();
+	assert(calls.some(c => c.name === 'proxy_subscription_tunnel' && c.args.id === 'p1' && c.args.enabled) &&
+		state.subscription_tunnel.id === 'p1', 'Subscription tunnel selection was not saved');
 	assert(!labeled('URnetwork API key'), 'URnetwork credentials must be managed in VPN Login');
 	root.querySelector('.bv-page-heading .bv-route-link').click();
 	assert(root.querySelector('button[aria-current="page"]')?.textContent === 'Local Network',
@@ -556,8 +569,8 @@ if (require.main === module) {
 			'--virtual-time-budget=5000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
 		if (result.status !== 0 || !result.stdout.includes('<body data-result="pass">')) {
 			const text = result.stdout?.match(/<body data-result="fail">([^<]*)/);
-			throw Error(text?.[1] || result.error || result.stderr?.slice(-800) ||
-				result.stdout?.slice(-800) || 'Dashboard smoke test failed');
+			throw Error(text?.[1] || result.stdout?.slice(-1200) || result.error ||
+				result.stderr?.slice(-800) || 'Dashboard smoke test failed');
 		}
 		console.log('Passed dashboard navigation, pagination, safe text, device assignment, enable and read-only ACL tests.');
 	} finally { fs.rmSync(dir, { recursive: true, force: true }); }
