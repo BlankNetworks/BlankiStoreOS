@@ -1,6 +1,6 @@
 ## URnetwork routing selector, 0.2.0-51
 
-URnetwork HTTPS proxies now carry an explicit provider tag in saved server data and the routing selectors, including existing entries recognized by their hostname. The dashboard response masks the token-bearing hostname. Python and browser fixtures cover the classification. OPNsense R86S 0.8.181 routed Justin iPad through a working New York proxy group, but iStoreOS hardware traffic with this release is not yet verified.
+URnetwork HTTPS proxies now carry an explicit provider tag in saved server data and the routing selectors, including existing entries recognized by their hostname. The dashboard response masks the token-bearing hostname. Python and browser fixtures cover the classification. OPNsense R86S 0.8.181 routed Justin iPad through a working hosted New York proxy, but iStoreOS hardware traffic with this release is not yet verified.
 
 ## Proxy Login web reachability, 0.2.0-50
 
