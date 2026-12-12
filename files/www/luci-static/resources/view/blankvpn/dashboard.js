@@ -1027,12 +1027,25 @@ return view.extend({
 			const rows = [...matching], job = { cancel: false };
 			this.bulk = job; let tested = 0, failed = 0; redraw();
 			try {
-				for (const row of rows) {
-					if (job.cancel) break;
-					count.textContent = 'Testing ' + (tested + 1) + ' of ' + rows.length + '…';
-					try { if (!await runTest(row)) failed++; } catch (_) { failed++; }
-					tested++;
-				}
+				let next = 0;
+				const worker = async () => {
+					while (!job.cancel) {
+						const row = rows[next++];
+						if (!row) return;
+						try { if (!await runTest(row)) failed++; }
+						catch (error) {
+							failed++;
+							this.tests[row.id] = (kind === 'proxy' ? 'Error · ' : 'Fail · ') +
+								(error.message || 'Test unavailable.');
+							this.testLatency[row.id] = Infinity;
+						} finally {
+							tested++;
+							count.textContent = 'Testing ' + tested + ' of ' + rows.length + '…';
+							redraw();
+						}
+					}
+				};
+				await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
 				count.textContent = tested + ' tested, ' + failed + ' failed.';
 			} finally { this.bulk = null; redraw(); }
 		};

@@ -1,3 +1,7 @@
+## Independent bulk server tests, 0.2.0-56
+
+The LuCI dashboard fixture passes with four concurrent test requests, one failed request, and later servers still receiving independent results. All 132 Python tests pass (7 skipped). iStoreOS serializes proxy runtime operations on hardware; live bulk latency and provider results on the test router remain unverified.
+
 ## Multi-Path group selection and save, 0.2.0-55
 
 The iStoreOS control fixtures confirm that an assigned server can join a group and that the group can be selected for a Multi-Path list. A Mysterium proxy group fixture checks ordered failover and retention of the working node. Destination-only saves now expand only lists that shared the prior exit when that could introduce an overlap; the fixture checks that a new overlap is still rejected. The complete Python and LuCI browser fixtures pass. Live iStoreOS provider failover and save-time measurement remain unverified.

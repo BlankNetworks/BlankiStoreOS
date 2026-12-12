@@ -19,6 +19,7 @@ async function runChecks(source, localeSource) {
 	let listOverlapFails = false;
 	let chinaRouterDnsFails = true;
 	let proxyApiError = false, proxyProbeFails = false;
+	let bulkErrorId = '', activeServerTests = 0, peakServerTests = 0;
 	let urKeySaved = false;
 	const servers = Array.from({ length: 1031 }, (_, i) => ({
 		id: 'p' + i, name: i ? 'Server ' + i : '<img src=x onerror=alert(1)>',
@@ -121,8 +122,15 @@ async function runChecks(source, localeSource) {
 				return { ok: true, authenticated: true };
 			}
 			if (name === 'provider_servers') return { ok: true, servers: [{ id: 'm1', name: 'Montréal', country: 'Canada', city: 'Montréal' }] };
-			if (name === 'server_test' && proxyApiError) throw Error('Router test unavailable');
-			if (name === 'server_test' && proxyProbeFails) return { ok: true, reachable: false, detail: 'Verified HTTPS request failed' };
+			if (name === 'server_test') {
+				activeServerTests++;
+				peakServerTests = Math.max(peakServerTests, activeServerTests);
+				try {
+					if (bulkErrorId) await new Promise(resolve => setTimeout(resolve, 8));
+					if (proxyApiError || args.id === bulkErrorId) throw Error('Router test unavailable');
+					if (proxyProbeFails) return { ok: true, reachable: false, detail: 'Verified HTTPS request failed' };
+				} finally { activeServerTests--; }
+			}
 			if (name === 'server_delete_many') return { ok: true };
 			if (name === 'proxy_subscription_tunnel') {
 				state.subscription_tunnel = { ...args };
@@ -304,6 +312,21 @@ async function runChecks(source, localeSource) {
 	proxyProbeFails = false; proxyApiError = true; click('Test'); await tick();
 	assert(root.textContent.includes('Error · Router test unavailable'), 'Proxy API error was misreported as a failed exit');
 	proxyApiError = false;
+	search.value = 'Server 102'; search.oninput();
+	bulkErrorId = 'p1024';
+	const beforeBatch = calls.length;
+	click('Test filtered servers');
+	await new Promise(resolve => setTimeout(resolve, 100));
+	const batchCalls = calls.slice(beforeBatch).filter(call => call.name === 'server_test');
+	assert(batchCalls.length === 11 && peakServerTests === 4 &&
+		root.textContent.includes('11 tested, 1 failed.') &&
+		batchCalls.some(call => call.args.id === 'p1029') &&
+		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1024') &&
+			row.textContent.includes('Error · Router test unavailable')) &&
+		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1025') &&
+			row.textContent.includes('42 ms')),
+		'One server error must not affect later results in a four-request batch.');
+	bulkErrorId = '';
 	click('Multi-Path Settings');
 	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
 	assert(listHeadings.indexOf('Add Multi-Path list') < listHeadings.indexOf('Saved Multi-Path lists'),
