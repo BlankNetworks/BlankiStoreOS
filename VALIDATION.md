@@ -1,3 +1,7 @@
+## Multi-Path group selection and save, 0.2.0-55
+
+The iStoreOS control fixtures confirm that an assigned server can join a group and that the group can be selected for a Multi-Path list. A Mysterium proxy group fixture checks ordered failover and retention of the working node. Destination-only saves now expand only lists that shared the prior exit when that could introduce an overlap; the fixture checks that a new overlap is still rejected. The complete Python and LuCI browser fixtures pass. Live iStoreOS provider failover and save-time measurement remain unverified.
+
 ## Full saved-tunnel selection, 0.2.0-54
 
 The LuCI subscription selector now reads the current saved VPN and proxy catalog, independent of protocol or whether a server is assigned to a device. The browser fixture checks provider labels, URnetwork, and a catalog with 1,031 saved servers. The selected-tunnel backend already supports a temporary proxy worker for unassigned servers. A live selected-proxy subscription refresh on iStoreOS hardware remains unverified.

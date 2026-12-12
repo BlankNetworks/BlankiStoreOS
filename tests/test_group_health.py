@@ -33,6 +33,26 @@ class GroupHealth(unittest.TestCase):
             records["three"] = {"ready": True}
             self.assertEqual(supervisor.group_exits(cfg, {"group"}, records, selected)["group"]["member"], "three")
 
+    def test_mysterium_proxy_group_advances_and_holds_working_exit(self):
+        nodes = [{"id": name, "kind": "proxy", "provider": "mysterium", "core": "mihomo",
+                  "config": {"server": name}} for name in ("one", "two", "three")]
+        cfg = state.defaults()
+        cfg["servers"] = nodes
+        cfg["groups"] = [{"id": "myst", "servers": [node["id"] for node in nodes]}]
+        selected = {"myst": "one"}
+        records = {node["id"]: {"ready": True} for node in nodes}
+        now = time.time()
+        proof = {node["id"]: health.observe(None, node, True, now) for node in nodes}
+        proof["one"] = health.observe(proof["one"], nodes[0], False, now)
+        proof["one"] = health.observe(proof["one"], nodes[0], False, now)
+        with patch.object(health, "records", return_value=proof):
+            self.assertEqual(supervisor.group_exits(cfg, {"myst"}, records, selected)["myst"]["member"], "two")
+            proof["one"] = health.observe(proof["one"], nodes[0], True, now)
+            self.assertEqual(supervisor.group_exits(cfg, {"myst"}, records, selected)["myst"]["member"], "two")
+            proof["two"] = health.observe(proof["two"], nodes[1], False, now)
+            proof["two"] = health.observe(proof["two"], nodes[1], False, now)
+            self.assertEqual(supervisor.group_exits(cfg, {"myst"}, records, selected)["myst"]["member"], "three")
+
     def test_selection_requires_fresh_evidence_for_current_profile(self):
         node = {"id": "one", "core": "mihomo", "config": {"password": "demo"}}
         self.assertFalse(health.eligible(node, None, 100))

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Download the matching release installer and verify it against SHA256SUMS.
 set -eu
-version=0.2.0-54
+version=0.2.0-55
 base="https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v$version"
 [ "$(id -u)" = 0 ] || { echo 'Run as root on the iStoreOS router.' >&2; exit 1; }
 [ -r /etc/openwrt_release ] || { echo 'iStoreOS release information is unavailable.' >&2; exit 1; }

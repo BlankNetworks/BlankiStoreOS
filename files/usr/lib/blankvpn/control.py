@@ -169,7 +169,7 @@ def edit_list(cfg, name, args, prepared=None):
             return {"list": {**row, "include": row.get("include", []), "exclude": row.get("exclude", [])}}
         return {"list": extras.expand_lists({"lists": [row]})["lists"][0] if row.get("builtin") else
                 list_store.content(row, state.ETC)}
-    prior_bytes = sum(list_store.stats(r)[2] for r in rows)
+    prior_bytes = sum(list_store.stats(r)[2] for r in rows) if name == "list_save" else 0
     row = find(rows, ident) if ident else {}
     previous = copy.deepcopy(row) if row else None
     if not ident and sum(r.get("id") not in (list_store.CHINA_ID, list_store.YOUTUBE_ID,
@@ -220,11 +220,17 @@ def edit_list(cfg, name, args, prepared=None):
     if not row.get("builtin") and not any(list_store.stats(row)[:2]):
         raise ValueError("Add at least one domain, IP address or CIDR.")
     if row.get("server") and row.get("enabled", True):
-        # Exclude unassigned lists before hydrating blobs and the managed snapshot.
-        competing = [r for r in rows if r.get("enabled", True) and r.get("server")]
+        # A destination-only switch can only introduce overlap with lists that
+        # shared its old exit. Different-exit conflicts were checked earlier.
+        narrow = name == "list_destination" and previous and previous.get("server") and \
+            previous.get("enabled", True) and \
+            (previous["server"] == "direct") == (row["server"] == "direct")
+        competing = [r for r in rows if r.get("enabled", True) and r.get("server") and
+                     (not narrow or r["id"] == row["id"] or
+                      (previous["server"] != row["server"] and r["server"] == previous["server"]))]
         if len(competing) > 1:
             expanded = [dict(item) for item in extras.expand_lists({"lists": competing})["lists"]]
-            if previous and previous.get("server") == row.get("server") and previous.get("enabled", True):
+            if not narrow and previous and previous.get("server") == row.get("server") and previous.get("enabled", True):
                 old = extras.expand_lists({"lists": [previous]})["lists"][0]
                 current = find(expanded, row["id"])
                 added_domains = set(current.get("domains", [])) - set(old.get("domains", []))

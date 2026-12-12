@@ -312,3 +312,28 @@ class MultiPathListTests(unittest.TestCase):
         self.assertEqual(range_error.exception.details[0]["entry"], "10.1.2.0/24")
         self.assertEqual(range_error.exception.details[0]["otherList"], "Apps")
         self.assertEqual(control.dispatch("list_destination", {"id": current, "server": "direct"})["list"]["server"], "direct")
+
+    def test_destination_switch_checks_only_newly_conflicting_lists(self):
+        cfg = state.defaults()
+        cfg["servers"] = [{"id": name, "kind": "vpn"} for name in ("one", "two", "three")]
+        cfg["lists"] = [
+            {"id": "a", "name": "A", "server": "one", "domains": ["example.com"]},
+            {"id": "b", "name": "B", "server": "one", "domains": ["example.com"]},
+            {"id": "c", "name": "C", "server": "two", "domains": ["other.example"]},
+        ]
+        with patch.object(extras, "expand_lists", side_effect=AssertionError("unneeded list expansion")):
+            control.edit_list(cfg, "list_destination", {"id": "c", "server": "three"})
+        self.assertEqual(cfg["lists"][2]["server"], "three")
+        with self.assertRaises(list_store.ListOverlapError):
+            control.edit_list(cfg, "list_destination", {"id": "a", "server": "three"})
+
+    def test_assigned_server_can_join_group_and_group_can_route_list(self):
+        cfg = state.defaults()
+        cfg["servers"] = [{"id": name, "kind": "vpn"} for name in ("one", "two")]
+        cfg["devices"] = [{"id": "phone", "name": "Phone", "ip": "10.0.0.28",
+                           "mode": "multipath", "server": "one"}]
+        cfg["lists"] = [{"id": "video", "name": "Video", "domains": ["video.example"], "server": "one"}]
+        state.save(self.etc / "config.json", cfg)
+        group = control.dispatch("group_save", {"name": "Failover", "servers": ["one", "two"]})["id"]
+        result = control.dispatch("list_destination", {"id": "video", "server": group})
+        self.assertEqual(result["list"]["server"], group)
