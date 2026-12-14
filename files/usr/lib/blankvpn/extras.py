@@ -727,6 +727,8 @@ def _derive(password, salt):
 
 
 def _seal(signed, password):
+    if not isinstance(password, str) or not 16 <= len(password) <= 256:
+        raise ValueError('Use a backup password between 16 and 256 characters for a new export.')
     aes = _crypto()
     salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
     raw = _encode(signed)
