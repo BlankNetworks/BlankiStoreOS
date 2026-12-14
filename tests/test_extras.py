@@ -77,6 +77,8 @@ class ExtrasTests(unittest.TestCase):
         directory = self.state / 'providers'
         extras._install(directory / name, b'{"token":"private-secret"}')
         with patch.object(extras, 'KDF_ROUNDS', 1000):
+            with self.assertRaisesRegex(ValueError, '16 and 256'):
+                extras.action(self.config, 'private_export', {'password': 'twelve chars'})
             args = {'password': 'long test passphrase'}
             args.update(extras.action(self.config, 'private_export', args))
             self.assertNotIn('private-secret', json.dumps(args['backup']))
