@@ -888,43 +888,82 @@ return view.extend({
 	torPage: function() {
 		const saved = (this.data.servers || []).find(server => server.kind === 'tor') || {};
 		const name = input(saved.name || 'Tor', { required: true, maxlength: 80 });
-		const country = input(saved.country || '', { maxlength: 2, pattern: '[A-Za-z]{2}', placeholder: 'Any country' });
+		const countries = [['', 'Automatic (recommended)'], ['AT', 'Austria'], ['BE', 'Belgium'],
+			['CA', 'Canada'], ['CH', 'Switzerland'], ['DE', 'Germany'], ['DK', 'Denmark'],
+			['FI', 'Finland'], ['FR', 'France'], ['GB', 'United Kingdom'], ['IE', 'Ireland'],
+			['IS', 'Iceland'], ['IT', 'Italy'], ['JP', 'Japan'], ['NL', 'Netherlands'],
+			['NO', 'Norway'], ['SE', 'Sweden'], ['SG', 'Singapore'], ['US', 'United States']];
+		const savedCountry = (saved.country || '').toUpperCase();
+		if (savedCountry && !countries.some(([code]) => code === savedCountry))
+			countries.push([savedCountry, savedCountry + ' (saved)']);
+		const country = select(countries, savedCountry);
 		const enabled = check(Boolean(saved.id) && saved.enabled !== false);
-		const status = el('div', {});
+		const status = el('p', { role: 'status', 'aria-live': 'polite' });
+		const checkStatus = el('p', { role: 'status', 'aria-live': 'polite' });
+		const lanStatus = el('p', { role: 'status' });
+		const tailStatus = el('p', { role: 'status' });
+		const lanHost = input('', { readonly: true, 'aria-label': 'Local Wi-Fi SOCKS5 host' });
+		const lanPort = input('', { readonly: true, 'aria-label': 'Local Wi-Fi SOCKS5 port' });
+		const tailHost = input('', { readonly: true, 'aria-label': 'Tailscale SOCKS5 host' });
+		const tailPort = input('', { readonly: true, 'aria-label': 'Tailscale SOCKS5 port' });
 		const panels = [];
-		const test = button('Test Status', () => this.work(async () => {
+		const showStatus = r => {
+			status.textContent = enabled.checked ?
+				'Bootstrap: ' + (r.bootstrap == null ? 'Unknown' : r.bootstrap + '%') + ' · ' +
+				(r.ready ? 'Ready' : 'Connecting or unavailable') : 'Tor is disabled.';
+			lanHost.value = enabled.checked ? (r.lan_host || '') : '';
+			lanPort.value = enabled.checked && r.lan_host ? String(r.lan_port || 9050) : '';
+			lanStatus.textContent = lanHost.value ? 'Available on this router’s LAN Wi-Fi.' : 'Local Wi-Fi SOCKS5 access is unavailable.';
+			tailHost.value = enabled.checked ? (r.tailnet?.host || '') : '';
+			tailPort.value = tailHost.value ? String(r.tailnet?.port || 19050) : '';
+			tailStatus.textContent = enabled.checked ? (r.tailnet?.message || 'Tailscale is not installed.') : 'Tor access is disabled.';
+		};
+		const refresh = async (checkExit) => {
 			const r = await this.api('proxy_tor_status', {});
-			const rows = [['Bootstrap', r.bootstrap == null ? 'Unknown' : r.bootstrap + '%'],
-				['Ready', r.ready ? 'Yes' : 'No']];
-			if (r.local_host && r.local_port) rows.push(['Router SOCKS5', r.local_host + ':' + r.local_port]);
-			if (r.lan_host && r.lan_port) rows.push(['LAN SOCKS5', r.lan_host + ':' + r.lan_port]);
-			if (r.tailnet?.host) rows.push(['Tailscale SOCKS5', r.tailnet.host + ':' + r.tailnet.port]);
-			if (r.tailnet?.installed) rows.push(['Tailscale access', r.tailnet.message]);
-			if (enabled.checked && r.ready && saved.id) {
-				const check = await this.api('server_test', { id: saved.id });
-				rows.push(['Tor exit', check.is_tor ? 'Confirmed' + (check.exit_ip ? ' · ' + check.exit_ip : '') : 'Unconfirmed']);
+			this.torStatus = r;
+			showStatus(r);
+			if (checkExit && enabled.checked && r.ready && saved.id) {
+				const result = await this.api('server_test', { id: saved.id });
+				checkStatus.textContent = result.is_tor ?
+					'Tor exit confirmed' + (result.exit_ip ? ' · ' + result.exit_ip : '') :
+					'Tor exit unconfirmed.';
 			}
-			status.replaceChildren(table(['Setting', 'Value'], rows), el('p', {},
-				'For manual SOCKS5 use, send hostname lookups through the proxy.'));
-		}, false, 'Tor status refreshed.'));
+		};
+		const test = button('Check Connection', () => this.work(() => refresh(true), false, 'Tor connection checked.'));
+		const reload = button('Refresh status', () => this.work(() => refresh(false), false, 'Tor status refreshed.'));
 		test.disabled = !enabled.checked;
 		if (this.write) enabled.onchange = async () => {
+			this.torStatus = null;
 			const result = await this.mutate('proxy_tor', {
-				name: saved.name || 'Tor', country: saved.country || '',
+				name: saved.name || 'Tor', country: country.value,
 				enabled: enabled.checked
 			}, enabled.checked ? 'Tor enabled for LAN and Tailscale.' : 'Tor routing and SOCKS access disabled.');
 			if (!result) enabled.checked = Boolean(saved.id) && saved.enabled !== false;
 		};
-		const options = this.write && detail('Tor options', form(() => this.mutate('proxy_tor', () => ({
+		const save = this.write && button('Save', () => {
+			this.torStatus = null;
+			return this.mutate('proxy_tor', () => ({
 				name: name.value.trim(), country: country.value.trim().toUpperCase(),
 				enabled: enabled.checked
-			}), 'Tor settings saved.'), 'Save Tor options',
-			grid(field('Exit name', name), field('Preferred exit country (two-letter code)', country))));
-		panels.push(section('TOR Login', this.write && checkLabel('Enable TOR', enabled),
-			el('p', { class: 'bv-help' }, 'One switch controls Tor routing and SOCKS5 access on the router LAN and connected Tailscale network.'),
-			actions(test), status, options));
+			}), 'Tor settings saved.');
+		});
+		panels.push(section('TOR Login', status, this.write && checkLabel('Enable TOR', enabled),
+			el('p', { class: 'bv-help' }, 'One switch controls Tor routes and SOCKS5 access on this router’s LAN and Tailscale network. Disabling it closes both SOCKS5 paths.'),
+			this.write && field('Exit country preference', country),
+			this.write && actions(save, test, reload), checkStatus,
+			el('p', { class: 'bv-help' }, 'Automatic lets Tor choose each circuit. A country narrows exit selection for new connections and may reduce reliability and anonymity. Tor routes TCP only; UDP is blocked.')));
+		panels.push(section('Tor SOCKS5 access',
+			el('p', {}, 'Use the host and port for your current network in a SOCKS5-capable app. Send hostname lookups through the proxy for onion sites. No username or password is required.'),
+			el('div', { class: 'bv-tor-endpoints' },
+				section('Local Wi-Fi', lanStatus, grid(field('SOCKS5 host', lanHost), field('Port', lanPort)),
+					el('p', {}, 'Use on this router’s LAN Wi-Fi. Turn Tailscale off when testing this path.')),
+				section('Tailscale', tailStatus, grid(field('SOCKS5 host', tailHost), field('Port', tailPort)),
+					el('p', {}, 'Use from an authorized Tailscale device. Access stays within your tailnet.'))),
+			el('p', {}, 'Apps running on this router only: use SOCKS5 127.0.0.1:9050.')));
 		if (this.data.relay) panels.push(this.relayPanel(this.data.relay));
 		panels.push(this.torUpdatePanel());
+		if (this.torStatus) showStatus(this.torStatus);
+		else Promise.resolve().then(() => refresh(false)).catch(error => { status.textContent = error.message || 'Tor status unavailable.'; });
 		return el('div', {}, panels);
 	},
 	relayPanel: function(relay) {
@@ -1112,10 +1151,17 @@ return view.extend({
 		return r.message || r.detail || (r.latency_ms != null ? String(r.latency_ms) + ' ms' : 'Test completed.');
 	},
 	groupsPage: function() {
-		const container = el('div', {}), groups = this.data.groups || [], servers = this.data.servers || [];
+		const groups = this.data.groups || [], servers = this.data.servers || [], edit = el('div', {});
 		const editor = group => {
 			const name = input(group.name || '', { required: true }), enabled = check(group.enabled !== false);
-			const ids = [...(group.servers || [])], rows = el('div', {}), add = select([], null);
+			const ids = [...(group.servers || [])], selected = new Set(), rows = el('div', {}), choices = new Map();
+			const source = (kind, title) => section(title, el('div', { class: 'bv-group-source' },
+				servers.filter(s => s.kind === kind).map(s => {
+					const choice = check(false);
+					choices.set(s.id, choice);
+					choice.onchange = () => { if (choice.checked) selected.add(s.id); else selected.delete(s.id); };
+					return checkLabel(s.name || s.id, choice);
+				})));
 			const draw = () => {
 				rows.replaceChildren(...ids.map((id, i) => {
 					const chosen = servers.find(s => s.id === id);
@@ -1124,22 +1170,31 @@ return view.extend({
 						i < ids.length - 1 && button('Move down', () => { [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]]; draw(); }),
 						button('Remove', () => { ids.splice(i, 1); draw(); }));
 				}));
-				add.replaceChildren(...servers.filter(s => s.kind !== 'tor' && !ids.includes(s.id)).map(s => el('option', { value: s.id }, s.name || s.id)));
-			}; draw();
-			return section(group.id ? 'Edit server group' : 'Add server group', form(() => this.mutate('group_save', () => {
-				if (!ids.length) throw Error('Select at least one server.');
-				return { id: group.id, name: name.value.trim(), enabled: enabled.checked, servers: ids };
-			}, 'Group saved.'), 'Save group', grid(field('Group name', name), checkLabel('Enabled', enabled)), rows,
-				actions(field('Server', add), button('Add to group', () => { if (add.value) { ids.push(add.value); draw(); } }))));
+				for (const [id, choice] of choices) {
+					choice.disabled = ids.includes(id);
+					choice.checked = !choice.disabled && selected.has(id);
+				}
+			};
+			const vpnSource = source('vpn', 'VPN Servers'), proxySource = source('proxy', 'Proxy Servers');
+			draw();
+			return el('div', { class: 'bv-group-columns' }, vpnSource, proxySource,
+				section(group.id ? 'Edit Group' : 'Group', form(() => this.mutate('group_save', () => {
+					if (!ids.length) throw Error('Select at least one server.');
+					return { id: group.id, name: name.value.trim(), enabled: enabled.checked, servers: ids };
+				}, 'Group saved.'), 'Save Group', field('Group name', name), checkLabel('Enabled', enabled),
+					actions(button('Add selected servers', () => {
+						for (const s of servers) if (selected.has(s.id) && !ids.includes(s.id)) ids.push(s.id);
+						selected.clear(); draw();
+					}), button('Cancel', () => edit.replaceChildren(editor({})))), rows)));
 		};
-		if (this.write) container.appendChild(editor({}));
-		const edit = el('div', {});
-		container.appendChild(section('Saved server groups', table(['Group', 'Failover order', 'Status', 'Actions'], groups.map(g => [
+		if (this.write) edit.appendChild(editor({}));
+		return section('Group Lists', el('p', { class: 'bv-help' },
+			'Save servers in failover order. A working server stays selected. If it fails, the group tries the next server. With Kill Switch enabled, public traffic stays blocked while no server works.'),
+			edit, section('Saved server lists', table(['Group', 'Failover order', 'Status', 'Actions'], groups.map(g => [
 			g.name, (g.servers || []).map(id => this.labelFor(id)).join(' → '), g.enabled === false ? 'Disabled' : 'Enabled',
 			this.write && actions(button('Edit', () => { edit.replaceChildren(editor(g)); edit.scrollIntoView({ block: 'nearest' }); }),
 				button('Test', () => this.work(() => this.api('server_test', { id: g.id }), false, r => this.testResult(r))),
-				button('Remove', () => this.remove('group', g, 'group_delete')))]), 'No saved groups.')), edit);
-		return container;
+				button('Remove', () => this.remove('group', g, 'group_delete')))]), 'No saved groups.')));
 	},
 	listDestinationSelect: function(current, label, lazy) {
 		const saved = current || '';
@@ -1539,27 +1594,32 @@ return view.extend({
 	backupPanel: function(isPrivate) {
 		const kind = isPrivate ? 'private' : 'backup';
 		const password = input('', { type: 'password', autocomplete: 'new-password', minlength: 12 });
-		function pass() {
+		function pass(exporting) {
 			if (!isPrivate) return {};
-			if (password.value.length < 12) throw Error('Enter a backup passphrase of at least 12 characters.');
+			if (password.value.length < (exporting ? 16 : 12))
+				throw Error(exporting ? 'Enter a backup password of at least 16 characters.' :
+					'Enter the password used to create this backup (at least 12 characters).');
 			return { password: password.value };
 		}
 		const file = el('input', { type: 'file', accept: '.json,application/json' });
-		const preview = el('div', {}), restore = button('Restore settings', () => {
+		const preview = el('div', {}), restore = button(isPrivate ? 'Restore private data' : 'Restore settings', () => {
 			if (!window.confirm('Restore these settings on this router?')) return;
 			this.mutate(kind + '_restore', () => Object.assign(pass(), { backup: pending, confirmation: token }), 'Settings restored.');
 		}, true);
 		let pending = null, token = '';
 		const clear = () => { pending = null; token = ''; preview.replaceChildren(); restore.hidden = true; };
 		clear(); file.onchange = password.oninput = clear;
-		return detail(isPrivate ? 'Private backup (includes credentials)' : 'Routing policy backup',
-			isPrivate && field('Encryption passphrase', password),
-			actions(button('Download backup', () => this.work(async () => {
-				const r = await this.api(kind + '_export', pass());
+		return section(isPrivate ? 'Saved logins and proxy servers' : 'Routing settings',
+			el('p', { class: 'bv-help' }, isPrivate ?
+				'Download this encrypted file to preserve saved sign-ins, proxy subscriptions and server names. Keep the file and password private.' :
+				'This file preserves device names, routing rules and Multi-Path lists. Restore on this router using its existing tunnels.'),
+			isPrivate && field('Backup password (16 characters or more for new backups)', password),
+			actions(button(isPrivate ? 'Download encrypted private data' : 'Download settings backup', () => this.work(async () => {
+				const r = await this.api(kind + '_export', pass(true));
 				download('blankvpn-' + (isPrivate ? 'private' : 'policy') + '.json', JSON.stringify(r.backup, null, 2));
 				password.value = ''; clear();
 			}, false, 'Backup downloaded.'))), field('Restore a backup file', file),
-			actions(button('Preview restore', () => this.work(async () => {
+			actions(button(isPrivate ? 'Preview private restore' : 'Preview restore', () => this.work(async () => {
 				clear();
 				const f = file.files[0];
 				if (!f) throw Error('Select a backup file.');
