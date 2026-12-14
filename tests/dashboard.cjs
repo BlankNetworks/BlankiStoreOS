@@ -279,7 +279,8 @@ async function runChecks(source, localeSource) {
 		'Tor page does not match upstream single-switch and SOCKS layout');
 	assert(root.textContent.includes('Public Tor exit relay'), 'Tor exit hosting must remain on TOR Login');
 	torToggle.click(); await tick();
-	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
+	assert(calls.some(c => c.name === 'proxy_tor' && c.args.enabled === true) &&
+		state.servers.find(s => s.kind === 'tor')?.enabled === true, 'Enable Tor did not save');
 	click('Refresh status'); await tick();
 	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%') &&
 		Array.from(root.querySelectorAll('input[readonly]')).some(input => input.value === '192.168.1.1') &&
