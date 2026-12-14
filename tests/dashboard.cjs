@@ -452,6 +452,20 @@ async function runChecks(source, localeSource) {
 	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
 		!root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
 		'System Settings must show package updates without duplicating China Rules');
+	let appearancePreview = labeled('Appearance');
+	assert(Array.from(appearancePreview.options).some(option => option.value === 'lookout') &&
+		!root.querySelector('.bv-lookout-preview'), 'Lookout preview must be opt-in from Appearance');
+	appearancePreview.value = 'lookout'; appearancePreview.onchange();
+	assert(root.querySelector('.bv-lookout-preview iframe')?.getAttribute('sandbox') === 'allow-scripts' &&
+		root.querySelector('.bv-lookout-preview iframe')?.getAttribute('src') ===
+			'blankvpn/lookout-preview.html' &&
+		root.textContent.includes('sample data') && !root.textContent.includes('Back up and restore') &&
+		window.localStorage.getItem('blankvpn-appearance') === 'lookout',
+		'Appearance must show the sandboxed sample-data preview');
+	appearancePreview = labeled('Appearance');
+	appearancePreview.value = 'system'; appearancePreview.onchange();
+	assert(!root.querySelector('.bv-lookout-preview') && root.textContent.includes('Package version fixture'),
+		'Leaving the visual preview must restore the working System Settings page');
 	assert(!buttons().some(b => b.textContent === 'Check Tor packages'), 'Tor updates still appear on System Settings');
 	click('TOR Login');
 	assert(root.textContent.includes('configured iStoreOS feeds'), 'Native Tor update source is not identified');

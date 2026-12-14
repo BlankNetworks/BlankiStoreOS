@@ -246,3 +246,9 @@
   .blankvpn .bv-actions button { flex:1 1 auto; }
   .blankvpn .bv-scroll table { min-width:34rem; }
 }
+.blankvpn .bv-lookout-preview { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--bv-line); }
+.blankvpn .bv-lookout-preview p { color:var(--bv-muted); }
+.blankvpn .bv-lookout-preview iframe {
+  display:block; width:100%; height:min(72vh,780px); min-height:480px;
+  margin-top:.8rem; border:1px solid var(--bv-line); border-radius:.75rem; background:#fcfcfc;
+}

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Blank VPN & Proxy — Lookout-inspired visual concept</title>
+<style>
+:root {
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+  --page:#fcfcfc; --surface:#fff; --subtle:#f4f4f5; --hover:#f1f2f4;
+  --line:#e4e4e7; --line2:#d4d4d8; --text:#18181b; --muted:#52525b;
+  --faint:#71717a; --blue:#1b4ed8; --bluewash:#eaf0ff; --green:#047857;
+  --greenwash:#e5f8ee; --amber:#a16207; --amberwash:#fff4da;
+  --red:#b91c1c; --redwash:#ffeded; --shadow:0 1px 2px rgba(0,0,0,.04);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --page:#09090b; --surface:#151518; --subtle:#202024; --hover:#27272c;
+  --line:#303036; --line2:#47474e; --text:#f4f4f5; --muted:#b5b5bd;
+  --faint:#92929c; --blue:#80a8ff; --bluewash:#1a2b53; --green:#5de0a0;
+  --greenwash:#153c2c; --amber:#ffd47a; --amberwash:#433319;
+  --red:#ff8181; --redwash:#452020; --shadow:none;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:var(--text); font-size:13px; line-height:1.45; }
+button,select,input { font:inherit; }
+button { cursor:pointer; }
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+button:hover { filter:brightness(.98); }
+a { color:var(--blue); text-decoration:none; }
+a:hover { text-decoration:underline; }
+.app { min-height:100vh; display:grid; grid-template-rows:52px 1fr; }
+.top { display:flex; align-items:center; gap:14px; background:var(--surface); border-bottom:1px solid var(--line); padding:0 20px; }
+.brand { display:flex; align-items:center; gap:10px; min-width:0; font-weight:700; font-size:14px; letter-spacing:-.02em; }
+.mark { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; color:white; background:#1b4ed8; font-size:11px; letter-spacing:-.09em; }
+.topspacer { flex:1; }
+.topmeta { display:flex; gap:8px; align-items:center; color:var(--faint); }
+.shell { display:grid; grid-template-columns:56px 1fr; min-width:0; }
+.rail { position:sticky; top:0; height:calc(100vh - 52px); background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:4px; padding:12px 8px; }
+.rail button { position:relative; display:grid; place-items:center; height:40px; width:40px; border:0; border-radius:9px; background:transparent; color:var(--faint); }
+.rail button:hover { background:var(--hover); color:var(--text); }
+.rail button.on { color:var(--blue); background:var(--bluewash); }
+.rail svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.rail .label { display:none; }
+.rail button:hover:after { content:attr(data-tip); position:absolute; z-index:5; left:46px; background:var(--text); color:var(--surface); border-radius:6px; padding:5px 8px; white-space:nowrap; font-size:12px; }
+.rail .gap { flex:1; }
+main { min-width:0; padding:28px clamp(18px,3vw,42px) 50px; max-width:1650px; width:100%; margin:0 auto; }
+.eyebrow { color:var(--blue); text-transform:uppercase; font-size:10px; font-weight:800; letter-spacing:.12em; margin-bottom:6px; }
+.heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin:0 0 24px; }
+h1 { font-size:27px; line-height:1.15; letter-spacing:-.045em; margin:0 0 6px; }
+h2 { font-size:15px; line-height:1.25; letter-spacing:-.02em; margin:0; }
+h3 { font-size:13px; margin:0; }
+p { margin:0; }
+.lead { color:var(--muted); font-size:13px; }
+.muted { color:var(--muted); }
+.faint { color:var(--faint); }
+.small { font-size:11px; }
+.mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+.row { display:flex; align-items:center; gap:10px; }
+.wrap { flex-wrap:wrap; }
+.between { justify-content:space-between; }
+.vstart { align-items:flex-start; }
+.actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.btn { min-height:33px; border:1px solid var(--line2); border-radius:8px; background:var(--surface); color:var(--text); padding:6px 12px; font-weight:600; box-shadow:var(--shadow); }
+.btn.primary { border-color:#1b4ed8; background:#1b4ed8; color:white; }
+.btn.quiet { border-color:transparent; background:var(--subtle); box-shadow:none; }
+.iconbtn { display:grid; place-items:center; width:32px; height:32px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--muted); }
+.badge { display:inline-flex; align-items:center; gap:5px; border-radius:6px; padding:4px 7px; font-size:10px; line-height:1.1; font-weight:700; white-space:nowrap; background:var(--subtle); color:var(--muted); }
+.badge.green { background:var(--greenwash); color:var(--green); }
+.badge.blue { background:var(--bluewash); color:var(--blue); }
+.badge.amber { background:var(--amberwash); color:var(--amber); }
+.badge.red { background:var(--redwash); color:var(--red); }
+.dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
+.grid { display:grid; gap:14px; }
+.grid.four { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.grid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.grid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.card { min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); }
+.card.pad { padding:17px; }
+.cardhead { padding:16px 18px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.cardbody { padding:0 18px 18px; }
+.metric { padding:16px; display:flex; flex-direction:column; gap:8px; min-height:111px; }
+.metric .value { font-size:24px; line-height:1.1; font-weight:700; letter-spacing:-.04em; }
+.metric .label { color:var(--muted); font-size:11px; font-weight:600; }
+.metric .foot { color:var(--faint); font-size:11px; }
+.sectiongap { margin-top:14px; }
+.pathmap { display:flex; align-items:center; gap:10px; margin-top:20px; min-height:175px; }
+.pathnode { flex:1; min-width:0; border:1px solid var(--line); border-radius:10px; padding:13px; background:var(--page); }
+.pathnode.mainnode { background:var(--bluewash); border-color:var(--blue); }
+.pathnode strong { display:block; margin-top:7px; font-size:13px; }
+.pathnode .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.connector { flex:0 0 32px; border-top:2px dashed var(--line2); }
+.routecards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.routecard { min-width:0; border:1px solid var(--line); border-radius:9px; padding:12px; background:var(--page); }
+.routecard strong { display:block; margin:6px 0 3px; }
+.routecard .latency { color:var(--green); font-size:12px; font-weight:700; }
+.spark { display:flex; align-items:end; gap:3px; height:32px; margin-top:9px; }
+.spark i { display:block; width:7px; border-radius:3px 3px 0 0; background:#b8cdfd; }
+.spark i:nth-child(3n) { background:#6795f7; }
+.tablewrap { overflow:auto; }
+table { border-collapse:collapse; width:100%; white-space:nowrap; }
+th,td { padding:11px 15px; text-align:left; border-top:1px solid var(--line); }
+th { font-size:10px; color:var(--faint); font-weight:700; text-transform:uppercase; letter-spacing:.055em; background:var(--page); }
+td { font-size:12px; }
+tbody tr:hover { background:var(--hover); }
+.right { text-align:right; }
+.page { display:none; }
+.page.on { display:block; }
+.bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+.field { display:flex; flex-direction:column; gap:6px; color:var(--muted); font-size:11px; font-weight:700; }
+.field select,.field input { min-height:34px; min-width:160px; padding:6px 10px; border:1px solid var(--line2); border-radius:8px; color:var(--text); background:var(--surface); }
+.formgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.formgrid .field select,.formgrid .field input { width:100%; }
+.listitem { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 0; border-top:1px solid var(--line); }
+.listitem:first-child { border-top:0; }
+.stack { display:flex; flex-direction:column; gap:12px; }
+.toggle { width:34px; height:19px; border-radius:20px; background:#1b4ed8; position:relative; }
+.toggle:after { content:""; position:absolute; right:3px; top:3px; height:13px; width:13px; border-radius:50%; background:white; }
+.toggle.off { background:var(--line2); }
+.toggle.off:after { right:auto; left:3px; }
+.preview-note { margin-top:18px; padding:12px 14px; border:1px dashed var(--line2); border-radius:9px; color:var(--muted); background:var(--page); font-size:11px; }
+.toast { position:fixed; right:20px; bottom:20px; z-index:20; border-radius:9px; padding:10px 13px; background:var(--text); color:var(--surface); box-shadow:0 9px 28px rgba(0,0,0,.2); opacity:0; transform:translateY(8px); pointer-events:none; transition:.2s; }
+.toast.show { opacity:1; transform:translateY(0); }
+footer { margin-top:25px; color:var(--faint); font-size:10px; }
+@media(max-width:1100px) { .grid.four{grid-template-columns:repeat(2,minmax(0,1fr))} .routecards{grid-template-columns:1fr} .pathmap{min-height:0} }
+@media(max-width:750px) {
+  .shell{display:block} .rail{position:fixed; z-index:10; top:auto; bottom:0; left:0; right:0; height:58px; flex-direction:row; justify-content:space-around; border-right:0; border-top:1px solid var(--line); padding:5px 4px; overflow:auto; gap:0}
+  .rail button{min-width:46px; height:46px; gap:2px; flex:1} .rail svg{width:17px;height:17px} .rail .label{display:block;font-size:8px;font-weight:600;white-space:nowrap} .rail .gap,.rail button:hover:after{display:none}
+  .top{padding:0 12px} .topmeta .desktop{display:none} .brand{font-size:12px} main{padding:22px 14px 90px} .heading{display:block} .heading .actions{margin-top:12px} h1{font-size:23px}
+  .grid.two,.grid.three{grid-template-columns:1fr} .pathmap{display:grid;grid-template-columns:1fr}.connector{height:12px;width:2px;border-left:2px dashed var(--line2);border-top:0;margin:auto}
+}
+@media(max-width:440px){.grid.four{grid-template-columns:1fr 1fr;gap:8px}.metric{padding:11px;min-height:94px}.metric .value{font-size:20px}.topmeta .status{display:none}.formgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="overview" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 20 5v6c0 5-3 8.5-8 11-5-2.5-8-6-8-11V5z"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="proxy" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 11 17 6M7 13l10 5"/></symbol>
+  <symbol id="tor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="groups" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 11v2h5.5m5.5-2v2H12v2"/></symbol>
+  <symbol id="routes" viewBox="0 0 24 24"><path d="M3 6h10a4 4 0 0 1 4 4v8"/><path d="M3 18h7a4 4 0 0 0 4-4V9"/><path d="m14 16 3 3 3-3"/></symbol>
+  <symbol id="devices" viewBox="0 0 24 24"><rect x="2.5" y="4" width="14" height="11" rx="1"/><path d="M7 19h5M9.5 15v4"/><rect x="18" y="7" width="4" height="12" rx="1"/></symbol>
+  <symbol id="tail" viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="12" cy="20" r="2"/><path d="m10.5 5.5-5 5m7 8 5-5m-12 0 5 5m7-8-5-5"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></symbol>
+</svg>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="mark">B/V</span><span>Blank VPN &amp; Proxy</span></div>
+    <span class="badge blue">LOOKOUT-INSPIRED CONCEPT</span>
+    <div class="topspacer"></div>
+    <div class="topmeta"><span class="badge amber status">SAMPLE DATA</span><span class="desktop">Visual preview · no router connection</span><button class="iconbtn" id="theme" type="button" title="Switch light/dark theme" aria-label="Switch light/dark theme">◐</button></div>
+  </header>
+  <div class="shell">
+    <nav class="rail" aria-label="Concept pages">
+      <button class="on" type="button" data-open="overview-page" data-tip="Overview"><svg><use href="#overview"/></svg><span class="label">Home</span></button>
+      <button type="button" data-open="vpn-page" data-tip="VPN Login"><svg><use href="#shield"/></svg><span class="label">VPN</span></button>
+      <button type="button" data-open="proxy-page" data-tip="Proxy Login"><svg><use href="#proxy"/></svg><span class="label">Proxy</span></button>
+      <button type="button" data-open="tor-page" data-tip="TOR Login"><svg><use href="#tor"/></svg><span class="label">Tor</span></button>
+      <button type="button" data-open="groups-page" data-tip="Group Lists"><svg><use href="#groups"/></svg><span class="label">Groups</span></button>
+      <button type="button" data-open="multipath-page" data-tip="Multi-Path Settings"><svg><use href="#routes"/></svg><span class="label">Paths</span></button>
+      <button type="button" data-open="local-page" data-tip="Local Network"><svg><use href="#devices"/></svg><span class="label">Local</span></button>
+      <button type="button" data-open="tailscale-page" data-tip="Tailscale Network"><svg><use href="#tail"/></svg><span class="label">Tail</span></button>
+      <span class="gap"></span>
+      <button type="button" data-open="system-page" data-tip="System Settings"><svg><use href="#settings"/></svg><span class="label">System</span></button>
+    </nav>
+    <main>
+      <section class="page on" id="overview-page">
+        <div class="eyebrow">Visual concept / Overview</div>
+        <div class="heading"><div><h1>Network at a glance</h1><p class="lead">A quieter way to see where Blank VPN is sending traffic.</p></div><div class="actions"><span class="badge green"><span class="dot"></span> All paths healthy</span><button class="btn" data-demo-action="Refresh" type="button">Refresh</button></div></div>
+        <div class="grid four">
+          <div class="card metric"><div class="label">LOCAL NETWORK</div><div class="value">Protected</div><div class="foot">Illustrative whole-network policy</div></div>
+          <div class="card metric"><div class="label">ACTIVE VPN PATHS</div><div class="value">3</div><div class="foot">United Kingdom · Canada · Direct</div></div>
+          <div class="card metric"><div class="label">MULTI-PATH LISTS</div><div class="value">8</div><div class="foot">4 managed · 4 custom</div></div>
+          <div class="card metric"><div class="label">ROUTED DEVICES</div><div class="value">12</div><div class="foot">10 local · 2 Tailscale</div></div>
+        </div>
+        <div class="grid two sectiongap">
+          <div class="card"><div class="cardhead"><div><h2>Routing map</h2><p class="small faint">Blank VPN remains the routing engine</p></div><span class="badge blue">LIVE VIEW CONCEPT</span></div><div class="cardbody"><div class="pathmap"><div class="pathnode"><span class="badge">DEVICES</span><strong>Local + Tailscale</strong><div class="small faint">12 assigned clients</div></div><span class="connector"></span><div class="pathnode mainnode"><span class="badge blue">POLICY</span><strong>Blank VPN</strong><div class="small muted">Whole-Network + Multi-Path</div></div><span class="connector"></span><div class="pathnode"><span class="badge green">EXITS</span><strong>VPN · Proxy · Direct</strong><div class="small faint">3 healthy destinations</div></div></div><div class="preview-note">The connecting lines and counts are illustrative. This page does not inspect or change your network.</div></div></div>
+          <div class="card"><div class="cardhead"><div><h2>Connection paths</h2><p class="small faint">Status is presented without changing how paths work</p></div><button class="btn quiet" data-demo-action="View all paths" type="button">View all</button></div><div class="cardbody"><div class="routecards">
+            <div class="routecard"><span class="badge green"><span class="dot"></span> Connected</span><strong>United Kingdom</strong><div class="small faint">VPN · London</div><div class="latency">42 ms</div><div class="spark"><i style="height:38%"></i><i style="height:65%"></i><i style="height:44%"></i><i style="height:82%"></i><i style="height:58%"></i><i style="height:72%"></i><i style="height:51%"></i></div></div>
+            <div class="routecard"><span class="badge green"><span class="dot"></span> Connected</span><strong>Canada</strong><div class="small faint">VPN · Toronto</div><div class="latency">18 ms</div><div class="spark"><i style="height:54%"></i><i style="height:41%"></i><i style="height:59%"></i><i style="height:68%"></i><i style="height:53%"></i><i style="height:64%"></i><i style="height:47%"></i></div></div>
+            <div class="routecard"><span class="badge blue">Available</span><strong>Direct</strong><div class="small faint">No VPN exit</div><div class="latency">8 ms</div><div class="spark"><i style="height:34%"></i><i style="height:41%"></i><i style="height:30%"></i><i style="height:50%"></i><i style="height:35%"></i><i style="height:44%"></i><i style="height:38%"></i></div></div>
+          </div></div></div>
+        </div>
+        <div class="card sectiongap"><div class="cardhead"><div><h2>Recent routing decisions</h2><p class="small faint">Example destinations to show the visual treatment</p></div><span class="badge">Last few minutes</span></div><div class="tablewrap"><table><thead><tr><th>Service</th><th>Rule</th><th>Destination</th><th>Status</th><th class="right">Checked</th></tr></thead><tbody><tr><td>Streaming example</td><td>Multi-Path list</td><td>United Kingdom</td><td><span class="badge green">Routed</span></td><td class="right faint">Just now</td></tr><tr><td>Messaging example</td><td>Default connection</td><td>Canada</td><td><span class="badge green">Routed</span></td><td class="right faint">1 min ago</td></tr><tr><td>Local service</td><td>Local bypass</td><td>Direct</td><td><span class="badge blue">Direct</span></td><td class="right faint">2 min ago</td></tr></tbody></table></div></div>
+      </section>
+
+      <section class="page" id="vpn-page">
+        <div class="eyebrow">Connection setup</div><div class="heading"><div><h1>VPN Login</h1><p class="lead">The existing provider flow in a Lookout-inspired card layout.</p></div><div class="actions"><button class="btn" data-demo-action="Choose routing" type="button">Choose routing</button><button class="btn primary" data-demo-action="Add server" type="button">Add server</button></div></div>
+        <div class="grid two"><div class="card pad"><div class="row between"><h2>VPN Service</h2><span class="badge blue">STEP 1</span></div><p class="muted sectiongap">Choose a provider, sign in, then add a server to your saved list.</p><div class="formgrid sectiongap"><label class="field">VPN service<select><option>Mullvad</option><option>NordVPN</option><option>Proton VPN</option><option>OpenVPN</option><option>Other VPN</option></select></label><label class="field">Country<select><option>United Kingdom</option><option>Canada</option><option>Automatic</option></select></label><label class="field">City<select><option>London</option><option>Any city</option></select></label></div><div class="actions sectiongap"><button class="btn" data-demo-action="Test connection" type="button">Test connection</button><button class="btn primary" data-demo-action="Save server" type="button">Save server</button></div><div class="preview-note">Provider details and controls are sample visuals. No login or tunnel is created.</div></div><div class="card pad"><div class="row between"><h2>Selected connection</h2><span class="badge green"><span class="dot"></span> Ready</span></div><div class="sectiongap stack"><div class="listitem"><span class="muted">Provider</span><strong>Mullvad</strong></div><div class="listitem"><span class="muted">Location</span><strong>London, United Kingdom</strong></div><div class="listitem"><span class="muted">Protocol</span><strong>WireGuard</strong></div><div class="listitem"><span class="muted">Last test</span><strong>42 ms</strong></div></div></div></div>
+        <div class="card sectiongap"><div class="cardhead"><div><h2>VPN Servers</h2><p class="small faint">Saved servers in the same table style as the overview</p></div><div class="actions"><button class="btn" data-demo-action="Test all VPN servers" type="button">Test All</button><button class="btn" data-demo-action="Test and sort VPN servers" type="button">Test &amp; Sort</button></div></div><div class="tablewrap"><table><thead><tr><th>Name</th><th>Provider</th><th>Location</th><th>Status</th><th class="right">Latency</th></tr></thead><tbody><tr><td><strong>United Kingdom</strong></td><td>Mullvad</td><td>London</td><td><span class="badge green">Connected</span></td><td class="right">42 ms</td></tr><tr><td><strong>Canada</strong></td><td>Proton VPN</td><td>Toronto</td><td><span class="badge green">Connected</span></td><td class="right">18 ms</td></tr><tr><td><strong>Backup path</strong></td><td>Other VPN</td><td>Automatic</td><td><span class="badge amber">Standby</span></td><td class="right">—</td></tr></tbody></table></div></div>
+      </section>
+
+      <section class="page" id="proxy-page"><div class="eyebrow">Connection setup</div><div class="heading"><div><h1>Proxy Login</h1><p class="lead">Proxy inventory and core status, shown with quieter hierarchy.</p></div><div class="actions"><button class="btn primary" data-demo-action="Import proxies" type="button">Import proxies</button></div></div><div class="grid three"><div class="card metric"><div class="label">SAVED PROXIES</div><div class="value">6</div><div class="foot">2 active · 4 available</div></div><div class="card metric"><div class="label">SUBSCRIPTIONS</div><div class="value">2</div><div class="foot">Last refreshed today</div></div><div class="card metric"><div class="label">PROXY CORES</div><div class="value">Ready</div><div class="foot">Mihomo · Xray · sing-box</div></div></div><div class="card sectiongap"><div class="cardhead"><h2>Proxy Servers</h2><div class="actions"><button class="btn" data-demo-action="Test all proxies" type="button">Test All</button><button class="btn" data-demo-action="Test and sort proxies" type="button">Test &amp; Sort</button></div></div><div class="tablewrap"><table><thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Status</th><th class="right">Last test</th></tr></thead><tbody><tr><td>Streaming proxy</td><td>SOCKS5</td><td class="mono">example.invalid:1080</td><td><span class="badge green">Ready</span></td><td class="right">36 ms</td></tr><tr><td>Backup proxy</td><td>HTTPS</td><td class="mono">backup.invalid:443</td><td><span class="badge amber">Standby</span></td><td class="right">—</td></tr></tbody></table></div></div></section>
+
+      <section class="page" id="tor-page"><div class="eyebrow">Connection setup</div><div class="heading"><div><h1>TOR Login</h1><p class="lead">One switch, clear connection status, and distinct local and Tailscale endpoints.</p></div><div class="actions"><button class="btn" data-demo-action="Check Tor connection" type="button">Check Connection</button></div></div><div class="grid three"><div class="card pad"><div class="row between"><h2>Tor connection</h2><span class="toggle"></span></div><p class="muted sectiongap">Enable Tor and choose an exit country. Sample bootstrap: 100%.</p><div class="sectiongap"><span class="badge green"><span class="dot"></span> Exit ready</span></div></div><div class="card pad"><h2>Local Wi-Fi SOCKS5</h2><p class="muted sectiongap">Endpoint appears here when available on the local network.</p><div class="preview-note mono">192.0.2.1:9050 · example</div></div><div class="card pad"><h2>Tailscale SOCKS5</h2><p class="muted sectiongap">A separate address for tailnet clients.</p><div class="preview-note mono">100.64.0.10:19050 · example</div></div></div></section>
+
+      <section class="page" id="groups-page"><div class="eyebrow">Failover and ordering</div><div class="heading"><div><h1>Group Lists</h1><p class="lead">VPN and proxy sources grouped into one ordered destination.</p></div><div class="actions"><button class="btn primary" data-demo-action="Save group" type="button">Save group</button></div></div><div class="grid three"><div class="card pad"><h2>VPN Servers</h2><div class="sectiongap listitem"><span>United Kingdom</span><span class="badge green">Ready</span></div><div class="listitem"><span>Canada</span><span class="badge green">Ready</span></div><div class="listitem"><span>Backup path</span><span class="badge amber">Standby</span></div></div><div class="card pad"><h2>Proxy Servers</h2><div class="sectiongap listitem"><span>Streaming proxy</span><span class="badge green">Ready</span></div><div class="listitem"><span>Backup proxy</span><span class="badge amber">Standby</span></div></div><div class="card pad"><div class="row between"><h2>British Streaming</h2><span class="badge blue">GROUP</span></div><div class="sectiongap listitem"><span>1 · United Kingdom</span><span class="faint">VPN</span></div><div class="listitem"><span>2 · Streaming proxy</span><span class="faint">Proxy</span></div><div class="listitem"><span>3 · Backup path</span><span class="faint">VPN</span></div><div class="actions sectiongap"><button class="btn" data-demo-action="Add selected servers" type="button">Add selected servers</button><button class="btn" data-demo-action="Test group" type="button">Test</button></div></div></div></section>
+
+      <section class="page" id="multipath-page"><div class="eyebrow">Destination rules</div><div class="heading"><div><h1>Multi-Path Settings</h1><p class="lead">Managed and custom lists with legible destinations and status.</p></div><div class="actions"><button class="btn primary" data-demo-action="Add Multi-Path list" type="button">Add list</button></div></div><div class="card"><div class="cardhead"><h2>Saved Multi-Path lists</h2><span class="badge">8 total</span></div><div class="tablewrap"><table><thead><tr><th>List</th><th>Kind</th><th>Destination</th><th>Rules</th><th>Status</th></tr></thead><tbody><tr><td>China Rules</td><td>Managed</td><td>Direct</td><td>45,000</td><td><span class="badge green">Current</span></td></tr><tr><td>Youtube + (TV &amp; Music)</td><td>Managed</td><td>Canada</td><td>78</td><td><span class="badge green">Current</span></td></tr><tr><td>Apple</td><td>Managed</td><td>Direct</td><td>26</td><td><span class="badge green">Current</span></td></tr><tr><td>Google</td><td>Managed</td><td>Canada</td><td>1,209</td><td><span class="badge green">Current</span></td></tr><tr><td>British Streaming</td><td>Custom</td><td>British Streaming group</td><td>12</td><td><span class="badge blue">Custom</span></td></tr></tbody></table></div></div></section>
+
+      <section class="page" id="local-page"><div class="eyebrow">Client routing</div><div class="heading"><div><h1>Local Network</h1><p class="lead">Whole-network policy and device assignments in one glance.</p></div><div class="actions"><button class="btn primary" data-demo-action="Save local network" type="button">Save changes</button></div></div><div class="grid three"><div class="card metric"><div class="label">ROUTING COVERAGE</div><div class="value">Whole-Network</div><div class="foot">Illustrative setting</div></div><div class="card metric"><div class="label">DEFAULT CONNECTION</div><div class="value">Canada</div><div class="foot">VPN path</div></div><div class="card metric"><div class="label">KILL SWITCH</div><div class="value">On</div><div class="foot">Sample fail-closed state</div></div></div><div class="card sectiongap"><div class="cardhead"><h2>Device assignments</h2><span class="badge">Sample clients</span></div><div class="tablewrap"><table><thead><tr><th>Device</th><th>Assigned path</th><th>Backup</th><th>Status</th></tr></thead><tbody><tr><td>Living room TV</td><td>British Streaming</td><td>Canada</td><td><span class="badge green">Protected</span></td></tr><tr><td>Work laptop</td><td>Canada</td><td>Block</td><td><span class="badge green">Protected</span></td></tr><tr><td>Game console</td><td>Direct</td><td>—</td><td><span class="badge blue">Direct</span></td></tr></tbody></table></div></div></section>
+
+      <section class="page" id="tailscale-page"><div class="eyebrow">Remote clients</div><div class="heading"><div><h1>Tailscale Network</h1><p class="lead">Tailnet routing uses the same card and table language as local devices.</p></div><div class="actions"><button class="btn primary" data-demo-action="Save Tailscale network" type="button">Save changes</button></div></div><div class="grid three"><div class="card metric"><div class="label">TAILSCALE</div><div class="value">Connected</div><div class="foot">Illustrative status</div></div><div class="card metric"><div class="label">ROUTED PEERS</div><div class="value">2</div><div class="foot">Individual assignment</div></div><div class="card metric"><div class="label">DEFAULT PATH</div><div class="value">Canada</div><div class="foot">VPN path</div></div></div><div class="card sectiongap"><div class="cardhead"><h2>Tailnet peers</h2><span class="badge">Sample clients</span></div><div class="tablewrap"><table><thead><tr><th>Peer</th><th>Route</th><th>Backup</th><th>Status</th></tr></thead><tbody><tr><td>Travel laptop</td><td>Canada</td><td>Block</td><td><span class="badge green">Protected</span></td></tr><tr><td>Phone</td><td>United Kingdom</td><td>Direct</td><td><span class="badge green">Protected</span></td></tr></tbody></table></div></div></section>
+
+      <section class="page" id="system-page"><div class="eyebrow">Maintenance</div><div class="heading"><div><h1>System Settings</h1><p class="lead">Backups, updates, and appearance as direct, readable panels.</p></div></div><div class="grid two"><div class="card pad"><div class="row between"><h2>Backup &amp; Restore</h2><span class="badge blue">PRIVATE DATA</span></div><p class="muted sectiongap">Export settings to a local file or restore an earlier backup.</p><div class="actions sectiongap"><button class="btn primary" data-demo-action="Download backup" type="button">Download backup</button><button class="btn" data-demo-action="Restore backup" type="button">Restore backup</button></div></div><div class="card pad"><div class="row between"><h2>Package Updates</h2><span class="badge green">Current</span></div><p class="muted sectiongap">Show app and core versions together, with update history.</p><div class="actions sectiongap"><button class="btn" data-demo-action="Check for updates" type="button">Check for updates</button></div></div></div><div class="card pad sectiongap"><div class="row between"><div><h2>Appearance</h2><p class="muted sectiongap">This preview supports a light and dark concept. Use the ◐ button in the header.</p></div><span class="badge">VISUAL ONLY</span></div></div></section>
+
+      <footer>Standalone visual concept for Blank VPN &amp; Proxy. Sample data only; no router API, account, routing, DNS, or ad-blocking actions. Visual language inspired by <a href="https://github.com/TheRohit/lookout" target="_blank" rel="noopener noreferrer">lookout by Rohit Meshram</a>. This is an independent mockup, not the lookout project.</footer>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  var nav = document.querySelectorAll('[data-open]');
+  var pages = document.querySelectorAll('.page');
+  var toast = document.getElementById('toast');
+  var toastTimer;
+  function showToast(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2700);
+  }
+  nav.forEach(function (button) {
+    button.addEventListener('click', function () {
+      var target = button.getAttribute('data-open');
+      nav.forEach(function (item) { item.classList.toggle('on', item === button); });
+      pages.forEach(function (page) { page.classList.toggle('on', page.id === target); });
+      window.scrollTo({ top:0, behavior:'instant' });
+    });
+  });
+  document.getElementById('theme').addEventListener('click', function () {
+    var root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+  document.querySelectorAll('[data-demo-action]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      showToast('Visual preview only — ' + button.getAttribute('data-demo-action') + ' does not change your router.');
+    });
+  });
+})();
+</script>
+</body>
+</html>

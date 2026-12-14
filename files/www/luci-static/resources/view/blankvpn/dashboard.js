@@ -195,10 +195,10 @@ return view.extend({
 		this.banner = el('div', { class: 'bv-message', role: 'status', 'aria-live': 'polite' });
 		try { this.appearance = window.localStorage.getItem('blankvpn-appearance') || 'system'; }
 		catch (_) { this.appearance = 'system'; }
-		if (!['system', 'day', 'night'].includes(this.appearance)) this.appearance = 'system';
+		if (!['system', 'day', 'night', 'lookout'].includes(this.appearance)) this.appearance = 'system';
 		this.nav = el('nav', { class: 'bv-tabs', 'aria-label': 'Blank VPN & Proxy pages' });
 		this.content = el('div', {});
-		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance },
+		this.base = el('div', { class: 'blankvpn', 'data-appearance': this.appearance === 'lookout' ? 'system' : this.appearance },
 			el('div', { class: 'bv-head' }, el('h2', {}, 'Blank VPN & Proxy ',
 				this.routerAddress = el('span', { class: 'bv-router-address' }))),
 			this.write && window.location.protocol === 'http:' && el('p', {}, 'Your LuCI session uses plain HTTP. Use HTTPS when entering account credentials or downloading private settings.'),
@@ -1700,15 +1700,24 @@ return view.extend({
 		return panel;
 	},
 	systemPage: function() {
-		const appearance = select([['system', 'System theme'], ['day', 'Day'], ['night', 'Night']], this.appearance);
+		const appearance = select([['system', 'System theme'], ['day', 'Day'], ['night', 'Night'],
+			['lookout', 'Lookout visual preview (sample data)']], this.appearance);
 		appearance.onchange = () => {
 			this.appearance = appearance.value;
-			this.base.setAttribute('data-appearance', appearance.value);
+			this.base.setAttribute('data-appearance', appearance.value === 'lookout' ? 'system' : appearance.value);
 			try { window.localStorage.setItem('blankvpn-appearance', appearance.value); } catch (_) { /* Browser storage may be disabled. */ }
+			this.redraw();
 		};
-		return el('div', {}, section('System Settings', field('Appearance', appearance),
+		const previewUrl = L.resource('blankvpn/lookout-preview.html');
+		const preview = this.appearance === 'lookout' && el('div', { class: 'bv-lookout-preview' },
+			el('p', {}, 'This visual preview uses sample data. Its controls cannot change routing, DNS, or this router. Choose another Appearance option to return to Blank VPN.'),
+			el('p', {}, el('a', { href: previewUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open the preview in a full window')),
+			el('iframe', { src: previewUrl, title: 'Blank VPN Lookout-inspired visual preview',
+				sandbox: 'allow-scripts', loading: 'lazy' }));
+		return el('div', {}, section('System Settings', field('Appearance', appearance), preview,
 			el('p', { class: 'bv-help' }, 'Package version ' + (this.data.version || 'unknown'))),
-			this.updatePanel(), this.write && section('Back up and restore', el('p', {}, 'Restore on the router that created the backup. Disable routing before restoring.'),
+			this.appearance !== 'lookout' && this.updatePanel(),
+			this.appearance !== 'lookout' && this.write && section('Back up and restore', el('p', {}, 'Restore on the router that created the backup. Disable routing before restoring.'),
 				this.backupPanel(false), this.backupPanel(true)));
 	}
 });
