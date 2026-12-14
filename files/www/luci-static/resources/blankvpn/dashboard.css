@@ -157,8 +157,8 @@
 .blankvpn .bv-head { display:flex; align-items:center; gap:.75rem 1.5rem; min-width:0; }
 .blankvpn .bv-head h2 { flex:1 1 18rem; min-width:0; }
 .blankvpn .bv-head-actions { display:flex; flex:0 0 auto; align-items:center; gap:.6rem; }
-.blankvpn .bv-tabs { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
-.blankvpn .bv-tabs button { flex:0 0 auto; white-space:nowrap; min-height:2.8rem; }
+.blankvpn .bv-tabs { display:flex; flex-wrap:wrap; overflow:visible; }
+.blankvpn .bv-tabs button { flex:0 0 auto; min-height:2.8rem; }
 .blankvpn section > :last-child, .blankvpn details > :last-child { margin-bottom:0; }
 .blankvpn section p, .blankvpn details p { line-height:1.55; }
 .blankvpn .bv-provider-body > * + *, .blankvpn section > * + * { margin-top:.9rem; }
@@ -220,17 +220,23 @@
 .blankvpn .bv-panel-disclosure > summary { padding:.4rem 0; font-weight:700; text-decoration:underline; }
 .blankvpn .bv-panel-disclosure[open] > summary { margin-bottom:.8rem; border-bottom:1px solid var(--bv-line); }
 .blankvpn .bv-import-body { padding:.2rem 0 .6rem; }
-/* Match the compact heading and card rhythm of the OPNsense dashboard. */
-.blankvpn { padding:clamp(.9rem,1.7vw,1.5rem); }
-.blankvpn .bv-head { min-height:0; margin:0 0 .35rem; padding:0; }
+.blankvpn .bv-tor-endpoints { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.blankvpn .bv-tor-endpoints section { margin:0; }
+@media (max-width:700px) { .blankvpn .bv-tor-endpoints { grid-template-columns:minmax(0,1fr); } }
+.blankvpn .bv-group-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.blankvpn .bv-group-columns section { margin:0; }
+.blankvpn .bv-group-columns section h3 { font-size:1.05em; }
+.blankvpn .bv-group-source { display:grid; gap:.35rem; max-height:24rem; overflow:auto; }
+.blankvpn .bv-group-source label { display:block; overflow-wrap:anywhere; }
+@media (max-width:900px) { .blankvpn .bv-group-columns { grid-template-columns:minmax(0,1fr); } }
+/* Use the OPNsense dashboard's title and card hierarchy inside LuCI. */
+.blankvpn .bv-head { margin:0 0 .35rem; }
 .blankvpn .bv-head h2 {
   display:block; margin:0; padding:0; border:0; background:transparent;
-  box-shadow:none; font-size:1.45rem; font-weight:700; line-height:1.3;
-  letter-spacing:-.025em;
+  box-shadow:none; font-size:clamp(1.9rem,3vw,2.55rem); font-weight:720; line-height:1.25;
+  letter-spacing:-.045em;
 }
-.blankvpn .bv-tabs { margin:.35rem 0 .85rem; }
-.blankvpn section { padding:1rem; margin-bottom:.8rem; }
-.blankvpn section h3 { font-size:1.08rem; margin-bottom:.55rem; }
+.blankvpn section h3 { font-size:1.35rem; margin-bottom:.75rem; }
 .blankvpn .bv-grid { margin:.5rem 0; }
 .blankvpn .bv-provider-body { margin-top:.8rem; padding-top:.75rem; }
 @media (max-width:700px) {
