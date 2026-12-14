@@ -1061,10 +1061,14 @@ return view.extend({
 			if (!selected.size || !window.confirm('Remove all ' + selected.size + ' selected servers?')) return;
 			this.mutate('server_delete_many', { ids: [...selected] }, 'Selected servers removed.');
 		};
-		const start = async () => {
-			if (this.bulk || !matching.length || this.working) return;
-			const rows = [...matching], job = { cancel: false };
-			this.bulk = job; let tested = 0, failed = 0; redraw();
+		const start = async sort => {
+			if (this.bulk || this.working) return;
+			const rows = (this.data.servers || []).filter(s => s.kind === kind);
+			if (!rows.length) return;
+			const job = { cancel: false, kind, sort };
+			this.bulk = job; let tested = 0, failed = 0;
+			ordered = false;
+			redraw();
 			try {
 				let next = 0;
 				const worker = async () => {
@@ -1085,7 +1089,10 @@ return view.extend({
 					}
 				};
 				await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
-				count.textContent = tested + ' tested, ' + failed + ' failed.';
+				if (sort && !job.cancel) { ordered = true; pager[kind] = 0; }
+				count.textContent = (job.cancel ? 'Stopped after ' : sort ? 'Sorted ' : 'Tested ') +
+					tested + ' of ' + rows.length + ' servers. ' + failed + ' failed.' +
+					(job.cancel ? '' : sort ? ' Lowest latency first; failed tests last.' : ' Order unchanged.');
 			} finally { this.bulk = null; redraw(); }
 		};
 		const redraw = () => {
@@ -1095,9 +1102,15 @@ return view.extend({
 			if (ordered) servers.sort((a, b) => (this.testLatency[a.id] ?? Infinity) - (this.testLatency[b.id] ?? Infinity) ||
 				(a.name || a.id).localeCompare(b.name || b.id));
 			matching = servers;
+			const bulkButton = sort => {
+				const active = this.bulk?.kind === kind && this.bulk.sort === sort;
+				const control = button((active ? 'Stop ' : '') + (sort ? 'Test & Sort' : 'Test All'),
+					() => active ? (this.bulk.cancel = true) : start(sort));
+				control.disabled = Boolean(this.bulk && !active);
+				return control;
+			};
 			if (this.write && kind !== 'tor' && servers.length) batch.replaceChildren(
-				this.bulk ? button('Stop after current test', () => { this.bulk.cancel = true; }) : button('Test filtered servers', start),
-				button(ordered ? 'Use saved order' : 'Sort by latency', () => { ordered = !ordered; pager[kind] = 0; redraw(); }),
+				bulkButton(false), bulkButton(true),
 				button('Select all filtered', () => { for (const s of matching) selected.add(s.id); redraw(); }),
 				selected.size ? button('Clear selection', () => { selected.clear(); redraw(); }) : '',
 				selected.size ? button('Remove selected (' + selected.size + ')', removeSelected) : '',
