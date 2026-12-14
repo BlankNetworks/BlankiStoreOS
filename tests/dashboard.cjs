@@ -78,7 +78,9 @@ async function runChecks(source, localeSource) {
 				else state.servers.push({ id: 'tor', kind: 'tor', core: 'tor', name: args.name, enabled: args.enabled });
 				return { ok: true, id: 'tor' };
 			}
-			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false, local_host: '127.0.0.1', local_port: 45950 };
+			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false,
+				local_host: '127.0.0.1', local_port: 9050, lan_host: '192.168.1.1', lan_port: 9050,
+				tailnet: { installed: true, host: '100.101.102.103', port: 19050, message: 'Enabled · tailnet only' } };
 			if (name === 'list_destination') {
 				if (listOverlapFails) {
 					listOverlapFails = false;
@@ -271,18 +273,27 @@ async function runChecks(source, localeSource) {
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
 	click('TOR Login');
 	let torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
-	assert(torToggle && !torToggle.checked && button('Test Status').disabled, 'Tor controls are not simple or start enabled without a saved exit');
-	assert(root.textContent.includes('Tor updates') && !root.textContent.includes('Allow SOCKS connections from the LAN'),
-		'Tor page does not match upstream single-switch layout');
+	assert(torToggle && !torToggle.checked && button('Check Connection').disabled, 'Tor controls are not simple or start enabled without a saved exit');
+	assert(root.textContent.includes('Tor updates') && root.textContent.includes('Tor SOCKS5 access') &&
+		!root.textContent.includes('Allow SOCKS connections from the LAN'),
+		'Tor page does not match upstream single-switch and SOCKS layout');
 	assert(root.textContent.includes('Public Tor exit relay'), 'Tor exit hosting must remain on TOR Login');
 	torToggle.click(); await tick();
-	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
-	click('Test Status'); await tick();
-	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%'), 'Tor status check did not report bootstrap');
+	assert(calls.some(c => c.name === 'proxy_tor' && c.args.enabled === true) &&
+		state.servers.find(s => s.kind === 'tor')?.enabled === true, 'Enable Tor did not save');
+	click('Refresh status'); await tick();
+	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%') &&
+		Array.from(root.querySelectorAll('input[readonly]')).some(input => input.value === '192.168.1.1') &&
+		Array.from(root.querySelectorAll('input[readonly]')).some(input => input.value === '100.101.102.103'),
+		'Tor status must show bootstrap and separate LAN/Tailscale SOCKS endpoints');
 	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
 	torToggle.click(); await tick();
 	assert(state.servers.find(s => s.kind === 'tor').enabled === false, 'Disabling Tor did not preserve the saved exit');
 	click('VPN Login');
+	click('Group Lists');
+	assert(root.querySelector('.bv-group-columns')?.children.length === 3 &&
+		root.textContent.includes('VPN Servers') && root.textContent.includes('Proxy Servers') &&
+		root.textContent.includes('Add selected servers'), 'Group editor must use the OPNsense three-column layout');
 	click('Proxy Login');
 	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
 	const proxyActions = Array.from(root.querySelector('tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.textContent);
@@ -313,13 +324,21 @@ async function runChecks(source, localeSource) {
 	assert(root.textContent.includes('Error · Router test unavailable'), 'Proxy API error was misreported as a failed exit');
 	proxyApiError = false;
 	search.value = 'Server 102'; search.oninput();
+	const savedServers = state.servers.slice();
+	state.servers.splice(0, state.servers.length, ...savedServers.filter(s => s.kind !== 'proxy' ||
+		/^Server 102(?:\d)?$/.test(s.name || '')));
+	search.oninput();
+	search.value = 'no matching server'; search.oninput();
+	assert(button('Test All') && button('Test & Sort'), 'A search must not hide whole-catalog tests');
+	search.value = 'Server 102'; search.oninput();
 	bulkErrorId = 'p1024';
 	const beforeBatch = calls.length;
-	click('Test filtered servers');
+	assert(button('Test All') && button('Test & Sort'), 'Bulk test actions differ from OPNsense');
+	click('Test All');
 	await new Promise(resolve => setTimeout(resolve, 100));
 	const batchCalls = calls.slice(beforeBatch).filter(call => call.name === 'server_test');
 	assert(batchCalls.length === 11 && peakServerTests === 4 &&
-		root.textContent.includes('11 tested, 1 failed.') &&
+		root.textContent.includes('Tested 11 of 11 servers. 10 passed · 0 failed · 1 unverified. Order unchanged.') &&
 		batchCalls.some(call => call.args.id === 'p1029') &&
 		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1024') &&
 			row.textContent.includes('Error · Router test unavailable')) &&
@@ -327,6 +346,11 @@ async function runChecks(source, localeSource) {
 			row.textContent.includes('42 ms')),
 		'One server error must not affect later results in a four-request batch.');
 	bulkErrorId = '';
+	click('Test & Sort');
+	await new Promise(resolve => setTimeout(resolve, 100));
+	assert(root.textContent.includes('Sorted 11 of 11 servers. 11 passed · 0 failed. Lowest latency first; failed tests last.'),
+		'Test & Sort did not complete with latency ordering');
+	state.servers.splice(0, state.servers.length, ...savedServers);
 	click('Multi-Path Settings');
 	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
 	assert(listHeadings.indexOf('Add Multi-Path list') < listHeadings.indexOf('Saved Multi-Path lists'),
@@ -428,6 +452,20 @@ async function runChecks(source, localeSource) {
 	assert(root.textContent.includes('BlankNetworks/BlankiStoreOS release') &&
 		!root.textContent.includes('BlankNetworks/OPNSenseBlankVPN main'),
 		'System Settings must show package updates without duplicating China Rules');
+	let appearancePreview = labeled('Appearance');
+	assert(Array.from(appearancePreview.options).some(option => option.value === 'lookout') &&
+		!root.querySelector('.bv-lookout-preview'), 'Lookout preview must be opt-in from Appearance');
+	appearancePreview.value = 'lookout'; appearancePreview.onchange();
+	assert(root.querySelector('.bv-lookout-preview iframe')?.getAttribute('sandbox') === 'allow-scripts' &&
+		root.querySelector('.bv-lookout-preview iframe')?.getAttribute('src') ===
+			'blankvpn/lookout-preview.html' &&
+		root.textContent.includes('sample data') && !root.textContent.includes('Back up and restore') &&
+		window.localStorage.getItem('blankvpn-appearance') === 'lookout',
+		'Appearance must show the sandboxed sample-data preview');
+	appearancePreview = labeled('Appearance');
+	appearancePreview.value = 'system'; appearancePreview.onchange();
+	assert(!root.querySelector('.bv-lookout-preview') && root.textContent.includes('Package version fixture'),
+		'Leaving the visual preview must restore the working System Settings page');
 	assert(!buttons().some(b => b.textContent === 'Check Tor packages'), 'Tor updates still appear on System Settings');
 	click('TOR Login');
 	assert(root.textContent.includes('configured iStoreOS feeds'), 'Native Tor update source is not identified');
@@ -566,6 +604,9 @@ async function runChecks(source, localeSource) {
 		'China Rules snapshot must stay in Multi-Path');
 	const appearance = Array.from(chinese.querySelectorAll('label')).find(n => n.textContent.startsWith('外观'))?.querySelector('select');
 	assert(appearance, 'Chinese appearance control is missing');
+	assert(Array.from(appearance.options).some(option => option.value === 'lookout' &&
+		option.textContent === 'Lookout 视觉预览（示例数据）'),
+		'Chinese Appearance options must identify the sample-data preview');
 	appearance.value = 'night'; appearance.onchange();
 	assert(window.getComputedStyle(chinese).backgroundColor === 'rgb(16, 23, 37)', 'Night palette was not applied');
 	const actionButtons = Array.from(chinese.querySelectorAll('.bv-actions button')).filter(b => b.getClientRects().length);
