@@ -78,6 +78,10 @@ const zhCN = {
 	'Refresh update status': '刷新更新状态',
 	'Package': '软件包', 'Published': '已发布',
 	'Appearance': '外观', 'System theme': '跟随系统', 'Day': '日间', 'Night': '夜间',
+	'Lookout visual preview (sample data)': 'Lookout 视觉预览（示例数据）',
+	'This visual preview uses sample data. Its controls cannot change routing, DNS, or this router. Choose another Appearance option to return to Blank VPN.':
+		'此视觉预览使用示例数据，不能更改路由、DNS 或本路由器。选择其他外观选项即可返回 Blank VPN。',
+	'Open the preview in a full window': '在新窗口打开预览',
 	'Back up and restore': '备份与恢复', 'Download backup': '下载备份',
 	'Restore settings': '恢复设置', 'Restore a backup file': '恢复备份文件',
 	'Preview restore': '预览恢复', 'Encryption passphrase': '加密口令',

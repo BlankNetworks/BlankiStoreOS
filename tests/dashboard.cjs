@@ -604,6 +604,9 @@ async function runChecks(source, localeSource) {
 		'China Rules snapshot must stay in Multi-Path');
 	const appearance = Array.from(chinese.querySelectorAll('label')).find(n => n.textContent.startsWith('外观'))?.querySelector('select');
 	assert(appearance, 'Chinese appearance control is missing');
+	assert(Array.from(appearance.options).some(option => option.value === 'lookout' &&
+		option.textContent === 'Lookout 视觉预览（示例数据）'),
+		'Chinese Appearance options must identify the sample-data preview');
 	appearance.value = 'night'; appearance.onchange();
 	assert(window.getComputedStyle(chinese).backgroundColor === 'rgb(16, 23, 37)', 'Night palette was not applied');
 	const actionButtons = Array.from(chinese.querySelectorAll('.bv-actions button')).filter(b => b.getClientRects().length);
