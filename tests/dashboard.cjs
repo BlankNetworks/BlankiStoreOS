@@ -78,7 +78,9 @@ async function runChecks(source, localeSource) {
 				else state.servers.push({ id: 'tor', kind: 'tor', core: 'tor', name: args.name, enabled: args.enabled });
 				return { ok: true, id: 'tor' };
 			}
-			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false, local_host: '127.0.0.1', local_port: 45950 };
+			if (name === 'proxy_tor_status') return { ok: true, bootstrap: 20, ready: false,
+				local_host: '127.0.0.1', local_port: 9050, lan_host: '192.168.1.1', lan_port: 9050,
+				tailnet: { installed: true, host: '100.101.102.103', port: 19050, message: 'Enabled · tailnet only' } };
 			if (name === 'list_destination') {
 				if (listOverlapFails) {
 					listOverlapFails = false;
@@ -271,18 +273,26 @@ async function runChecks(source, localeSource) {
 	assert(button('Add matching servers (1)'), 'Bulk Mullvad location chooser unavailable');
 	click('TOR Login');
 	let torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
-	assert(torToggle && !torToggle.checked && button('Test Status').disabled, 'Tor controls are not simple or start enabled without a saved exit');
-	assert(root.textContent.includes('Tor updates') && !root.textContent.includes('Allow SOCKS connections from the LAN'),
-		'Tor page does not match upstream single-switch layout');
+	assert(torToggle && !torToggle.checked && button('Check Connection').disabled, 'Tor controls are not simple or start enabled without a saved exit');
+	assert(root.textContent.includes('Tor updates') && root.textContent.includes('Tor SOCKS5 access') &&
+		!root.textContent.includes('Allow SOCKS connections from the LAN'),
+		'Tor page does not match upstream single-switch and SOCKS layout');
 	assert(root.textContent.includes('Public Tor exit relay'), 'Tor exit hosting must remain on TOR Login');
 	torToggle.click(); await tick();
 	assert(calls.at(-1)?.name === 'proxy_tor' && calls.at(-1)?.args.enabled === true, 'Enable Tor did not save');
-	click('Test Status'); await tick();
-	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%'), 'Tor status check did not report bootstrap');
+	click('Refresh status'); await tick();
+	assert(calls.at(-1)?.name === 'proxy_tor_status' && root.textContent.includes('20%') &&
+		Array.from(root.querySelectorAll('input[readonly]')).some(input => input.value === '192.168.1.1') &&
+		Array.from(root.querySelectorAll('input[readonly]')).some(input => input.value === '100.101.102.103'),
+		'Tor status must show bootstrap and separate LAN/Tailscale SOCKS endpoints');
 	torToggle = Array.from(root.querySelectorAll('label')).find(n => n.textContent === 'Enable TOR')?.querySelector('input');
 	torToggle.click(); await tick();
 	assert(state.servers.find(s => s.kind === 'tor').enabled === false, 'Disabling Tor did not preserve the saved exit');
 	click('VPN Login');
+	click('Group Lists');
+	assert(root.querySelector('.bv-group-columns')?.children.length === 3 &&
+		root.textContent.includes('VPN Servers') && root.textContent.includes('Proxy Servers') &&
+		root.textContent.includes('Add selected servers'), 'Group editor must use the OPNsense three-column layout');
 	click('Proxy Login');
 	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
 	const proxyActions = Array.from(root.querySelector('tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.textContent);
