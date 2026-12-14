@@ -324,13 +324,18 @@ async function runChecks(source, localeSource) {
 	assert(root.textContent.includes('Error · Router test unavailable'), 'Proxy API error was misreported as a failed exit');
 	proxyApiError = false;
 	search.value = 'Server 102'; search.oninput();
+	const savedServers = state.servers.slice();
+	state.servers.splice(0, state.servers.length, ...savedServers.filter(s => s.kind !== 'proxy' ||
+		/^Server 102(?:\d)?$/.test(s.name || '')));
+	search.oninput();
 	bulkErrorId = 'p1024';
 	const beforeBatch = calls.length;
-	click('Test filtered servers');
+	assert(button('Test All') && button('Test & Sort'), 'Bulk test actions differ from OPNsense');
+	click('Test All');
 	await new Promise(resolve => setTimeout(resolve, 100));
 	const batchCalls = calls.slice(beforeBatch).filter(call => call.name === 'server_test');
 	assert(batchCalls.length === 11 && peakServerTests === 4 &&
-		root.textContent.includes('11 tested, 1 failed.') &&
+		root.textContent.includes('Tested 11 of 11 servers. 1 failed. Order unchanged.') &&
 		batchCalls.some(call => call.args.id === 'p1029') &&
 		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1024') &&
 			row.textContent.includes('Error · Router test unavailable')) &&
@@ -338,6 +343,11 @@ async function runChecks(source, localeSource) {
 			row.textContent.includes('42 ms')),
 		'One server error must not affect later results in a four-request batch.');
 	bulkErrorId = '';
+	click('Test & Sort');
+	await new Promise(resolve => setTimeout(resolve, 100));
+	assert(root.textContent.includes('Sorted 11 of 11 servers. 0 failed. Lowest latency first; failed tests last.'),
+		'Test & Sort did not complete with latency ordering');
+	state.servers.splice(0, state.servers.length, ...savedServers);
 	click('Multi-Path Settings');
 	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);
 	assert(listHeadings.indexOf('Add Multi-Path list') < listHeadings.indexOf('Saved Multi-Path lists'),
