@@ -1066,7 +1066,7 @@ return view.extend({
 			const rows = (this.data.servers || []).filter(s => s.kind === kind);
 			if (!rows.length) return;
 			const job = { cancel: false, kind, sort };
-			this.bulk = job; let tested = 0, failed = 0;
+			this.bulk = job; let tested = 0, passed = 0, failed = 0, unverified = 0;
 			ordered = false;
 			redraw();
 			try {
@@ -1075,9 +1075,9 @@ return view.extend({
 					while (!job.cancel) {
 						const row = rows[next++];
 						if (!row) return;
-						try { if (!await runTest(row)) failed++; }
+						try { if (await runTest(row)) passed++; else failed++; }
 						catch (error) {
-							failed++;
+							unverified++;
 							this.tests[row.id] = (kind === 'proxy' ? 'Error · ' : 'Fail · ') +
 								(error.message || 'Test unavailable.');
 							this.testLatency[row.id] = Infinity;
@@ -1091,13 +1091,15 @@ return view.extend({
 				await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
 				if (sort && !job.cancel) { ordered = true; pager[kind] = 0; }
 				count.textContent = (job.cancel ? 'Stopped after ' : sort ? 'Sorted ' : 'Tested ') +
-					tested + ' of ' + rows.length + ' servers. ' + failed + ' failed.' +
+					tested + ' of ' + rows.length + ' servers. ' + passed + ' passed · ' + failed + ' failed' +
+					(unverified ? ' · ' + unverified + ' unverified' : '') + '.' +
 					(job.cancel ? '' : sort ? ' Lowest latency first; failed tests last.' : ' Order unchanged.');
 			} finally { this.bulk = null; redraw(); }
 		};
 		const redraw = () => {
 			const q = filter.value.toLowerCase().trim();
-			const servers = (this.data.servers || []).filter(s => s.kind === kind &&
+			const allKind = (this.data.servers || []).filter(s => s.kind === kind);
+			const servers = allKind.filter(s =>
 				[s.name, s.host, s.provider, s.type, s.protocol, s.id].join(' ').toLowerCase().includes(q));
 			if (ordered) servers.sort((a, b) => (this.testLatency[a.id] ?? Infinity) - (this.testLatency[b.id] ?? Infinity) ||
 				(a.name || a.id).localeCompare(b.name || b.id));
@@ -1109,7 +1111,7 @@ return view.extend({
 				control.disabled = Boolean(this.bulk && !active);
 				return control;
 			};
-			if (this.write && kind !== 'tor' && servers.length) batch.replaceChildren(
+			if (this.write && kind !== 'tor' && allKind.length) batch.replaceChildren(
 				bulkButton(false), bulkButton(true),
 				button('Select all filtered', () => { for (const s of matching) selected.add(s.id); redraw(); }),
 				selected.size ? button('Clear selection', () => { selected.clear(); redraw(); }) : '',
