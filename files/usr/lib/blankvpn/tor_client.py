@@ -14,6 +14,23 @@ SOCKS = 45950
 USER = "tor"
 
 
+def socks_ready(host="127.0.0.1", port=SOCKS):
+    """Confirm that the listener responds as an unauthenticated Tor SOCKS5 proxy."""
+    try:
+        with socket.create_connection((host, port), timeout=0.75) as connection:
+            connection.settimeout(0.75)
+            connection.sendall(b"\x05\x01\x00")
+            reply = b""
+            while len(reply) < 2:
+                part = connection.recv(2 - len(reply))
+                if not part:
+                    return False
+                reply += part
+            return reply == b"\x05\x00"
+    except (OSError, ValueError):
+        return False
+
+
 def country(value):
     value = str(value or "").strip().lower()
     if value and not re.fullmatch("[a-z]{2}", value):
@@ -78,7 +95,7 @@ def command(binary, directory, state, server):
 
 
 def details(state):
-    info = {"ready": False, "bootstrap": None, "lan_host": "", "lan_port": SOCKS,
+    info = {"ready": False, "bootstrap": None, "socks_ready": False, "lan_host": "", "lan_port": SOCKS,
             "local_host": "127.0.0.1", "local_port": SOCKS}
     if not state.get("control_port"):
         return info
@@ -96,7 +113,8 @@ def details(state):
                 match = re.search(rb"\bPROGRESS=(\d{1,3})\b", value)
                 if match:
                     info["bootstrap"] = int(match[1])
-                    info["ready"] = info["bootstrap"] == 100
+                    info["socks_ready"] = socks_ready()
+                    info["ready"] = info["bootstrap"] == 100 and info["socks_ready"]
                     info["lan_host"] = state.get("lan_host", "")
     except (ValueError, OSError):
         pass

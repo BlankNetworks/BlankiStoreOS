@@ -210,11 +210,13 @@ def _ownersock(proc, port, table):
     return False
 
 
-def _launch(server, directory, device):
+def _launch(server, directory, device, listener_recovery_at=None):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     socks, dns, adapter = _ports()
     state = {"hash": _fingerprint(server), "device": device, "socks_port": socks,
              "dns_port": dns, "started_at": time.time(), "processes": []}
+    if listener_recovery_at is not None:
+        state["listener_recovery_at"] = listener_recovery_at
     if server["core"] == "tor":
         state.update(socks_port=tor_client.SOCKS, control_port=adapter)
         argv = tor_client.command(_bin("tor"), directory, state, server)
@@ -286,9 +288,12 @@ def status(server):
     ready = (state.get("hash") == _fingerprint(server) and state.get("device") == dev
              and bool(state.get("processes")) and all(_alive(p) for p in state["processes"])
              and (Path("/sys/class/net") / dev).exists())
+    if ready and server["core"] == "tor":
+        ready = tor_client.socks_ready()
     if ready and server.get("lan_socks"):
         ip, subnet = tor_client.lan()
-        ready = (ip, subnet) == (state.get("lan_host"), state.get("lan_subnet"))
+        ready = ((ip, subnet) == (state.get("lan_host"), state.get("lan_subnet")) and
+                 (server["core"] != "tor" or tor_client.socks_ready(ip)))
     return {"device": dev, "ready": ready, "dns_port": state.get("dns_port") if ready else None}
 
 
@@ -297,9 +302,28 @@ def start(server):
     if current["ready"]:
         return current
     directory = BASE / _key(server)
+    recovery_at = None
+    if server["core"] == "tor":
+        previous = _load(directory)
+        same_process = (previous.get("hash") == _fingerprint(server) and
+                        previous.get("device") == current["device"] and
+                        bool(previous.get("processes")) and
+                        all(_alive(p) for p in previous["processes"]) and
+                        (Path("/sys/class/net") / current["device"]).exists())
+        if same_process and server.get("lan_socks"):
+            same_process = tor_client.lan() == (previous.get("lan_host"), previous.get("lan_subnet"))
+        if same_process:
+            now = time.time()
+            last_recovery = previous.get("listener_recovery_at")
+            started = previous.get("started_at")
+            if isinstance(last_recovery, (int, float)) and now - last_recovery < 300:
+                return current
+            if last_recovery is None and isinstance(started, (int, float)) and now - started < 30:
+                return current
+            recovery_at = now
     _clean(directory)
     try:
-        _launch(server, directory, current["device"])
+        _launch(server, directory, current["device"], listener_recovery_at=recovery_at)
     except Exception:
         _clean(directory)
         raise

@@ -2,14 +2,26 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files/usr/lib/blankvpn"))
 import proxy_runtime
 import tor_access
+import tor_client
 
 
 class TorAccess(unittest.TestCase):
+    def test_socks_listener_requires_a_valid_socks5_greeting(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.recv.side_effect = [b"\x05", b"\x00"]
+        with patch.object(tor_client.socket, "create_connection", return_value=connection):
+            self.assertTrue(tor_client.socks_ready())
+        connection.sendall.assert_called_once_with(b"\x05\x01\x00")
+        connection.recv.side_effect = [b"\x05\xff"]
+        with patch.object(tor_client.socket, "create_connection", return_value=connection):
+            self.assertFalse(tor_client.socks_ready())
+
     def test_serve_plan_never_claims_a_conflicting_or_public_port(self):
         owned = {"TCP": {"19050": {"TCPForward": "127.0.0.1:45950"}}}
         foreign = {"TCP": {"19050": {"TCPForward": "127.0.0.1:8080"}}}
