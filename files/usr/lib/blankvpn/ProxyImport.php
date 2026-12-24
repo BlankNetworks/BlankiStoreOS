@@ -116,6 +116,10 @@ final class ProxyImport
 
     private static function structured(array $document): array
     {
+        // Only the subscription's client nameservers apply to imported exits.
+        // Bootstrap and domain-policy resolvers have different meanings.
+        $dnsSettings = is_array($document['dns'] ?? null) ? $document['dns'] : [];
+        $documentDns = self::dnsResolvers($dnsSettings['nameserver'] ?? $dnsSettings['servers'] ?? []);
         if (isset($document['proxies']) && is_array($document['proxies'])) {
             $engine = 'mihomo';
             $items = $document['proxies'];
@@ -140,12 +144,64 @@ final class ProxyImport
                 $label = $entry['name'] ?? $entry['tag'] ?? '';
                 unset($entry['tag'], $entry['name']);
                 $node = self::node($core, $entry, is_string($label) ? $label : '');
+                $autoDns = self::dnsResolvers($entry['dns'] ?? []);
+                if ($autoDns === []) {
+                    $autoDns = $documentDns;
+                }
+                if ($autoDns !== []) {
+                    $node['autoDns'] = $autoDns;
+                }
                 $nodes[$node['id']] = $node;
             } catch (DomainException | \TypeError | \ValueError | \JsonException) {
                 $skipped++;
             }
         }
         return self::result($nodes, $skipped);
+    }
+
+    /** Keep only client resolvers that Mihomo can send through a TCP-capable proxy. */
+    public static function dnsResolvers(mixed $values): array
+    {
+        if (is_string($values)) {
+            $values = [$values];
+        }
+        if (!is_array($values) || !array_is_list($values)) {
+            return [];
+        }
+        $resolved = [];
+        foreach (array_slice($values, 0, 16) as $value) {
+            if (!is_string($value)) {
+                continue;
+            }
+            // A Clash subscription may name its own proxy after #. The imported
+            // core has a different name, so bind the resolver to our exit below.
+            $value = trim(explode('#', $value, 2)[0]);
+            if (filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                $value = 'tcp://' . $value;
+            }
+            $parts = parse_url($value);
+            if (preg_match('/[\x00-\x20\x7f]/', $value) || !is_array($parts) ||
+                !in_array(strtolower($parts['scheme'] ?? ''), ['https', 'tls', 'tcp'], true) ||
+                empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) ||
+                isset($parts['query']) || isset($parts['fragment']) ||
+                (isset($parts['port']) && ($parts['port'] < 1 || $parts['port'] > 65535)) ||
+                (!filter_var($parts['host'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) &&
+                    !filter_var($parts['host'], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME))) {
+                continue;
+            }
+            $scheme = strtolower($parts['scheme']);
+            if (($scheme === 'https' && empty($parts['path'])) ||
+                ($scheme !== 'https' && !empty($parts['path'])) || strlen($value) > 256) {
+                continue;
+            }
+            if (!in_array($value, $resolved, true)) {
+                $resolved[] = $value;
+            }
+            if (count($resolved) === 4) {
+                break;
+            }
+        }
+        return $resolved;
     }
 
     private static function result(array $nodes, int $skipped): array

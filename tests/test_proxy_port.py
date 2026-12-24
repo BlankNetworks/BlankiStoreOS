@@ -96,6 +96,24 @@ class ProxyPort(unittest.TestCase):
                                                         return_value=Socket(answer)):
                     self.assertEqual(proxy_runtime._dns_ready(32001), expected)
 
+    def test_proxy_test_marks_one_success_then_failure_unstable(self):
+        server = node("flaky")
+        running = {"socks_port": 32000, "dns_port": 32001, "started_at": 1}
+        with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
+             patch.object(proxy_runtime, "_load", return_value=running), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=True), \
+             patch.object(proxy_runtime, "_verified_https", side_effect=[120, None]) as probe:
+            result = proxy_runtime.test(server)
+        self.assertIsNone(result["reachable"])
+        self.assertIn("Unstable", result["detail"])
+        self.assertEqual(probe.call_count, 2)
+        with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
+             patch.object(proxy_runtime, "_load", return_value=running), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=True), \
+             patch.object(proxy_runtime, "_verified_https", side_effect=[120, 130]):
+            result = proxy_runtime.test(server)
+        self.assertTrue(result["reachable"])
+
     def test_assigned_proxy_test_never_uses_temporary_listener(self):
         server = node("assigned")
         with patch.object(proxy_runtime, "status", return_value={"ready": False}), \
@@ -195,6 +213,35 @@ class ProxyPort(unittest.TestCase):
         native, _ = proxy_runtime.configurations(server, [32101, 32102, 32103])
         self.assertEqual(native["route"]["final"], "selected")
         self.assertEqual(native["dns"]["servers"][0]["type"], "tls")
+
+    def test_auto_dns_inherits_subscription_or_provider_before_public_fallback(self):
+        server = node("provider-dns")
+        server["config"]["dns"] = ["10.0.0.53"]
+        self.assertEqual(proxy_runtime.dns_nameservers(server), ["tcp://10.0.0.53#blankvpn-upstream"])
+        server["auto_dns"] = ["https://dns.example/dns-query", "tls://9.9.9.9"]
+        self.assertEqual(proxy_runtime.dns_nameservers(server),
+                         ["https://dns.example/dns-query#blankvpn-upstream", "tls://9.9.9.9#blankvpn-upstream"])
+        server["dns_mode"] = "alibaba"
+        self.assertEqual(proxy_runtime.dns_nameservers(server), ["https://223.5.5.5/dns-query#blankvpn-upstream"])
+        server["dns_mode"] = "auto"
+        server["auto_dns"] = ["http://bad.example/dns-query", "udp://1.1.1.1"]
+        del server["config"]["dns"]
+        self.assertEqual(proxy_runtime.dns_nameservers(server),
+                         ["https://9.9.9.9/dns-query#blankvpn-upstream", "https://8.8.8.8/dns-query#blankvpn-upstream"])
+
+    def test_subscription_dns_survives_refresh_and_clears_with_its_source(self):
+        settings = {"servers": [], "subscriptions": []}
+        parsed = entries("proxy-a")
+        parsed["nodes"]["proxy-a"]["autoDns"] = ["tcp://223.5.5.5"]
+        proxies._merge(settings, parsed, "feed-a")
+        self.assertEqual(settings["servers"][0]["auto_dns"], ["tcp://223.5.5.5"])
+        proxies._merge(settings, entries("proxy-a"), "feed-a")
+        self.assertNotIn("auto_dns", settings["servers"][0])
+        proxies._merge(settings, parsed, "feed-a")
+        proxies._merge(settings, entries("proxy-a"), "feed-b")
+        self.assertEqual(settings["servers"][0]["auto_dns"], ["tcp://223.5.5.5"])
+        proxies._merge(settings, {"nodes": {}, "skipped": 0}, "feed-a")
+        self.assertNotIn("auto_dns", settings["servers"][0])
 
     def test_proxy_dns_selection_validates_custom_urls_and_preserves_other_settings(self):
         settings = {"servers": [dict(node("selected"), kind="proxy", enabled=True)]}

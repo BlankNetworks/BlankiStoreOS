@@ -129,6 +129,7 @@ async function runChecks(source, localeSource) {
 					if (bulkErrorId) await new Promise(resolve => setTimeout(resolve, 8));
 					if (proxyApiError || args.id === bulkErrorId) throw Error('Router test unavailable');
 					if (proxyProbeFails) return { ok: true, reachable: false, detail: 'Verified HTTPS request failed' };
+					return { ok: true, reachable: true, latency_ms: 42 };
 				} finally { activeServerTests--; }
 			}
 			if (name === 'server_delete_many') return { ok: true };
@@ -344,16 +345,17 @@ async function runChecks(source, localeSource) {
 	bulkErrorId = 'p1024';
 	const beforeBatch = calls.length;
 	click('Test filtered servers');
-	await new Promise(resolve => setTimeout(resolve, 100));
+	for (let attempt = 0; attempt < 100 && !root.textContent.includes('11 tested,'); attempt++)
+		await new Promise(resolve => setTimeout(resolve, 10));
 	const batchCalls = calls.slice(beforeBatch).filter(call => call.name === 'server_test');
-	assert(batchCalls.length === 11 && peakServerTests === 4 &&
+	assert(batchCalls.length === 11 && peakServerTests === 2 &&
 		root.textContent.includes('11 tested, 1 failed.') &&
 		batchCalls.some(call => call.args.id === 'p1029') &&
 		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1024') &&
 			row.textContent.includes('Error · Router test unavailable')) &&
 		Array.from(root.querySelectorAll('tbody tr')).some(row => row.textContent.includes('Server 1025') &&
 			row.textContent.includes('42 ms')),
-		'One server error must not affect later results in a four-request batch.');
+		'One server error must not affect later results in a two-request proxy batch.');
 	bulkErrorId = '';
 	click('Multi-Path Settings');
 	const listHeadings = Array.from(root.querySelectorAll('section h3'), h => h.textContent);

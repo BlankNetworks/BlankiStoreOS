@@ -361,6 +361,9 @@ def _merge(settings, parsed, source, single_name=None):
             if source not in origins or sid in incoming:
                 continue
             row["sources"] = [s for s in origins if s != source]
+            if row.get("auto_dns_source") == source:
+                row.pop("auto_dns", None)
+                row.pop("auto_dns_source", None)
             if not row["sources"]:
                 if sid in pinned:
                     row["sources"] = ["manual"]
@@ -372,6 +375,12 @@ def _merge(settings, parsed, source, single_name=None):
             by_id[sid].update(kind="proxy", type=node["protocol"], enabled=True, sources=[])
             if single_name and len(incoming) == 1:
                 by_id[sid]["name"] = _name(single_name, node["name"])
+        if node.get("autoDns"):
+            by_id[sid]["auto_dns"] = node["autoDns"]
+            by_id[sid]["auto_dns_source"] = source
+        elif by_id[sid].get("auto_dns_source") == source:
+            by_id[sid].pop("auto_dns", None)
+            by_id[sid].pop("auto_dns_source", None)
         origins = by_id[sid].setdefault("sources", [])
         if source not in origins:
             origins.append(source)

@@ -23,6 +23,12 @@ GROUP = {"name","servers","enabled"}
 
 def public_server(server):
     item = {k:server[k] for k in SAFE_SERVER if k in server}
+    if server.get("kind") == "proxy":
+        config = server.get("config") if isinstance(server.get("config"), dict) else {}
+        item["dns_auto_source"] = ("subscription" if server.get("auto_dns") and
+                                   server.get("auto_dns_source") != "manual" else
+                                   "proxy" if server.get("auto_dns") or
+                                   config.get("dns") else "fallback")
     if (server.get("kind") == "proxy" and server.get("protocol") == "http" and
             isinstance(server.get("config"), dict) and server["config"].get("tls")):
         item["protocol"] = "https"

@@ -19,7 +19,7 @@ import time
 BASE = Path("/var/run/blankvpn/proxies")
 CORE_FLAGS = {"mihomo": "-v", "xray": "version", "sing-box": "version",
               "tun2socks": "--version", "tor": "--version"}
-FORMAT = 5
+FORMAT = 6
 TOR_FORMAT = 2
 
 
@@ -65,7 +65,8 @@ def _fingerprint(server):
         except (OSError, ValueError):
             pass
     return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"),
-                    server.get("lan_socks"), server.get("dns_mode", "auto"), server.get("dns_custom", ""), binary])
+                    server.get("lan_socks"), server.get("dns_mode", "auto"), server.get("dns_custom", ""),
+                    server.get("auto_dns", []), binary])
 
 
 DNS_MODES = ("auto", "quad9", "google", "alibaba", "custom")
@@ -101,10 +102,47 @@ def dns_selection(mode, custom=""):
     return mode, custom_dns(custom) if mode == "custom" else ""
 
 
+def auto_dns(server):
+    values = server.get("auto_dns") or server.get("config", {}).get("dns") or []
+    if isinstance(values, str):
+        values = [values]
+    found = []
+    if isinstance(values, list):
+        for item in values[:16]:
+            if not isinstance(item, str):
+                continue
+            item = item.split("#", 1)[0].strip()
+            try:
+                if isinstance(ipaddress.ip_address(item), ipaddress.IPv4Address):
+                    item = "tcp://" + item
+            except ValueError:
+                pass
+            if len(item) > 256 or re.search(r"[\x00-\x20\x7f]", item):
+                continue
+            try:
+                parsed = urlsplit(item)
+                host, port = parsed.hostname, parsed.port
+            except ValueError:
+                continue
+            if parsed.scheme not in ("https", "tls", "tcp") or not host or parsed.username or parsed.password or \
+                    parsed.query or parsed.fragment or (port is not None and not 1 <= port <= 65535) or \
+                    not re.fullmatch(r"[A-Za-z0-9.-]+", host) or \
+                    any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-")
+                        for label in host.split(".")) or \
+                    (parsed.scheme == "https" and not parsed.path) or \
+                    (parsed.scheme != "https" and parsed.path):
+                continue
+            if item not in found:
+                found.append(item)
+            if len(found) == 4:
+                break
+    return found or ["https://9.9.9.9/dns-query", "https://8.8.8.8/dns-query"]
+
+
 def dns_nameservers(server):
     mode = server.get("dns_mode", "auto")
     servers = {
-        "auto": ["https://9.9.9.9/dns-query", "https://8.8.8.8/dns-query"],
+        "auto": auto_dns(server),
         "quad9": ["https://9.9.9.9/dns-query"],
         "google": ["https://8.8.8.8/dns-query"],
         "alibaba": ["https://223.5.5.5/dns-query"],
@@ -424,6 +462,10 @@ def test(server, require_active=False):
             time.sleep(.25)
             latency = _verified_https(state["socks_port"], 20)
         if latency is not None:
+            repeat = _verified_https(state["socks_port"], 8)
+            if repeat is None:
+                return {"ok": True, "reachable": None,
+                        "detail": "Unstable: one HTTPS check passed, but the repeat failed."}
             return {"ok": True, "reachable": True, "latency_ms": latency}
         return {"ok": True, "reachable": False,
                 "detail": "The exit did not complete a verified HTTPS request through its SOCKS listener."}

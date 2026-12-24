@@ -1,3 +1,7 @@
+## Proxy test stability and automatic client DNS, 0.2.0-59
+
+The Python fixtures check provider and subscription DNS precedence, reject unsupported resolver formats, retain or remove supplied DNS on subscription refresh, and mark one passing HTTPS check followed by failure as unstable. The LuCI browser fixture passes at 320, 390, 900, 1280, and 1440 px with two simultaneous proxy tests and later rows still checked after one request fails. Live iStoreOS proxy DNS, repeatability, and client routing remain unverified on hardware.
+
 ## Independent bulk server tests, 0.2.0-56
 
 The LuCI dashboard fixture passes with four concurrent test requests, one failed request, and later servers still receiving independent results. All 132 Python tests pass (7 skipped). iStoreOS serializes proxy runtime operations on hardware; live bulk latency and provider results on the test router remain unverified.

@@ -39,7 +39,16 @@ try:
     document = yaml.load(data, Loader=ProxyLoader)
     if not isinstance(document, dict) or not isinstance(document.get("proxies"), list):
         raise ValueError("Expected a proxy list")
-    output = json.dumps({"proxies": document["proxies"]}, allow_nan=False)
+    selected = {"proxies": document["proxies"]}
+    dns = document.get("dns")
+    if isinstance(dns, dict):
+        nameservers = dns.get("nameserver")
+        if isinstance(nameservers, str):
+            nameservers = [nameservers]
+        if isinstance(nameservers, list):
+            selected["dns"] = {"nameserver": [item for item in nameservers[:16]
+                                           if isinstance(item, str) and len(item) <= 256]}
+    output = json.dumps(selected, allow_nan=False)
     if len(output) > 4_194_304:
         raise ValueError("Oversized proxy list")
     sys.stdout.write(output)
