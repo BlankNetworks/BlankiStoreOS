@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import ipaddress
+import re
+from urllib.parse import urlsplit
 import tor_client
 import tor_access
 import shutil
@@ -62,7 +64,53 @@ def _fingerprint(server):
             binary = (info.st_ino, info.st_size, info.st_mtime_ns)
         except (OSError, ValueError):
             pass
-    return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"), server.get("lan_socks"), binary])
+    return _digest([format_id, server["id"], server["core"], server.get("config"), server.get("country"),
+                    server.get("lan_socks"), server.get("dns_mode", "auto"), server.get("dns_custom", ""), binary])
+
+
+DNS_MODES = ("auto", "quad9", "google", "alibaba", "custom")
+
+
+def custom_dns(value):
+    if not isinstance(value, str):
+        raise ValueError("Enter a DNS-over-HTTPS URL or an IPv4 address that supports DNS-over-HTTPS.")
+    value = value.strip()
+    try:
+        if isinstance(ipaddress.ip_address(value), ipaddress.IPv4Address):
+            value = "https://%s/dns-query" % value
+    except ValueError:
+        pass
+    if len(value) > 256 or re.search(r"[\x00-\x20\x7f#]", value) or not value.lower().startswith("https://"):
+        raise ValueError("Enter a DNS-over-HTTPS URL or an IPv4 address that supports DNS-over-HTTPS.")
+    try:
+        parsed = urlsplit(value)
+        host, port = parsed.hostname, parsed.port
+    except ValueError as error:
+        raise ValueError("Enter a valid DNS-over-HTTPS URL.") from error
+    if not host or not parsed.path or parsed.username or parsed.password or parsed.query or parsed.fragment or \
+            (port is not None and not 1 <= port <= 65535) or not re.fullmatch(r"[A-Za-z0-9.-]+", host) or \
+            any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-")
+                for label in host.split(".")):
+        raise ValueError("Enter a DNS-over-HTTPS URL with a hostname and path, without credentials, a query, or a fragment.")
+    return value
+
+
+def dns_selection(mode, custom=""):
+    if mode not in DNS_MODES:
+        raise ValueError("Choose a supported client DNS resolver.")
+    return mode, custom_dns(custom) if mode == "custom" else ""
+
+
+def dns_nameservers(server):
+    mode = server.get("dns_mode", "auto")
+    servers = {
+        "auto": ["https://9.9.9.9/dns-query", "https://8.8.8.8/dns-query"],
+        "quad9": ["https://9.9.9.9/dns-query"],
+        "google": ["https://8.8.8.8/dns-query"],
+        "alibaba": ["https://223.5.5.5/dns-query"],
+    }
+    endpoints = [custom_dns(server.get("dns_custom", ""))] if mode == "custom" else servers.get(mode, servers["auto"])
+    return [endpoint + "#blankvpn-upstream" for endpoint in endpoints]
 
 
 def _ports():
@@ -127,9 +175,7 @@ def configurations(server, ports):
               "dns": {"enable": True, "listen": "127.0.0.1:%d" % dns, "ipv6": False,
                       "enhanced-mode": "redir-host", "default-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
                       "proxy-server-nameserver": ["tls://1.1.1.1", "tls://9.9.9.9"],
-                      "nameserver": ["https://9.9.9.9/dns-query#blankvpn-upstream",
-                                     "https://8.8.8.8/dns-query#blankvpn-upstream",
-                                     "https://223.5.5.5/dns-query#blankvpn-upstream"]}}
+                      "nameserver": dns_nameservers(server)}}
     return native, mihomo
 
 

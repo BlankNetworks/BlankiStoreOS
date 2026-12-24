@@ -15,7 +15,7 @@ import routing
 import state
 import updater
 
-SAFE_SERVER = ("id","name","enabled","type","provider","core","protocol","host","port","kind","sources","country","lan_socks","location")
+SAFE_SERVER = ("id","name","enabled","type","provider","core","protocol","host","port","kind","sources","country","lan_socks","location","dns_mode","dns_custom")
 BASE = {"mode","coverage","interfaces","server","kill_switch","list_ids"}
 DEVICE = {"bypass","name","enabled","interface","ip","ipv6","mac","mode","server","kill_switch","torrent_mode","list_ids"}
 LIST = {"name","domains","cidrs","server","enabled","builtin","include","exclude"}

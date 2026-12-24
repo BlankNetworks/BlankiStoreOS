@@ -24,6 +24,13 @@ const zhCN = {
 	'Saved Tor exits': '已保存的 Tor 出口', 'Saved server groups': '已保存的服务器组',
 	'Import proxy servers': '导入代理服务器', 'Import servers': '导入服务器',
 	'Add a proxy manually': '手动添加代理', 'Add proxy': '添加代理',
+	'Client DNS': '客户端 DNS', 'Resolver': '解析服务器',
+	'Automatic (Quad9 + Google)': '自动（Quad9 + Google）', 'Automatic': '自动',
+	'Alibaba (China)': '阿里巴巴（中国）', 'Alibaba': '阿里巴巴',
+	'Custom DNS-over-HTTPS': '自定义 DNS-over-HTTPS', 'Custom DNS-over-HTTPS URL': '自定义 DNS-over-HTTPS 地址',
+	'Custom': '自定义', 'Save DNS': '保存 DNS',
+	'Custom accepts a DNS-over-HTTPS URL or an IPv4 address with DNS-over-HTTPS support.':
+		'自定义设置可填写 DNS-over-HTTPS 地址，或支持 DNS-over-HTTPS 的 IPv4 地址。',
 	'Subscriptions': '订阅', 'Subscription name': '订阅名称', 'Subscription URL': '订阅地址',
 	'Subscribe through tunnel': '通过隧道订阅', 'Saved VPN or proxy tunnel': '已保存的 VPN 或代理隧道',
 	'Choose a saved tunnel': '选择已保存的隧道', 'Subscription tunnel saved.': '订阅隧道已保存。',

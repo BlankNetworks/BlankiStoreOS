@@ -136,6 +136,10 @@ async function runChecks(source, localeSource) {
 				state.subscription_tunnel = { ...args };
 				return { ok: true };
 			}
+			if (name === 'proxy_dns') {
+				Object.assign(state.servers.find(s => s.id === args.id), { dns_mode: args.mode, dns_custom: args.custom });
+				return { ok: true };
+			}
 			return { ok: true, latency_ms: 42 };
 		}
 	};
@@ -202,8 +206,13 @@ async function runChecks(source, localeSource) {
 	assert(Array.from(labeled('Connection mode').options, o => o.textContent).join('|') === 'Auto|Web|Streaming',
 		'URnetwork connection modes differ from the app');
 	labeled('Location').value = 'location-1';
-	labeled('Connection mode').value = 'quality'; click('Add to Proxies'); click('Save proxy'); await tick();
-	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality'),
+	labeled('Connection mode').value = 'quality'; click('Add to Proxies');
+	assert(Array.from(labeled('Client DNS').options, option => option.value).join(',') ===
+		'auto,quad9,google,alibaba,custom', 'URnetwork proxy setup must offer the client DNS choices.');
+	labeled('Client DNS').value = 'quad9'; labeled('Client DNS').onchange();
+	click('Save proxy'); await tick();
+	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.location === 'location-1' && c.args.mode === 'quality' &&
+		c.args.dns_mode === 'quad9'),
 		'URnetwork Web mode was not sent to the router');
 	labeled('Connection mode').value = 'speed'; click('Add to Proxies'); click('Save proxy'); await tick();
 	assert(calls.some(c => c.name === 'urnetwork_create' && c.args.mode === 'speed'),
@@ -285,6 +294,22 @@ async function runChecks(source, localeSource) {
 	click('VPN Login');
 	click('Proxy Login');
 	assert(!buttons().some(b => b.textContent === 'Load servers'), 'Inactive VPN page is still in the DOM');
+	const dnsChip = root.querySelector('.bv-dns-chip');
+	assert(dnsChip?.textContent === 'Automatic', 'Saved proxies must show their current DNS choice.');
+	dnsChip.click();
+	const dnsDialog = root.querySelector('.bv-dns-dialog');
+	assert(dnsDialog?.open, 'The proxy DNS editor must open.');
+	const dnsMode = labeled('Resolver');
+	assert(Array.from(dnsMode.options, option => option.value).join(',') === 'auto,quad9,google,alibaba,custom',
+		'The proxy DNS editor must offer every supported resolver.');
+	dnsMode.value = 'custom'; dnsMode.onchange();
+	const dnsCustom = labeled('Custom DNS-over-HTTPS URL');
+	assert(!dnsCustom.closest('label').hidden && dnsCustom.required, 'Custom DNS must reveal its URL input.');
+	dnsCustom.value = 'https://1.1.1.1/dns-query';
+	dnsDialog.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+	await tick();
+	assert(calls.some(c => c.name === 'proxy_dns' && c.args.mode === 'custom' &&
+		c.args.custom === 'https://1.1.1.1/dns-query'), 'Custom DNS must save for the selected proxy.');
 	const proxyActions = Array.from(root.querySelector('tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.textContent);
 	assert(proxyActions.join('|') === 'Test|Edit|Remove', 'Proxy rows must offer Test, Edit and Remove only');
 	const savedPrompt = window.prompt;
@@ -596,7 +621,7 @@ if (require.main === module) {
 		fs.writeFileSync(html, '<!doctype html><html><head><style>' + css + '</style></head><body><script>' + script.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');
 		const result = spawnSync(binary, ['--headless', '--disable-gpu', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
 			'--user-data-dir=' + path.join(dir, 'profile'), '--window-size=' + viewport,
-			'--virtual-time-budget=5000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
+			'--virtual-time-budget=10000', '--dump-dom', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000 });
 		if (result.status !== 0 || !result.stdout.includes('<body data-result="pass">')) {
 			const text = result.stdout?.match(/<body data-result="fail">([^<]*)/);
 			throw Error(text?.[1] || result.stdout?.slice(-1200) || result.error ||

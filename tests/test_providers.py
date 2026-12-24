@@ -50,11 +50,20 @@ class Providers(unittest.TestCase):
         with patch.object(providers, "_bridge", return_value=endpoint), \
              patch.object(proxies, "_parse", return_value={"nodes": {"ur-example": node}, "skipped": 0}):
             config = {"servers": []}
-            result = providers.action(config, "urnetwork_import", {"id": "proxy-id"})
+            result = providers.action(config, "urnetwork_import", {"id": "proxy-id", "dns_mode": "custom",
+                                                                   "dns_custom": "1.1.1.1"})
         self.assertEqual(result["count"], 1)
         self.assertEqual(config["servers"][0]["kind"], "proxy")
         self.assertEqual(config["servers"][0]["protocol"], "https")
+        self.assertEqual(config["servers"][0]["dns_mode"], "custom")
+        self.assertEqual(config["servers"][0]["dns_custom"], "https://1.1.1.1/dns-query")
         self.assertNotIn(endpoint["host"], json.dumps(result))
+
+    def test_urnetwork_rejects_bad_custom_dns_before_creating_connection(self):
+        with patch.object(providers, "_bridge") as bridge, self.assertRaises(ValueError):
+            providers.action({"servers": []}, "urnetwork_create", {"dns_mode": "custom",
+                                                                     "dns_custom": "http://1.1.1.1/dns-query"})
+        bridge.assert_not_called()
 
     def test_urnetwork_socks5_token_is_passed_to_proxy_parser(self):
         import proxies

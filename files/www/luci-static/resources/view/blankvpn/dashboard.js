@@ -770,14 +770,28 @@ return view.extend({
 			const modeField = field('Connection mode', mode);
 			const proxyType = select([['https', 'HTTPS'], ['socks5', 'SOCKS5']], state.proxyType || 'https');
 			proxyType.onchange = () => { state.proxyType = proxyType.value; };
+			const proxyDns = select([['auto', 'Automatic (Quad9 + Google)'], ['quad9', 'Quad9'], ['google', 'Google'],
+				['alibaba', 'Alibaba (China)'], ['custom', 'Custom DNS-over-HTTPS']], state.proxyDnsMode || 'auto');
+			const proxyDnsCustom = input(state.proxyDnsCustom || '', { maxlength: 256, placeholder: 'https://1.1.1.1/dns-query' });
+			const proxyDnsCustomField = field('Custom DNS-over-HTTPS URL', proxyDnsCustom);
+			const updateProxyDns = () => {
+				state.proxyDnsMode = proxyDns.value;
+				proxyDnsCustomField.hidden = proxyDns.value !== 'custom';
+				proxyDnsCustom.required = proxyDns.value === 'custom';
+			};
+			proxyDns.onchange = updateProxyDns;
+			proxyDnsCustom.oninput = () => { state.proxyDnsCustom = proxyDnsCustom.value; };
+			updateProxyDns();
 			const capability = el('p', { class: 'bv-help' });
-			const proxyChoice = el('div', {}, grid(field('Proxy type', proxyType)),
+			const proxyChoice = el('div', {}, grid(field('Proxy type', proxyType), field('Client DNS', proxyDns), proxyDnsCustomField),
 				actions(button('Save proxy', () => {
+					if (proxyDns.value === 'custom' && !proxyDnsCustom.reportValidity()) return;
 					const args = connection.value === 'new' ? {
 						location: location.value, mode: mode.value,
 						name: newName.value.trim(),
-						protocol: proxyType.value
-					} : { id: connection.value, protocol: proxyType.value };
+						protocol: proxyType.value, dns_mode: proxyDns.value, dns_custom: proxyDnsCustom.value.trim()
+					} : { id: connection.value, protocol: proxyType.value,
+						dns_mode: proxyDns.value, dns_custom: proxyDnsCustom.value.trim() };
 					this.mutate(connection.value === 'new' ? 'urnetwork_create' : 'urnetwork_import', args,
 						'URnetwork proxy added.').then(result => { if (result) { state.connectionsLoaded = false; this.redraw(); } });
 				}, true)));
@@ -995,6 +1009,7 @@ return view.extend({
 	},
 	serverTable: function(kind) {
 		const heads = ['Name', 'Endpoint', 'Protocol', 'Status', 'Last test'];
+		if (kind === 'proxy') heads.splice(3, 0, 'Client DNS');
 		const canSelect = this.write && kind !== 'tor';
 		const selected = new Set();
 		const selectPage = check(false);
@@ -1004,6 +1019,39 @@ return view.extend({
 		const cache = this.serverFilters, pager = this.serverPages;
 		const filter = input(cache[kind] || '', { type: 'search', placeholder: 'Filter servers', class: 'bv-filter', 'aria-label': 'Filter saved servers' });
 		const body = el('div', {}), navigation = el('div', { class: 'bv-paging' });
+		let selectedDns = null;
+		const dnsMode = select([['auto', 'Automatic (Quad9 + Google)'], ['quad9', 'Quad9'], ['google', 'Google'],
+			['alibaba', 'Alibaba (China)'], ['custom', 'Custom DNS-over-HTTPS']], 'auto');
+		const dnsCustom = input('', { maxlength: 256, placeholder: 'https://1.1.1.1/dns-query' });
+		const dnsCustomField = field('Custom DNS-over-HTTPS URL', dnsCustom);
+		const dnsName = el('p', { class: 'bv-help' });
+		const dnsDialog = el('dialog', { class: 'bv-mode-dialog bv-dns-dialog' });
+		const updateDnsCustom = () => {
+			dnsCustomField.hidden = dnsMode.value !== 'custom';
+			dnsCustom.required = dnsMode.value === 'custom';
+		};
+		dnsMode.onchange = updateDnsCustom;
+		const dnsForm = el('form', {}, el('h3', {}, 'Client DNS'), dnsName,
+			field('Resolver', dnsMode), dnsCustomField,
+			el('p', { class: 'bv-help' }, 'Custom accepts a DNS-over-HTTPS URL or an IPv4 address with DNS-over-HTTPS support.'),
+			actions(el('button', { type: 'submit', class: 'btn cbi-button cbi-button-apply' }, 'Save DNS'),
+				button('Cancel', () => dnsDialog.close())));
+		dnsForm.addEventListener('submit', event => {
+			event.preventDefault();
+			if (!selectedDns) return;
+			this.mutate('proxy_dns', { id: selectedDns.id, mode: dnsMode.value,
+				custom: dnsMode.value === 'custom' ? dnsCustom.value.trim() : '' }, 'Proxy DNS updated.')
+				.then(result => { if (result) dnsDialog.close(); });
+		});
+		dnsDialog.append(dnsForm);
+		const openDns = server => {
+			selectedDns = server;
+			dnsName.textContent = server.name || server.id;
+			dnsMode.value = server.dns_mode || 'auto';
+			dnsCustom.value = server.dns_custom || '';
+			updateDnsCustom();
+			dnsDialog.showModal();
+		};
 		const batch = el('div', { class: 'bv-actions' }), count = el('span', { role: 'status' });
 		let ordered = false, matching = [];
 		const runTest = async s => {
@@ -1081,6 +1129,11 @@ return view.extend({
 			body.replaceChildren(table(heads, visible.map(s => {
 				const row = [s.name || s.id, [s.host, s.port].filter(Boolean).join(':'), s.protocol || s.type || s.provider || kind,
 				s.enabled === false ? 'Disabled' : 'Enabled', tests[s.id] || ''];
+				if (kind === 'proxy') row.splice(3, 0, this.write && s.provider !== 'tor'
+					? el('button', { type: 'button', class: 'bv-dns-chip',
+						'aria-label': 'Choose client DNS for ' + (s.name || s.id), onclick: () => openDns(s) },
+						({auto: 'Automatic', quad9: 'Quad9', google: 'Google', alibaba: 'Alibaba', custom: 'Custom'}[s.dns_mode] || 'Automatic'))
+					: ({auto: 'Automatic', quad9: 'Quad9', google: 'Google', alibaba: 'Alibaba', custom: 'Custom'}[s.dns_mode] || 'Automatic'));
 				if (canSelect) {
 					const choice = check(selected.has(s.id));
 					choice.setAttribute('aria-label', 'Select ' + (s.name || s.id));
@@ -1104,7 +1157,8 @@ return view.extend({
 		};
 		filter.oninput = () => { cache[kind] = filter.value; pager[kind] = 0; redraw(); };
 		redraw();
-		return section(kind === 'vpn' ? 'Saved VPN servers' : kind === 'tor' ? 'Saved Tor exits' : 'Saved proxy servers', filter, batch, navigation, body);
+		return section(kind === 'vpn' ? 'Saved VPN servers' : kind === 'tor' ? 'Saved Tor exits' : 'Saved proxy servers',
+			filter, batch, navigation, body, kind === 'proxy' && this.write && dnsDialog);
 	},
 	testResult: function(r) {
 		if (r.is_tor) return 'Tor verified' + (r.exit_ip ? ' · ' + r.exit_ip : '') + (r.latency_ms != null ? ' · ' + r.latency_ms + ' ms' : '');

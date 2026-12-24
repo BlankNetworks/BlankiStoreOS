@@ -180,13 +180,41 @@ class ProxyPort(unittest.TestCase):
         self.assertEqual(mihomo["proxies"][0]["port"], 32103)
         self.assertEqual(mihomo["dns"]["listen"], "127.0.0.1:32102")
         self.assertEqual(mihomo["dns"]["nameserver"], ["https://9.9.9.9/dns-query#blankvpn-upstream",
-                                                       "https://8.8.8.8/dns-query#blankvpn-upstream",
-                                                       "https://223.5.5.5/dns-query#blankvpn-upstream"])
+                                                       "https://8.8.8.8/dns-query#blankvpn-upstream"])
+        for mode, endpoint in (("quad9", "9.9.9.9"), ("google", "8.8.8.8"), ("alibaba", "223.5.5.5")):
+            with self.subTest(mode=mode):
+                server["dns_mode"] = mode
+                self.assertEqual(proxy_runtime.configurations(server, [32101, 32102, 32103])[1]["dns"]["nameserver"],
+                                 ["https://%s/dns-query#blankvpn-upstream" % endpoint])
+        server["dns_mode"] = "custom"
+        server["dns_custom"] = proxy_runtime.custom_dns("1.1.1.1")
+        self.assertEqual(proxy_runtime.configurations(server, [32101, 32102, 32103])[1]["dns"]["nameserver"],
+                         ["https://1.1.1.1/dns-query#blankvpn-upstream"])
         self.assertFalse(mihomo["tun"]["enable"])
         server["core"] = "sing-box"
         native, _ = proxy_runtime.configurations(server, [32101, 32102, 32103])
         self.assertEqual(native["route"]["final"], "selected")
         self.assertEqual(native["dns"]["servers"][0]["type"], "tls")
+
+    def test_proxy_dns_selection_validates_custom_urls_and_preserves_other_settings(self):
+        settings = {"servers": [dict(node("selected"), kind="proxy", enabled=True)]}
+        before = settings["servers"][0]["config"].copy()
+        proxies.action(settings, "proxy_dns", {"id": "selected", "mode": "custom", "custom": "1.1.1.1"})
+        self.assertEqual(settings["servers"][0]["dns_custom"], "https://1.1.1.1/dns-query")
+        self.assertEqual(proxy_runtime.custom_dns("https://dns.google/dns-query"),
+                         "https://dns.google/dns-query")
+        self.assertEqual(settings["servers"][0]["config"], before)
+        proxies.action(settings, "proxy_dns", {"id": "selected", "mode": "quad9"})
+        self.assertEqual(settings["servers"][0]["dns_mode"], "quad9")
+        for bad in ("http://1.1.1.1/dns-query", "https://user:pass@dns.example/dns-query",
+                    "https://dns.example/dns-query#DIRECT", "https://dns.example/dns-query?token=secret",
+                    "https://dns.example", "https://dns.example/dns-query\n#DIRECT"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                proxy_runtime.custom_dns(bad)
+        with self.assertRaises(ValueError):
+            proxies.action(settings, "proxy_dns", {"id": "selected", "mode": "unknown"})
+        with self.assertRaises(ValueError):
+            proxies.action(settings, "proxy_dns", {"id": "missing", "mode": "auto"})
 
     def test_background_refresh_is_deduplicated(self):
         import state

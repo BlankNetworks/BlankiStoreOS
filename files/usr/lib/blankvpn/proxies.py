@@ -385,6 +385,16 @@ def public_subscriptions(settings):
 
 
 def action(settings, verb, args):
+    if verb == "proxy_dns":
+        server = next((row for row in settings.get("servers", []) if row.get("id") == args.get("id") and
+                       row.get("kind") == "proxy" and row.get("provider") != "tor"), None)
+        if server is None:
+            raise ValueError("Choose a saved proxy server.")
+        mode, custom = runtime.dns_selection(args.get("mode"), args.get("custom", ""))
+        server["dns_mode"] = mode
+        if mode == "custom":
+            server["dns_custom"] = custom
+        return {"mode": mode}
     if verb == "proxy_cores":
         return {"cores": runtime.cores()}
     if verb == "proxy_test":

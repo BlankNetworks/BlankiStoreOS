@@ -204,6 +204,11 @@
 .blankvpn .bv-mode-help-link { white-space:nowrap; }
 .blankvpn .bv-mode-dialog { max-width:min(32rem,calc(100vw - 2rem)); padding:1.2rem; border:1px solid var(--bv-line); border-radius:.65rem; background:var(--bv-surface); color:var(--bv-ink); box-shadow:0 1rem 3rem #0005; }
 .blankvpn .bv-mode-dialog::backdrop { background:#0c182888; }
+.blankvpn .bv-dns-chip { border:1px solid var(--bv-line); border-radius:999px; padding:.2em .65em; background:var(--bv-raised); color:var(--bv-ink); font-size:.82em; font-weight:600; line-height:1.4; white-space:nowrap; cursor:pointer; }
+.blankvpn .bv-dns-chip:hover,.blankvpn .bv-dns-chip:focus-visible { border-color:var(--bv-accent); color:var(--bv-accent); }
+.blankvpn .bv-dns-dialog { width:min(28rem,calc(100vw - 2rem)); margin:auto; }
+.blankvpn .bv-dns-dialog .bv-field { margin:.65rem 0; }
+.blankvpn .bv-dns-dialog .bv-help { margin:.2rem 0 .7rem; }
 .blankvpn td .bv-actions { margin:0; gap:.35rem; }
 .blankvpn td .bv-actions button { min-height:2.2rem; padding:.35rem .55rem; }
 .blankvpn .bv-list-destination { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }

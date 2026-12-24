@@ -6,6 +6,8 @@ Route selected devices, whole LANs, or destinations through VPN, proxy and Tor e
 
 Test result cells stay empty until you press **Test**; the result then appears beside the server or list.
 
+Saved proxies show their current **Client DNS** choice in Proxy Login. Select it to use Automatic (Quad9 and Google), Quad9, Google, Alibaba, or a custom DNS-over-HTTPS endpoint. Custom accepts a DNS-over-HTTPS URL or an IPv4 address whose server supports DNS-over-HTTPS. Alibaba is optional and is not used by the default proxy resolver. URnetwork proxies offer the same choice when added. This setting does not change a saved WireGuard VPN's DNS.
+
 Fresh installs select the LAN interface and Mullvad in VPN Login. Local routing, Tailscale routing, and Tor stay off; Default Connection is local ISP. China Rules, Youtube + (TV & Music), Apple, and Google appear in Multi-Path without assigned exits. Saved Default Connection choices, including Multi-Path, are stored in the router's durable settings and survive package upgrades and restarts. New devices and devices saved only with a name inherit Default Connection; choosing a device route overrides it. Select **(Choose routing)** beside VPN Service or Proxies to open Local Network. The Local and Tailscale device tables use the same columns; select the underlined **Torrent Mode** or **Kill Switch** heading to read how tunnel failure and Bypass work.
 
 **0.2.0-36 update repair:** the Raspberry Pi 4 remained on 0.2.0-r14 after a manual upload. Its router DNS could not resolve GitHub, its clock had stopped synchronizing, and 0.2.0-r33 added a native `conntrack` dependency absent on that installation. The clock and dependency were corrected on the test Pi. The updater now retries GitHub over certificate-verified HTTPS DNS, checks published SHA-256 hashes, retries transient transfers, and installs verified APKs offline when native dependencies are present. The installer also retries release downloads over HTTPS DNS and reports the versions actually installed. A missing native dependency still needs a working signed iStoreOS package feed or a one-time native dependency install. The Pi upgraded from r14 to r35 through this update backend; both packages reported r35, the private settings hash was unchanged, and the installed app's update check reported current.
@@ -41,11 +43,11 @@ Choose the **firmware series and package architecture reported by your router**.
 
 | Device and package architecture | iStoreOS 25.12.x | iStoreOS 24.10.x |
 | --- | --- | --- |
-| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-24.10-x86_64.run) |
-| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-24.10-aarch64_generic.run) |
-| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-24.10-aarch64_cortex-a72.run) |
-| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-24.10-aarch64_cortex-a76.run) |
-| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-56/blankvpn-0.2.0-56-istoreos-24.10-aarch64_cortex-a53.run) |
+| x86-64 PC or VM · `x86_64` | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-25.12-x86_64.run) | [Download x86-64](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-24.10-x86_64.run) |
+| NanoPi R4S / R5S · `aarch64_generic` | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-25.12-aarch64_generic.run) | [Download R4S / R5S](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-24.10-aarch64_generic.run) |
+| Raspberry Pi 4 · `aarch64_cortex-a72` | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-25.12-aarch64_cortex-a72.run) | [Download Pi 4](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-24.10-aarch64_cortex-a72.run) |
+| Raspberry Pi 5 · `aarch64_cortex-a76` | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-25.12-aarch64_cortex-a76.run) | [Download Pi 5](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-24.10-aarch64_cortex-a76.run) |
+| Other ARM64 image reporting `aarch64_cortex-a53` | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-25.12-aarch64_cortex-a53.run) | [Download Cortex-A53](https://github.com/BlankNetworks/BlankiStoreOS/releases/download/v0.2.0-57/blankvpn-0.2.0-57-istoreos-24.10-aarch64_cortex-a53.run) |
 
 **First installation:** upload the matching `.run` in **iStore → Manual Install**, then open **Services → Blank VPN & Proxy**. **Later updates:** use **Update app & cores** in the dashboard header or **System Settings → Package updates**. The router checks the latest BlankiStoreOS release, verifies checksums and package metadata, and installs the app and bundled cores without another manual `.run` download. If normal router DNS fails, the package update retries through HTTPS DNS; native dependencies and Tor components still require the router's signed iStoreOS feeds. A failed install keeps the prior package version; check the version shown in Package updates instead of relying on a finished `.run` message.
 
@@ -73,13 +75,13 @@ df -h /tmp /overlay
 Run this from your computer, replacing `ROUTER` with the router's LAN address. The helper selects the installer for the running router and verifies it against the release checksum. An upgrade preserves private settings.
 
 ```sh
-ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-56/scripts/install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'wget -O /tmp/blankvpn-install.sh https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-57/scripts/install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 If router DNS is unavailable but its clock is correct, use the installed `curl` with HTTPS DNS to fetch the helper. The helper verifies the `.run` against the release checksum and retries its own downloads the same way:
 
 ```sh
-ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-56/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
+ssh root@ROUTER 'curl -q -fsSL --doh-url https://1.1.1.1/dns-query https://raw.githubusercontent.com/BlankNetworks/BlankiStoreOS/v0.2.0-57/scripts/install.sh -o /tmp/blankvpn-install.sh && sh /tmp/blankvpn-install.sh'
 ```
 
 ### Test a Raspberry Pi 4 over SSH

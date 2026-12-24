@@ -109,6 +109,9 @@ def _name(value):
 
 def action(settings, verb, args):
     if verb.startswith("urnetwork_"):
+        if verb in ("urnetwork_import", "urnetwork_create"):
+            import proxy_runtime
+            dns_mode, dns_custom = proxy_runtime.dns_selection(args.get("dns_mode", "auto"), args.get("dns_custom", ""))
         if verb == "urnetwork_tunnel":
             # The API returns this complete, preshared WireGuard profile only
             # once. Parse and save it inside the same router action.
@@ -132,6 +135,9 @@ def action(settings, verb, args):
         for server in settings["servers"]:
             if server["id"] in parsed["nodes"]:
                 server["provider"] = "urnetwork"
+                server["dns_mode"] = dns_mode
+                if dns_mode == "custom":
+                    server["dns_custom"] = dns_custom
         return result
     provider = args.get("provider", "other")
     servers = settings.setdefault("servers", [])
