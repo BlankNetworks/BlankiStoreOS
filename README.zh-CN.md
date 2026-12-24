@@ -8,6 +8,8 @@
 
 在 **Proxy Login** 中，每个已保存代理的 **Client DNS** 栏会显示当前选择。点击可选择自动（Quad9 和 Google）、仅 Quad9、仅 Google、阿里巴巴或自定义 DNS-over-HTTPS。自定义设置接受 DNS-over-HTTPS URL，或支持该协议的 IPv4 地址。阿里巴巴不会在默认模式下使用。添加 URnetwork 代理时也可选择；此设置不影响 WireGuard VPN 的 DNS。
 
+0.2.0-57 的 DNS 选择已通过 Python 配置测试和 LuCI 浏览器测试；尚未在 iStoreOS 路由器上验证实际代理 DNS 流量。
+
 **URnetwork：**在 **VPN Login → URnetwork** 保存 API 密钥，搜索城市或使用 Best Available，然后填写 **New connection name**。如果已有托管连接，可在 **Use connection** 中选择。免费账户可通过 **Add to Proxies → HTTPS → Save proxy** 添加一个 HTTPS 代理；托管 WireGuard VPN 与 SOCKS5 需要 UR Pro。免费账户只能有一个活动托管连接，包括在 UR.io 网站创建、但未导入 Blank VPN 的连接；要腾出名额，先在 UR.io 删除旧连接。保存多个真实托管节点需要相应套餐容量。免费版原生 App VPN 使用另一种协议。托管连接不提供原生 App 的端到端后量子加密。参见[官方托管代理说明](https://ur.io/docs/hosted-proxies)。
 
 已保存的 URnetwork HTTPS 代理显示为 **HTTPS**；Mihomo 底层使用开启 TLS 的 HTTP 代理配置。所有服务器选择菜单都把它们放在 **URnetwork** 分组，并在连接名称后标注 **(Proxy)**。界面会隐藏包含访问令牌的托管代理主机名。未分配代理的 **Test** 只检查少数目标，不能证明所选地区可访问所有网站。将代理分配给设备后，请测试实际要使用的网站。客户端加密 DNS 通过所选代理发送，并加入了部分中国出口可连接的解析服务。
