@@ -126,13 +126,21 @@ class ProxyPort(unittest.TestCase):
     def test_assigned_proxy_test_checks_its_dns_listener(self):
         server = node("assigned")
         with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
-             patch.object(proxy_runtime, "_load", return_value={"dns_port": 32001}), \
+             patch.object(proxy_runtime, "_load", return_value={"dns_port": 32001, "socks_port": 32000}), \
              patch.object(proxy_runtime, "_dns_ready", return_value=False), \
-             patch.object(proxy_runtime, "_verified_https") as https:
+             patch.object(proxy_runtime, "_verified_https", return_value=None) as https:
             result = proxy_runtime.test(server, require_active=True)
         self.assertFalse(result["reachable"])
-        self.assertIn("proxy DNS", result["detail"])
-        https.assert_not_called()
+        self.assertIn("DNS and HTTPS both failed", result["detail"])
+        https.assert_called_once()
+
+        with patch.object(proxy_runtime, "status", return_value={"ready": True}), \
+             patch.object(proxy_runtime, "_load", return_value={"dns_port": 32001, "socks_port": 32000}), \
+             patch.object(proxy_runtime, "_dns_ready", return_value=False), \
+             patch.object(proxy_runtime, "_verified_https", return_value=42):
+            result = proxy_runtime.test(server, require_active=True)
+        self.assertFalse(result["reachable"])
+        self.assertIn("HTTPS passed", result["detail"])
 
     def test_proxy_login_uses_assigned_tunnel(self):
         server = dict(node("assigned"), kind="proxy")

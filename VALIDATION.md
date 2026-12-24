@@ -1,3 +1,7 @@
+## Proxy DNS failure diagnosis, 0.2.0-60
+
+Python fixtures check that a failed client DNS probe still runs a verified HTTPS probe and reports whether HTTPS works independently. Live iStoreOS proxy behavior remains unverified on hardware.
+
 ## Proxy test stability and automatic client DNS, 0.2.0-59
 
 The Python fixtures check provider and subscription DNS precedence, reject unsupported resolver formats, retain or remove supplied DNS on subscription refresh, and mark one passing HTTPS check followed by failure as unstable. The LuCI browser fixture passes at 320, 390, 900, 1280, and 1440 px with two simultaneous proxy tests and later rows still checked after one request fails. Live iStoreOS proxy DNS, repeatability, and client routing remain unverified on hardware.

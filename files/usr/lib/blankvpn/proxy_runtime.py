@@ -449,9 +449,7 @@ def test(server, require_active=False):
                 raise ValueError("The Tor Project could not confirm this exit. Check bootstrap progress.") from None
             return {"ok": True, "is_tor": True, "exit_ip": exit_ip,
                     "latency_ms": round((time.monotonic() - started) * 1000)}
-        if not _dns_ready(state.get("dns_port")):
-            return {"ok": True, "reachable": False,
-                    "detail": "The assigned proxy DNS is not responding through the proxy."}
+        dns_ready = _dns_ready(state.get("dns_port"))
         # A newly started assigned listener can also precede its upstream DNS
         # and TLS path. Keep established exits to one test for fast failover.
         started_at = state.get("started_at")
@@ -461,6 +459,10 @@ def test(server, require_active=False):
         if latency is None and recent:
             time.sleep(.25)
             latency = _verified_https(state["socks_port"], 20)
+        if not dns_ready:
+            detail = ("HTTPS passed, but the proxy client DNS failed. Choose a working Client DNS resolver."
+                      if latency is not None else "Proxy client DNS and HTTPS both failed through this proxy.")
+            return {"ok": True, "reachable": False, "detail": detail}
         if latency is not None:
             repeat = _verified_https(state["socks_port"], 8)
             if repeat is None:
