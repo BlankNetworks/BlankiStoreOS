@@ -312,6 +312,9 @@ async function runChecks(source, localeSource) {
 		c.args.custom === 'https://1.1.1.1/dns-query'), 'Custom DNS must save for the selected proxy.');
 	const proxyActions = Array.from(root.querySelector('tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.textContent);
 	assert(proxyActions.join('|') === 'Test|Edit|Remove', 'Proxy rows must offer Test, Edit and Remove only');
+	const proxyButtons = Array.from(root.querySelector('.bv-proxy-server-table tbody tr .bv-actions')?.querySelectorAll('button') || [], b => b.getBoundingClientRect());
+	assert(proxyButtons.length === 3 && proxyButtons.every(b => Math.abs(b.top - proxyButtons[0].top) < 1),
+		'Proxy Test, Edit, and Remove must stay on one line.');
 	const savedPrompt = window.prompt;
 	window.prompt = () => 'Edited proxy';
 	Array.from(root.querySelectorAll('tbody tr')).find(row => row.textContent.includes('Server 1'))

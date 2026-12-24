@@ -1149,7 +1149,7 @@ return view.extend({
 					}),
 					button('Remove', () => this.remove('server', s, 'server_delete'))));
 				return row;
-			}), 'No matching ' + title + '.'));
+			}), 'No matching ' + title + '.', kind === 'proxy' ? 'bv-proxy-server-table' : null));
 			navigation.replaceChildren();
 			if (servers.length) navigation.appendChild(el('span', {}, String(page * size + 1) + '–' + Math.min((page + 1) * size, servers.length) + ' of ' + servers.length));
 			if (page > 0) navigation.appendChild(button('Previous', () => change(page - 1)));
